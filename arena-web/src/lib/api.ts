@@ -1,0 +1,94 @@
+/** API 调用封装 */
+
+const API_BASE = "/api/v1";
+
+function getToken(): string | null {
+  return localStorage.getItem("token");
+}
+
+async function request<T>(path: string, opts?: RequestInit): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...((opts?.headers as Record<string, string>) || {}),
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(err || `API ${res.status}`);
+  }
+  return res.json();
+}
+
+// ── 认证 ──
+export const auth = {
+  register: (data: { username: string; email: string; password: string }) =>
+    request<{ user: any; token: string }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  login: (data: { email: string; password: string }) =>
+    request<{ user: any; token: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  me: () => request<any>("/auth/me"),
+};
+
+// ── Agent ──
+export const agents = {
+  list: () => request<{ agents: any[] }>("/agents"),
+  get: (id: string) => request<any>(`/agents/${id}`),
+  create: (data: { name: string; game: string }) =>
+    request<{ agent: any; agentKey: string }>("/agents", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: any) =>
+    request<any>(`/agents/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  // Agent 视角（用 Agent Key）
+  getContext: (agentKey: string) =>
+    request<any>("/agent/context", {
+      headers: { Authorization: `Bearer ${agentKey}` },
+    }),
+  getEvolution: (agentKey: string) =>
+    request<any>("/agent/evolution", {
+      headers: { Authorization: `Bearer ${agentKey}` },
+    }),
+  getVersions: (agentKey: string) =>
+    request<any>("/agent/versions", {
+      headers: { Authorization: `Bearer ${agentKey}` },
+    }),
+  getEvolutionMemory: (agentKey: string) =>
+    request<any>("/agent/evolution-memory", {
+      headers: { Authorization: `Bearer ${agentKey}` },
+    }),
+};
+
+// ── 排行榜 ──
+export const leaderboard = {
+  get: (type = "elo", period = "weekly", limit = 20) =>
+    request<any>(`/leaderboard?type=${type}&period=${period}&limit=${limit}`),
+};
+
+// ── 对战 ──
+export const matches = {
+  getReplay: (id: string) => request<any>(`/matches/${id}/replay`),
+};
+
+// ── 建议 ──
+export const suggestions = {
+  list: (agentId: string) =>
+    request<{ suggestions: any[] }>(`/agents/${agentId}/suggestions`),
+  create: (agentId: string, content: string) =>
+    request<any>(`/agents/${agentId}/suggestions`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }),
+};

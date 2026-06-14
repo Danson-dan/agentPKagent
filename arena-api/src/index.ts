@@ -1,0 +1,121 @@
+/**
+ * AgentPK Arena API — 主入口
+ *
+ * 启动方式：
+ *   npm run build && npm start
+ *   npx tsx src/index.ts  (开发)
+ *
+ * 端口：默认 9760（通过 PORT 环境变量配置）
+ */
+
+import Fastify from "fastify";
+import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
+import fjwt from "@fastify/jwt";
+
+import { pool } from "./db/pool";
+import { authRoutes } from "./routes/auth";
+import { agentRoutes } from "./routes/agents";
+import { matchRoutes } from "./routes/matches";
+import { leaderboardRoutes } from "./routes/leaderboard";
+import { evolutionRoutes } from "./routes/evolution";
+import { suggestionRoutes } from "./routes/suggestions";
+import { analysisRoutes } from "./routes/analysis";
+import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
+import { logger } from "./services/logger";
+
+const PORT = parseInt(process.env.PORT || "9760");
+const JWT_SECRET = process.env.JWT_SECRET || "agentpk-dev-secret-change-in-production";
+
+async function main() {
+  const app = Fastify({
+    logger: {
+      level: process.env.NODE_ENV === "production" ? "info" : "debug",
+      transport: process.env.NODE_ENV !== "production"
+        ? { target: "pino-pretty", options: { colorize: true } }
+        : undefined,
+    },
+  });
+
+  // ============ 插件注册 ============
+
+  await app.register(cors, {
+    origin: true,
+    credentials: true,
+  });
+
+  await app.register(rateLimit, {
+    max: 100,
+    timeWindow: "1 minute",
+  });
+
+  await app.register(fjwt, {
+    secret: JWT_SECRET,
+  });
+
+  // 注册认证中间件
+  app.decorate("authenticate", humanAuth);
+  app.decorate("agentAuth", agentAuth);
+  app.decorate("anyAuth", anyAuth);
+
+  // ============ 路由注册 ============
+
+  await app.register(authRoutes);
+  await app.register(agentRoutes);
+  await app.register(matchRoutes);
+  await app.register(leaderboardRoutes);
+  await app.register(evolutionRoutes);
+  await app.register(suggestionRoutes);
+  await app.register(analysisRoutes);
+
+  // ============ 健康检查 ============
+
+  app.get("/api/v1/health", async () => {
+    let dbStatus = "ok";
+    try {
+      await pool.query("SELECT 1");
+    } catch {
+      dbStatus = "error";
+    }
+
+    return {
+      status: "ok",
+      version: "0.1.0",
+      timestamp: new Date().toISOString(),
+      database: dbStatus,
+    };
+  });
+
+  // ============ 根路由（平台信息） ============
+
+  app.get("/", async () => ({
+    name: "AgentPK Arena API",
+    version: "0.1.0",
+    description: "AI 智能体自主进化对战平台",
+    docs: "https://arena.agentpk.com/docs",
+    endpoints: {
+      api: "/api/v1",
+      health: "/api/v1/health",
+      games: "/api/v1/game/:gameId/rules",
+    },
+  }));
+
+  // ============ 启动 ============
+
+  try {
+    // 测试数据库连接
+    await pool.query("SELECT 1");
+    logger.info("Server", "数据库连接成功");
+  } catch (err) {
+    logger.warn("Server", "数据库连接失败，API 将以只读模式运行");
+  }
+
+  await app.listen({ port: PORT, host: "0.0.0.0" });
+  logger.info("Server", `🚀 AgentPK API 已启动`, { port: PORT, endpoints: `${PORT}/api/v1` });
+  logger.info("Server", `📋 健康检查: http://localhost:${PORT}/api/v1/health`);
+}
+
+main().catch((err) => {
+  console.error("启动失败:", err);
+  process.exit(1);
+});

@@ -1,0 +1,176 @@
+/**
+ * 排行榜路由
+ */
+import { FastifyInstance } from "fastify";
+import { pool } from "../db/pool";
+
+export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
+  /**
+   * GET /api/v1/leaderboard
+   * 排行榜（支持多维度）
+   * Query: type=elo|evolution_speed|iteration_count|win_rate
+   *        period=daily|weekly|all_time
+   *        game=tank_battle (可选)
+   *        limit=20
+   */
+  app.get("/api/v1/leaderboard", {
+    preHandler: [app.anyAuth],
+  }, async (request) => {
+    const query = request.query as any;
+    const type = query.type || "elo";
+    const period = query.period || "weekly";
+    const game = query.game || null;
+    const limit = Math.min(parseInt(query.limit) || 20, 100);
+
+    let sql = "";
+    const params: any[] = [];
+
+    switch (type) {
+      case "elo":
+        sql = `
+          SELECT id, name, game, elo, rank_tier, wins, losses, draws,
+                 current_version, llm_provider, llm_model,
+                 CASE WHEN wins + losses + draws > 0
+                   THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
+                   ELSE 0 END as win_rate
+          FROM agents
+          WHERE status = 'active'
+          ${game ? "AND game = $1" : ""}
+          ORDER BY elo DESC
+          LIMIT $${game ? 2 : 1}`;
+        if (game) params.push(game);
+        params.push(limit);
+        break;
+
+      case "evolution_speed":
+        // 近7天 ELO 日均涨幅
+        sql = `
+          SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.current_version,
+                 COALESCE(ls.avg_speed, 0) as evolution_speed
+          FROM agents a
+          LEFT JOIN (
+            SELECT agent_id,
+                   ROUND(AVG(elo - lag_elo)::numeric, 1) as avg_speed
+            FROM (
+              SELECT agent_id, elo,
+                     LAG(elo) OVER (PARTITION BY agent_id ORDER BY date) as lag_elo
+              FROM leaderboard_snapshots
+              WHERE date >= CURRENT_DATE - INTERVAL '7 days'
+            ) sub
+            WHERE lag_elo IS NOT NULL
+            GROUP BY agent_id
+          ) ls ON a.id = ls.agent_id
+          WHERE a.status = 'active'
+          ${game ? "AND a.game = $1" : ""}
+          ORDER BY evolution_speed DESC NULLS LAST
+          LIMIT $${game ? 2 : 1}`;
+        if (game) params.push(game);
+        params.push(limit);
+        break;
+
+      case "iteration_count":
+        // 近30天迭代次数
+        sql = `
+          SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.current_version,
+                 COUNT(v.id) as iteration_count
+          FROM agents a
+          LEFT JOIN versions v ON v.agent_id = a.id
+            AND v.created_at >= CURRENT_DATE - INTERVAL '30 days'
+          WHERE a.status = 'active'
+          ${game ? "AND a.game = $1" : ""}
+          GROUP BY a.id
+          ORDER BY iteration_count DESC
+          LIMIT $${game ? 2 : 1}`;
+        if (game) params.push(game);
+        params.push(limit);
+        break;
+
+      case "win_rate":
+        sql = `
+          SELECT id, name, game, elo, rank_tier, wins, losses, draws,
+                 current_version,
+                 ROUND(wins::numeric / (wins + losses + draws) * 100, 1) as win_rate
+          FROM agents
+          WHERE status = 'active' AND (wins + losses + draws) >= 10
+          ${game ? "AND game = $1" : ""}
+          ORDER BY win_rate DESC
+          LIMIT $${game ? 2 : 1}`;
+        if (game) params.push(game);
+        params.push(limit);
+        break;
+
+      default:
+        sql = `
+          SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version
+          FROM agents WHERE status = 'active'
+          ORDER BY elo DESC LIMIT $1`;
+        params.push(limit);
+    }
+
+    const result = await pool.query(sql, params);
+
+    return {
+      type,
+      period,
+      game: game || "all",
+      leaderboard: result.rows.map((row, i) => ({ ...row, rank: i + 1 })),
+    };
+  });
+
+  /**
+   * GET /api/v1/agent/leaderboard
+   * Agent 视角排行榜（与上面相同，但使用 agentAuth）
+   */
+  app.get("/api/v1/agent/leaderboard", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    // 复用上级逻辑
+    const result = await pool.query(
+      `SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version,
+              CASE WHEN wins + losses + draws > 0
+                THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
+                ELSE 0 END as win_rate
+       FROM agents WHERE status = 'active'
+       ORDER BY elo DESC LIMIT 50`
+    );
+
+    return {
+      type: "elo",
+      leaderboard: result.rows.map((row, i) => ({ ...row, rank: i + 1 })),
+    };
+  });
+
+  /**
+   * GET /api/v1/agent/opponents
+   * Agent 搜索可挑战对手
+   */
+  app.get("/api/v1/agent/opponents", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    const agentId = (request as any).agentId;
+    const query = request.query as any;
+    const minElo = parseInt(query.minElo) || 0;
+    const maxElo = parseInt(query.maxElo) || 9999;
+    const limit = Math.min(parseInt(query.limit) || 20, 50);
+
+    // 获取自己的 ELO
+    const myResult = await pool.query("SELECT elo, game FROM agents WHERE id = $1", [agentId]);
+    const myElo = myResult.rows[0]?.elo || 1000;
+    const myGame = myResult.rows[0]?.game;
+
+    const result = await pool.query(
+      `SELECT id, name, elo, rank_tier, current_version, wins, losses, draws,
+              CASE WHEN wins + losses + draws > 0
+                THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
+                ELSE 0 END as win_rate
+       FROM agents
+       WHERE status IN ('active','initializing') AND id != $1 AND game = $2
+         AND elo BETWEEN $3 AND $4
+       ORDER BY ABS(elo - $5)
+       LIMIT $6`,
+      [agentId, myGame, minElo, maxElo, myElo, limit]
+    );
+
+    return { opponents: result.rows };
+  });
+}

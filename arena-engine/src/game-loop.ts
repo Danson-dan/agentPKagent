@@ -1,0 +1,1011 @@
+/**
+ * 游戏主循环
+ * 帧驱动执行：每帧调用双方 onIdle → 处理动作队列 → 更新状态
+ */
+
+import { engineLog } from "./logger";
+import {
+  TankInstance, GameMap, Position, Direction, SkillType,
+  MatchConfig, MatchResult, MatchReplay, FrameSnapshot,
+  Bullet, Bomb, QueuedAction, DecisionPoint, TimelineEvent,
+  AgentStatistics, OpponentStrategySummary, MatchResultReason,
+  EnemyInfo, TankRuntime, GameState,
+} from "./types";
+import { generateMap, generateStarPosition, isInBounds, isWalkable, isGrass } from "./map-generator";
+import {
+  compileAgentCode, executeOnIdle,
+  buildTankRuntime, buildEnemyInfo, buildGameState,
+} from "./sandbox";
+import {
+  nextPosition, moveBullet, isBulletHit, hasLineOfSight,
+  isEnemyVisible, isTankInGrass, manhattanDistance, getBombBlastZone,
+} from "./collision";
+import {
+  SKILL_CONFIGS, applySkillEffect,
+  createInitialStatus, createInitialEffects, SkillConfig,
+} from "./skill-system";
+
+// ============ 简易 PRNG ============
+
+function mulberry32(seed: number): () => number {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ============ 方向系统 ============
+
+const DIRECTION_DELTA: Record<Direction, Position> = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const DIRECTION_RIGHT: Record<Direction, Direction> = {
+  up: "right", right: "down", down: "left", left: "up",
+};
+
+const DIRECTION_LEFT: Record<Direction, Direction> = {
+  up: "left", left: "down", down: "right", right: "up",
+};
+
+// ============ 游戏配置 ============
+
+const DEFAULT_MAX_FRAMES = 600;
+const STAR_RESPAWN_FRAMES = 120;
+
+// ============ 游戏主类 ============
+
+/**
+ * 坦克大战游戏对局
+ */
+export class TankBattleMatch {
+  private config: MatchConfig;
+  private map: GameMap;
+  private tankA: TankInstance;
+  private tankB: TankInstance;
+  private frame: number;
+  private maxFrames: number;
+  private star: Position | null;
+  private starRespawnTimer: number;
+  private rng: () => number;
+
+  // Agent 代码
+  private codeA: { fn: Function; getSpeakBuffer?: () => string[] } | null;
+  private codeB: { fn: Function; getSpeakBuffer?: () => string[] } | null;
+  private codeAError: string | null;
+  private codeBError: string | null;
+
+  // 回放数据
+  private snapshots: FrameSnapshot[];
+  private timeline: TimelineEvent[];
+  private decisionPoints: DecisionPoint[];
+  private speakMessages: Array<{ frame: number; agent: string; message: string }>;
+
+  // 统计
+  private statsA: AgentStatistics;
+  private statsB: AgentStatistics;
+
+  // 结果
+  private result: MatchResult | null;
+  private terminated: boolean;
+
+  constructor(config: MatchConfig, seed?: number) {
+    this.config = config;
+    this.frame = 0;
+    this.maxFrames = config.maxFrames || DEFAULT_MAX_FRAMES;
+    this.rng = mulberry32(config.mapSeed ?? Date.now());
+    this.snapshots = [];
+    this.timeline = [];
+    this.decisionPoints = [];
+    this.speakMessages = [];
+    this.result = null;
+    this.terminated = false;
+    this.starRespawnTimer = 0;
+    this.codeAError = null;
+    this.codeBError = null;
+
+    // 生成地图
+    this.map = generateMap(config.mapSeed ?? Date.now());
+
+    // 初始化坦克 A（左下角出生）
+    const skillA = config.tankA.skill;
+    this.tankA = this.createTank(
+      config.tankA.id,
+      config.tankA.name,
+      [0, this.map.height - 1],
+      "right",
+      skillA,
+      config.tankA.codeVersion
+    );
+
+    // 初始化坦克 B（右上角出生）
+    const skillB = config.tankB.skill === "random"
+      ? this.randomSkillOtherThan(skillA)
+      : config.tankB.skill;
+    this.tankB = this.createTank(
+      config.tankB.id,
+      config.tankB.name,
+      [this.map.width - 1, 0],
+      "left",
+      skillB,
+      config.tankB.codeVersion
+    );
+
+    // 生成初始星星
+    this.star = generateStarPosition(this.map, this.rng, [
+      this.tankA.position,
+      this.tankB.position,
+    ]);
+
+    // 编译代码
+    this.codeA = null;
+    this.codeB = null;
+
+    const compiledA = compileAgentCode(config.tankA.code);
+    if (compiledA.success) {
+      this.codeA = compiledA.fn as any;
+    } else {
+      this.codeAError = compiledA.error;
+      this.terminateMatch("B", "error", `Agent A 代码编译错误: ${compiledA.error}`);
+    }
+
+    const compiledB = compileAgentCode(config.tankB.code);
+    if (compiledB.success) {
+      this.codeB = compiledB.fn as any;
+    } else {
+      this.codeBError = compiledB.error;
+      this.terminateMatch("A", "error", `Agent B 代码编译错误: ${compiledB.error}`);
+    }
+
+    // 初始化统计
+    this.statsA = this.createEmptyStats();
+    this.statsB = this.createEmptyStats();
+  }
+
+  /**
+   * 运行完整对局，返回回放数据
+   */
+  async run(): Promise<MatchReplay> {
+    engineLog.info(`对战开始`, { matchId: this.config.tankA.id + "_vs_" + this.config.tankB.id, mapSeed: this.config.mapSeed });
+    this.recordTimeline("match_start", { mapSeed: this.config.mapSeed });
+
+    while (!this.terminated && this.frame < this.maxFrames) {
+      await this.tick();
+    }
+
+    // 超时 → 按星星数判定
+    if (!this.terminated) {
+      if (this.tankA.starsCollected > this.tankB.starsCollected) {
+        this.terminateMatch("A", "star_collected", "限时内吃星更多");
+      } else if (this.tankB.starsCollected > this.tankA.starsCollected) {
+        this.terminateMatch("B", "star_collected", "限时内吃星更多");
+      } else {
+        // 真平局
+        this.result = {
+          matchId: "",
+          winner: null,
+          loser: null,
+          reason: "star_collected",
+          durationFrames: this.frame,
+        };
+      }
+    }
+
+    this.recordTimeline("match_end", {
+      winner: this.result?.winner,
+      reason: this.result?.reason,
+    });
+
+    return this.buildReplay();
+  }
+
+  /**
+   * 单帧推进
+   */
+  private async tick(): Promise<void> {
+    this.frame++;
+
+    // 更新技能效果倒计时
+    this.updateEffects(this.tankA);
+    this.updateEffects(this.tankB);
+
+    // 检查坦克 A 是否可以行动
+    if (!this.tankA.crashed && !this.tankA.status.frozen) {
+      await this.executeAgentTurn("A");
+    }
+
+    // 检查坦克 B 是否可以行动
+    if (!this.tankB.crashed && !this.tankB.status.frozen) {
+      await this.executeAgentTurn("B");
+    }
+
+    // 处理动作队列
+    this.processActionQueue(this.tankA);
+    this.processActionQueue(this.tankB);
+
+    // 移动子弹
+    this.moveBullets();
+
+    // 更新炸弹倒计时
+    this.updateBombs();
+
+    // 检查星星刷新
+    this.checkStarRespawn();
+
+    // 记录快照
+    this.recordSnapshot();
+
+    // 检测决策点
+    this.detectDecisionPoints();
+  }
+
+  /**
+   * 执行单个 Agent 的回合
+   */
+  private async executeAgentTurn(side: "A" | "B"): Promise<void> {
+    const tank = side === "A" ? this.tankA : this.tankB;
+    const enemy = side === "A" ? this.tankB : this.tankA;
+    const code = side === "A" ? this.codeA : this.codeB;
+
+    if (!code || tank.crashed) return;
+
+    // 眩晕处理：跳过正常执行，动作被随机化（在 processActionQueue 中处理）
+    if (tank.status.stunned) {
+      return;
+    }
+
+    // 构建可见信息
+    const enemyVisible = isEnemyVisible(
+      this.map, tank.position, enemy.position,
+      { cloak: enemy.status.cloak }
+    );
+
+    const meRuntime: any = {
+      tank: {
+        position: [...tank.position],
+        direction: tank.direction,
+      },
+      bullet: tank.bullet ? {
+        position: [...tank.bullet.position],
+        direction: tank.bullet.direction,
+      } : null,
+      skill: tank.skill ? {
+        type: tank.skill.type,
+        remainingCooldownFrames: tank.skill.remainingCooldownFrames,
+      } : null,
+      status: { ...tank.status },
+      effects: { ...tank.effects },
+      hp: tank.hp,
+      maxHp: tank.maxHp,
+
+      // 🔥 注入动作方法 — 所有方法将动作推入队列
+      go: (steps?: number) => {
+        tank.actionQueue.push({ type: "go", params: [steps ?? 1] });
+      },
+      turn: (dir: "left" | "right") => {
+        tank.actionQueue.push({ type: "turn", params: [dir] });
+      },
+      fire: () => {
+        tank.actionQueue.push({ type: "fire", params: [] });
+      },
+      throwBomb: () => {
+        tank.actionQueue.push({ type: "throwBomb", params: [] });
+      },
+
+      // 🔥 注入技能方法
+      shield:   () => tank.actionQueue.push({ type: "skill", params: ["shield"] }),
+      freeze:   () => tank.actionQueue.push({ type: "skill", params: ["freeze"] }),
+      stun:     () => tank.actionQueue.push({ type: "skill", params: ["stun"] }),
+      overload: () => tank.actionQueue.push({ type: "skill", params: ["overload"] }),
+      cloak:    () => tank.actionQueue.push({ type: "skill", params: ["cloak"] }),
+      poison:   () => tank.actionQueue.push({ type: "skill", params: ["poison"] }),
+      teleport: (x: number, y: number) => tank.actionQueue.push({ type: "skill", params: ["teleport", x, y] }),
+      boost:    () => tank.actionQueue.push({ type: "skill", params: ["boost"] }),
+
+      speak: (msg: string) => {
+        tank.actionQueue.push({ type: "speak", params: [msg] });
+      },
+    };
+
+    const enemyRuntime: any = enemyVisible ? {
+      tank: {
+        position: [...enemy.position],
+        direction: enemy.direction,
+      },
+      bullet: enemy.bullet ? {
+        position: [...enemy.bullet.position],
+        direction: enemy.bullet.direction,
+      } : null,
+      skill: enemy.skill ? {
+        type: enemy.skill.type,
+        remainingCooldownFrames: enemy.skill.remainingCooldownFrames,
+      } : null,
+      status: { ...enemy.status },
+      effects: { ...enemy.effects },
+      hp: enemy.hp,
+      maxHp: enemy.maxHp,
+      // 敌方可观察，不给方法
+    } : null;
+
+    const enemyInfo = buildEnemyInfo(enemyRuntime);
+
+    const gameState = buildGameState(
+      this.map.grid,
+      this.star,
+      this.frame,
+      this.maxFrames
+    );
+
+    // 🔥 核心：调用 Agent 代码
+    const result = await executeOnIdle(code as any, meRuntime, enemyInfo, gameState);
+
+    if (!result.success) {
+      tank.crashed = true;
+      tank.crashReason = result.error ?? null;
+      engineLog.warn(`Agent崩溃`, { agentId: tank.id, error: result.error, errorType: result.errorType, frame: this.frame });
+      this.recordTimeline("agent_crash", {
+        agent: tank.id,
+        error: result.error,
+        errorType: result.errorType,
+      });
+
+      const winner = side === "A" ? "B" : "A";
+      this.terminateMatch(winner, result.errorType === "timeout" ? "timeout" : "error",
+        `Agent ${side} 崩溃: ${result.error}`);
+    }
+  }
+
+  /**
+   * 处理动作队列
+   */
+  private processActionQueue(tank: TankInstance): void {
+    if (tank.crashed) return;
+
+    // 眩晕时随机化动作
+    if (tank.status.stunned) {
+      const actions = ["go", "turn_left", "turn_right", "fire"];
+      const rand = actions[Math.floor(this.rng() * actions.length)];
+      switch (rand) {
+        case "go": this.executeMove(tank, 1); break;
+        case "turn_left": this.executeTurn(tank, "left"); break;
+        case "turn_right": this.executeTurn(tank, "right"); break;
+        case "fire": this.executeFire(tank); break;
+      }
+      tank.actionQueue = [];
+      return;
+    }
+
+    // 中毒减速：每 2 帧处理一个动作
+    const actionCadence = tank.status.poisoned ? 2 : 1;
+    if (this.frame % actionCadence !== 0) return;
+
+    // 加速：可处理多个动作
+    const actionsPerFrame = tank.status.boosted ? 2 : 1;
+
+    for (let i = 0; i < actionsPerFrame && tank.actionQueue.length > 0; i++) {
+      const action = tank.actionQueue.shift()!;
+      switch (action.type) {
+        case "go":
+          this.executeMove(tank, action.params?.[0] ?? 1);
+          break;
+        case "turn":
+          this.executeTurn(tank, action.params?.[0] ?? "right");
+          break;
+        case "fire":
+          this.executeFire(tank);
+          break;
+        case "throwBomb":
+          this.executeThrowBomb(tank);
+          break;
+        case "skill":
+          this.executeSkill(tank, action.params?.[0]);
+          break;
+        case "speak":
+          this.speakMessages.push({
+            frame: this.frame,
+            agent: tank.id,
+            message: action.params?.[0] ?? "",
+          });
+          break;
+      }
+    }
+  }
+
+  /**
+   * 执行移动
+   */
+  private executeMove(tank: TankInstance, steps: number): void {
+    const maxSteps = tank.status.boosted ? 2 : 1;
+    const actualSteps = Math.min(steps, maxSteps);
+
+    for (let i = 0; i < actualSteps; i++) {
+      const next = nextPosition(tank.position, tank.direction);
+      if (isWalkable(this.map, next)) {
+        tank.position = next;
+
+        // 检测吃到星星
+        if (this.star && tank.position[0] === this.star[0] && tank.position[1] === this.star[1]) {
+          tank.starsCollected++;
+          this.recordTimeline("star_collected", {
+            agent: tank.id,
+            stars: tank.starsCollected,
+            position: [...tank.position],
+          });
+          this.star = null;
+          this.starRespawnTimer = STAR_RESPAWN_FRAMES;
+        }
+      } else {
+        break; // 撞墙，停止移动
+      }
+    }
+  }
+
+  /**
+   * 执行转向
+   */
+  private executeTurn(tank: TankInstance, dir: "left" | "right"): void {
+    // Boost 期间首次转向不消耗动作配额（已在 processActionQueue 中处理）
+    tank.direction = dir === "right"
+      ? DIRECTION_RIGHT[tank.direction]
+      : DIRECTION_LEFT[tank.direction];
+  }
+
+  /**
+   * 执行开火
+   */
+  private executeFire(tank: TankInstance): void {
+    // 已有子弹在飞行中
+    if (tank.bullet) return;
+
+    // 火焰锁定中
+    if (tank.status.fireLocked) return;
+
+    const bulletPos = nextPosition(tank.position, tank.direction);
+
+    // 子弹出生位置是否合法
+    if (!isInBounds(this.map, bulletPos) || this.map.grid[bulletPos[0]][bulletPos[1]] === "x") {
+      return;
+    }
+
+    tank.bullet = {
+      position: bulletPos,
+      direction: tank.direction,
+      ownerId: tank.id,
+    };
+    tank.shotsFired++;
+
+    // 过载效果：双发
+    if (tank.status.overloaded && tank.effects.overloaded && !tank.effects.overloaded.used) {
+      tank.effects.overloaded.used = true;
+      // 第二发在下一帧发出（通过重新入队）
+      tank.actionQueue.unshift({ type: "fire", params: [] });
+    }
+
+    this.recordTimeline("shot_fired", {
+      agent: tank.id,
+      from: tank.position,
+      direction: tank.direction,
+    });
+  }
+
+  /**
+   * 执行投弹
+   */
+  private executeThrowBomb(tank: TankInstance): void {
+    tank.bombs.push({
+      position: [...tank.position],
+      ownerId: tank.id,
+      countdown: 10,
+    });
+  }
+
+  /**
+   * 执行技能
+   */
+  private executeSkill(tank: TankInstance, skillType?: SkillType): void {
+    if (!tank.skill || tank.skill.remainingCooldownFrames > 0) return;
+
+    const type = skillType || tank.skill.type;
+    if (type !== tank.skill.type) return; // 只能用自己拥有的技能
+
+    const config = SKILL_CONFIGS[type];
+    const enemy = tank.id === this.tankA.id ? this.tankB : this.tankA;
+
+    // 失败也消耗冷却
+    tank.skill.remainingCooldownFrames = config.cooldown;
+
+    const result = applySkillEffect(tank, enemy, type, this.map);
+    tank.skillsUsed[type] = (tank.skillsUsed[type] || 0) + 1;
+
+    // 传送的特殊处理
+    if (type === "teleport") {
+      // 近距离传送惩罚——在实际 game-loop 中检测
+      const dist = manhattanDistance(tank.position, enemy.position);
+      if (dist <= 3) {
+        tank.status.fireLocked = true;
+        tank.effects.fireLocked = { remainingFrames: 2 };
+      }
+    }
+
+    this.recordTimeline("skill_used", {
+      agent: tank.id,
+      skill: type,
+      success: result.success,
+      message: result.message,
+    });
+  }
+
+  /**
+   * 移动所有子弹
+   */
+  private moveBullets(): void {
+    // 坦克 A 的子弹
+    if (this.tankA.bullet) {
+      // 检查是否命中坦克 B
+      if (isBulletHit(this.tankA.bullet, this.tankB.position)) {
+        if (this.tankB.status.shield) {
+          // 护盾格挡
+          this.tankB.status.shield = false;
+          this.tankB.effects.shield = undefined;
+          this.recordTimeline("bullet_blocked", {
+            agent: this.tankB.id,
+            by: "shield",
+          });
+        } else {
+          // 命中！
+          this.tankA.shotsHit++;
+          this.recordTimeline("bullet_hit", {
+            agent: this.tankA.id,
+            target: this.tankB.id,
+            position: [...this.tankA.bullet.position],
+          });
+          this.tankA.bullet = null;
+          this.terminateMatch("A", "combat_kill", "战斗击杀");
+          return;
+        }
+        this.tankA.bullet = null;
+      } else {
+        // 移动子弹
+        this.tankA.bullet = moveBullet(this.tankA.bullet, this.map);
+        // 检测移动后命中
+        if (this.tankA.bullet && isBulletHit(this.tankA.bullet, this.tankB.position)) {
+          if (this.tankB.status.shield) {
+            this.tankB.status.shield = false;
+            this.tankB.effects.shield = undefined;
+          } else {
+            this.tankA.shotsHit++;
+            this.terminateMatch("A", "combat_kill", "战斗击杀");
+          }
+          this.tankA.bullet = null;
+        }
+      }
+    }
+
+    if (this.terminated) return;
+
+    // 坦克 B 的子弹
+    if (this.tankB.bullet) {
+      if (isBulletHit(this.tankB.bullet, this.tankA.position)) {
+        if (this.tankA.status.shield) {
+          this.tankA.status.shield = false;
+          this.tankA.effects.shield = undefined;
+          this.recordTimeline("bullet_blocked", {
+            agent: this.tankA.id,
+            by: "shield",
+          });
+        } else {
+          this.tankB.shotsHit++;
+          this.recordTimeline("bullet_hit", {
+            agent: this.tankB.id,
+            target: this.tankA.id,
+            position: [...this.tankB.bullet.position],
+          });
+          this.tankB.bullet = null;
+          this.terminateMatch("B", "combat_kill", "战斗击杀");
+          return;
+        }
+        this.tankB.bullet = null;
+      } else {
+        this.tankB.bullet = moveBullet(this.tankB.bullet, this.map);
+        if (this.tankB.bullet && isBulletHit(this.tankB.bullet, this.tankA.position)) {
+          if (this.tankA.status.shield) {
+            this.tankA.status.shield = false;
+            this.tankA.effects.shield = undefined;
+          } else {
+            this.tankB.shotsHit++;
+            this.terminateMatch("B", "combat_kill", "战斗击杀");
+          }
+          this.tankB.bullet = null;
+        }
+      }
+    }
+  }
+
+  /**
+   * 更新炸弹
+   */
+  private updateBombs(): void {
+    const allTanks = [this.tankA, this.tankB];
+    const allBombs = [...this.tankA.bombs, ...this.tankB.bombs];
+
+    for (const bomb of allBombs) {
+      bomb.countdown--;
+      if (bomb.countdown <= 0) {
+        // 爆炸
+        const blastZone = getBombBlastZone(bomb.position, this.map);
+        for (const tank of allTanks) {
+          if (blastZone.some(p => p[0] === tank.position[0] && p[1] === tank.position[1])) {
+            if (tank.status.shield) {
+              tank.status.shield = false;
+              tank.effects.shield = undefined;
+            } else {
+              this.terminateMatch(
+                tank.id === this.tankA.id ? "B" : "A",
+                "combat_kill",
+                "炸弹击杀"
+              );
+              return;
+            }
+          }
+        }
+        // 清除已爆炸的炸弹
+        this.tankA.bombs = this.tankA.bombs.filter(b => b.countdown > 0);
+        this.tankB.bombs = this.tankB.bombs.filter(b => b.countdown > 0);
+      }
+    }
+  }
+
+  /**
+   * 检查星星刷新
+   */
+  private checkStarRespawn(): void {
+    if (!this.star) {
+      this.starRespawnTimer--;
+      if (this.starRespawnTimer <= 0) {
+        this.star = generateStarPosition(this.map, this.rng, [
+          this.tankA.position,
+          this.tankB.position,
+        ]);
+        this.starRespawnTimer = 0;
+        this.recordTimeline("star_spawned", { position: [...this.star] });
+      }
+    }
+  }
+
+  /**
+   * 更新效果倒计时
+   */
+  private updateEffects(tank: TankInstance): void {
+    const updateEffect = (key: string | undefined, statusKey?: keyof typeof tank.status) => {
+      if (!key || !tank.effects[key as keyof typeof tank.effects]) return;
+      const eff = tank.effects[key as keyof typeof tank.effects] as any;
+      if (eff.remainingFrames !== undefined) {
+        eff.remainingFrames--;
+        if (eff.remainingFrames <= 0) {
+          delete (tank.effects as any)[key];
+          if (statusKey) {
+            (tank.status as any)[statusKey] = false;
+          }
+        }
+      }
+    };
+
+    updateEffect("shield", "shield");
+    updateEffect("cloak", "cloak");
+    updateEffect("frozen", "frozen");
+    updateEffect("stunned", "stunned");
+    updateEffect("poisoned", "poisoned");
+    updateEffect("boosted", "boosted");
+    updateEffect("fireLocked", "fireLocked");
+
+    // Overload 特殊处理
+    if (tank.effects.overloaded) {
+      tank.effects.overloaded.remainingFrames--;
+      if (tank.effects.overloaded.remainingFrames <= 0) {
+        delete tank.effects.overloaded;
+        tank.status.overloaded = false;
+      }
+    }
+
+    // 技能冷却更新
+    if (tank.skill && tank.skill.remainingCooldownFrames > 0) {
+      tank.skill.remainingCooldownFrames--;
+    }
+  }
+
+  /**
+   * 终止对局
+   */
+  private terminateMatch(winner: "A" | "B", reason: MatchResultReason, desc: string): void {
+    if (this.terminated) return;
+
+    const winnerId = winner === "A" ? this.config.tankA.id : this.config.tankB.id;
+    const loserId = winner === "A" ? this.config.tankB.id : this.config.tankA.id;
+
+    this.result = {
+      matchId: "",
+      winner: winnerId,
+      loser: loserId,
+      reason,
+      durationFrames: this.frame,
+    };
+
+    this.terminated = true;
+  }
+
+  // ============ 工厂方法 ============
+
+  private createTank(
+    id: string,
+    name: string,
+    position: Position,
+    direction: Direction,
+    skill: SkillType,
+    codeVersion: number
+  ): TankInstance {
+    return {
+      id,
+      name,
+      ownerId: "",
+      position,
+      direction,
+      hp: 1,
+      maxHp: 1,
+      skill: { type: skill, remainingCooldownFrames: 0 },
+      status: createInitialStatus(),
+      effects: createInitialEffects(),
+      bullet: null,
+      bombs: [],
+      actionQueue: [],
+      codeVersion,
+      starsCollected: 0,
+      shotsFired: 0,
+      shotsHit: 0,
+      skillsUsed: {},
+      crashed: false,
+      crashReason: null,
+    };
+  }
+
+  private createEmptyStats(): AgentStatistics {
+    return {
+      shotsFired: 0,
+      shotsHit: 0,
+      accuracy: 0,
+      skillsUsed: {},
+      starsCollected: 0,
+      damageDealt: 0,
+      damageTaken: 0,
+      timeInCoverPct: 0,
+      avgDistanceToEnemy: 0,
+    };
+  }
+
+  private randomSkillOtherThan(exclude: SkillType): SkillType {
+    const skills = (["shield", "freeze", "stun", "overload", "cloak", "poison", "teleport", "boost"] as SkillType[])
+      .filter(s => s !== exclude);
+    return skills[Math.floor(this.rng() * skills.length)];
+  }
+
+  // ============ 回放与统计 ============
+
+  private recordSnapshot(): void {
+    this.snapshots.push({
+      frame: this.frame,
+      tankA: {
+        position: [...this.tankA.position],
+        direction: this.tankA.direction,
+        hp: this.tankA.hp,
+        status: { ...this.tankA.status },
+        bullet: this.tankA.bullet ? { ...this.tankA.bullet } : null,
+      },
+      tankB: {
+        position: [...this.tankB.position],
+        direction: this.tankB.direction,
+        hp: this.tankB.hp,
+        status: { ...this.tankB.status },
+        bullet: this.tankB.bullet ? { ...this.tankB.bullet } : null,
+      },
+      star: this.star ? [...this.star] : null,
+      bombs: [
+        ...this.tankA.bombs.map(b => ({ position: [...b.position] as [number, number], countdown: b.countdown })),
+        ...this.tankB.bombs.map(b => ({ position: [...b.position] as [number, number], countdown: b.countdown })),
+      ],
+    });
+  }
+
+  private recordTimeline(event: string, data: Record<string, any> = {}): void {
+    this.timeline.push({ frame: this.frame, event, ...data });
+  }
+
+  private prevTankAPos: Position | null = null;
+  private prevTankBPos: Position | null = null;
+  private prevEnemyVisibleA: boolean = false;
+  private prevEnemyVisibleB: boolean = false;
+  private prevStarExists: boolean = false;
+
+  private detectDecisionPoints(): void {
+    const prev = this.snapshots[this.snapshots.length - 2];
+
+    for (const side of ["A", "B"] as const) {
+      const tank = side === "A" ? this.tankA : this.tankB;
+      const enemy = side === "A" ? this.tankB : this.tankA;
+      const prevEnemyVis = side === "A" ? this.prevEnemyVisibleA : this.prevEnemyVisibleB;
+
+      // 1. 敌方消失（进入草丛/隐身）
+      const enemyNowVis = isEnemyVisible(this.map, tank.position, enemy.position, { cloak: enemy.status.cloak });
+      if (prevEnemyVis && !enemyNowVis) {
+        this.decisionPoints.push({
+          frame: this.frame, agentId: tank.id, type: "enemy_disappeared",
+          context: `敌方在 [${enemy.position[0]},${enemy.position[1]}] 失去视野`,
+          decisionMade: "继续当前行动",
+          alternatives: ["转向搜索区域", "原地防守", "使用传送脱险", "继续原计划"],
+          outcome: { description: "等待判定" },
+        });
+      }
+      // 2. 敌方出现
+      if (!prevEnemyVis && enemyNowVis) {
+        this.decisionPoints.push({
+          frame: this.frame, agentId: tank.id, type: "enemy_appeared",
+          context: `敌方在 [${enemy.position[0]},${enemy.position[1]}] 出现`,
+          decisionMade: "继续当前行动",
+          alternatives: ["立即开火", "先找掩体", "使用技能", "继续原计划"],
+          outcome: { description: "等待判定" },
+        });
+      }
+
+      // 3. 技能使用时机
+      if (tank.skill && tank.skill.remainingCooldownFrames === 0 && enemyNowVis) {
+        // 检测是否错失技能窗口
+        if (tank.actionQueue.length === 0 && !tank.status.frozen && !tank.status.stunned) {
+          this.decisionPoints.push({
+            frame: this.frame, agentId: tank.id, type: "skill_opportunity",
+            context: `技能 ${tank.skill.type} 可用，敌方在视野中`,
+            decisionMade: "未使用技能",
+            alternatives: [`使用 ${tank.skill.type}`, "保留技能等待更好时机", "继续普通操作"],
+            outcome: { description: "选择保留技能" },
+          });
+        }
+      }
+
+      // 4. 路线分叉（简单检测：坦克到达交叉路口时）
+      if (prev && this.frame > 1) {
+        const prevTank = side === "A" ? prev.tankA : prev.tankB;
+        const prevPos = prevTank.position;
+        const currPos = tank.position;
+        // 检测移动方向改变（表示可能的战术切换）
+        const dx = currPos[0] - prevPos[0];
+        const dy = currPos[1] - prevPos[1];
+        const prevDx = prevPos[0] - (this.snapshots[this.snapshots.length - 3]?.tankA?.position?.[0] ?? prevPos[0]);
+        if (dx !== 0 && prevDx !== 0 && Math.sign(dx) !== Math.sign(prevDx)) {
+          // X方向反转 = 可能的路径分叉
+          this.decisionPoints.push({
+            frame: this.frame, agentId: tank.id, type: "path_fork",
+            context: `在 [${currPos[0]},${currPos[1]}] 改变移动方向`,
+            decisionMade: `转向 ${dx > 0 ? "右" : "左"}`,
+            alternatives: ["保持原方向", "反向移动", "转向新方向"],
+            outcome: { description: "等待后续判定" },
+          });
+        }
+      }
+
+      // 更新可见性状态
+      if (side === "A") this.prevEnemyVisibleA = enemyNowVis;
+      else this.prevEnemyVisibleB = enemyNowVis;
+    }
+
+    // 5. 星星重生
+    if (!this.prevStarExists && this.star) {
+      // 两个 Agent 都面临吃星决策
+      for (const side of ["A", "B"] as const) {
+        const tank = side === "A" ? this.tankA : this.tankB;
+        this.decisionPoints.push({
+          frame: this.frame, agentId: tank.id, type: "star_spawned",
+          context: `新星星在 [${this.star[0]},${this.star[1]}] 出现`,
+          decisionMade: "继续当前行动",
+          alternatives: ["立即转向吃星", "先消灭对手再吃星", "忽略星星"],
+          outcome: { description: "等待判定" },
+        });
+      }
+    }
+    this.prevStarExists = this.star !== null;
+  }
+
+  private computeStatistics(): void {
+    const compute = (tank: TankInstance): AgentStatistics => ({
+      shotsFired: tank.shotsFired,
+      shotsHit: tank.shotsHit,
+      accuracy: tank.shotsFired > 0 ? tank.shotsHit / tank.shotsFired : 0,
+      skillsUsed: { ...tank.skillsUsed },
+      starsCollected: tank.starsCollected,
+      damageDealt: tank.shotsHit,
+      damageTaken: tank.id === this.config.tankA.id
+        ? (this.tankB.shotsHit)
+        : (this.tankA.shotsHit),
+      timeInCoverPct: 0, // 简化版不计算
+      avgDistanceToEnemy: 0, // 简化版不计算
+    });
+
+    this.statsA = compute(this.tankA);
+    this.statsB = compute(this.tankB);
+  }
+
+  /**
+   * 构建完整回放数据
+   */
+  private buildReplay(): MatchReplay {
+    this.computeStatistics();
+
+    const buildSummary = (tank: TankInstance, enemy: TankInstance): OpponentStrategySummary => {
+      const skillCounts = Object.entries(tank.skillsUsed);
+      const topSkill = skillCounts.sort((a, b) => b[1] - a[1])[0];
+
+      return {
+        coreTactic: topSkill
+          ? `偏好使用 ${SKILL_CONFIGS[topSkill[0] as SkillType]?.nameCN || topSkill[0]}`
+          : "未形成明确战术",
+        preferredRange: manhattanDistance(tank.position, enemy.position) <= 3 ? "近距" : "中距",
+        skillPattern: skillCounts.map(([s, c]) => `${s}(${c}次)`),
+        weaknessObserved: tank.shotsHit > enemy.shotsHit ? "攻击效率高" : "防御较弱",
+      };
+    };
+
+    return {
+      matchId: "",
+      game: this.config.game,
+      playedAt: new Date().toISOString(),
+      durationFrames: this.frame,
+      mapSeed: this.config.mapSeed ?? 0,
+      map: this.map,
+      result: this.result!,
+      participants: {
+        agentA: {
+          id: this.config.tankA.id,
+          name: this.config.tankA.name,
+          codeVersion: this.config.tankA.codeVersion,
+          skill: this.config.tankA.skill,
+        },
+        agentB: {
+          id: this.config.tankB.id,
+          name: this.config.tankB.name,
+          codeVersion: this.config.tankB.codeVersion,
+          skill: this.config.tankB.skill === "random"
+            ? this.tankB.skill!.type
+            : this.config.tankB.skill,
+        },
+      },
+      statistics: {
+        agentA: this.statsA,
+        agentB: this.statsB,
+      },
+      decisionPoints: this.decisionPoints,
+      timeline: this.timeline,
+      opponentStrategySummary: {
+        agentA: buildSummary(this.tankA, this.tankB),
+        agentB: buildSummary(this.tankB, this.tankA),
+      },
+      eloChanges: {
+        agentA: 0,
+        agentB: 0,
+      },
+    };
+  }
+
+  getMatchResult(): MatchResult | null {
+    return this.result;
+  }
+}
+
+/**
+ * 快速运行一场坦克对战
+ */
+export async function runTankBattle(config: MatchConfig): Promise<MatchReplay> {
+  const match = new TankBattleMatch(config);
+  return match.run();
+}

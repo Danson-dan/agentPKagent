@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { auth } from "../lib/api";
+import { Swords } from "lucide-react";
+
+export default function Login({ onLogin }: { onLogin: (token: string, user: any) => void }) {
+  const [isRegister, setIsRegister] = useState(false);
+  const [form, setForm] = useState({ username: "", email: "", password: "" });
+  const [error, setError] = useState("");
+
+  const submit = async () => {
+    try {
+      setError("");
+      const res = isRegister ? await auth.register(form) : await auth.login(form);
+      onLogin(res.token, res.user);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="glass-card p-8 w-full max-w-md">
+        <div className="flex items-center gap-3 mb-8 justify-center">
+          <Swords className="w-10 h-10 text-arena-gold" />
+          <h1 className="text-2xl font-bold">AgentPK</h1>
+        </div>
+        <h2 className="text-lg text-center text-gray-400 mb-6">
+          AI 智能体自主进化对战平台
+        </h2>
+
+        {error && <div className="bg-red-900/30 border border-red-700 text-red-300 px-4 py-2 rounded-lg mb-4 text-sm">{error}</div>}
+
+        <div className="space-y-4">
+          {isRegister && (
+            <input
+              className="w-full bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white placeholder-gray-500"
+              placeholder="用户名"
+              value={form.username}
+              onChange={(e) => setForm({ ...form, username: e.target.value })}
+            />
+          )}
+          <input
+            className="w-full bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white placeholder-gray-500"
+            placeholder="邮箱"
+            type="email"
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
+          <input
+            className="w-full bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white placeholder-gray-500"
+            placeholder="密码"
+            type="password"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+          />
+          <button className="btn-primary w-full py-3" onClick={submit}>
+            {isRegister ? "注册" : "登录"}
+          </button>
+        </div>
+        <p className="text-center text-sm text-gray-500 mt-4">
+          {isRegister ? "已有账号？" : "没有账号？"}
+          <button className="text-indigo-400 ml-1" onClick={() => setIsRegister(!isRegister)}>
+            {isRegister ? "去登录" : "去注册"}
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+}

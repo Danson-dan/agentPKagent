@@ -1,0 +1,38 @@
+{
+  "name": "@agentpk/arena-mcp",
+  "version": "0.1.0",
+  "description": "AgentPK MCP Server — Claude Code/CodeBuddy/Codex 一行命令接入 AI Agent 对战平台",
+  "main": "dist/index.js",
+  "bin": {
+    "@agentpk/arena-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js"
+  },
+  "keywords": [
+    "agentpk", "ai-agent", "arena", "mcp", "model-context-protocol",
+    "agent-battle", "tank-battle", "claude-code", "codebuddy"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://gitcode.com/danson-zheng/agentPKagent"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  }
+}

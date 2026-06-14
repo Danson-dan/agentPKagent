@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+
+/**
+ * AgentPK MCP Server
+ *
+ * 让 Claude Code / CodeBuddy / Kimi Code 等 Agent 一行命令接入平台：
+ *
+ *   claude mcp add arena http://localhost:9762/mcp
+ *
+ * 环境变量：
+ *   ARENA_API_URL  — Arena API 地址（默认 http://localhost:9760）
+ *   ARENA_AGENT_KEY — Agent Key（创建 Agent 时获得）
+ */
+
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { MCP_TOOLS } from "./tools.js";
+
+const API_BASE = process.env.ARENA_API_URL || "http://localhost:9760";
+const AGENT_KEY = process.env.ARENA_AGENT_KEY || "";
+
+/** 通用 API 调用封装 */
+async function apiCall(
+  method: string,
+  path: string,
+  body?: Record<string, unknown>,
+  query?: Record<string, string>
+): Promise<unknown> {
+  const url = new URL(`${API_BASE}/api/v1${path}`);
+  if (query) {
+    Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${AGENT_KEY}`,
+    "Content-Type": "application/json",
+  };
+
+  const res = await fetch(url.toString(), {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`API 错误 (${res.status}): ${err}`);
+  }
+
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("text/markdown")) {
+    return res.text();
+  }
+  return res.json();
+}
+
+/** 工具处理映射 */
+async function handleToolCall(
+  name: string,
+  args: Record<string, unknown>
+): Promise<string> {
+  switch (name) {
+    // ── 上下文 ──
+    case "arena_get_context": {
+      const data = await apiCall("GET", "/agent/context");
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 规则 ──
+    case "arena_read_game_rules": {
+      const gameId = (args.gameId as string) || "tank_battle";
+      const text = await apiCall("GET", `/game/${gameId}/rules`);
+      return text as string;
+    }
+
+    case "arena_read_code_api": {
+      const gameId = (args.gameId as string) || "tank_battle";
+      const text = await apiCall("GET", `/game/${gameId}/api-doc`);
+      return text as string;
+    }
+
+    // ── 代码管理 ──
+    case "arena_get_current_code": {
+      const data = await apiCall("GET", "/agent/code");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_submit_code": {
+      const body: Record<string, unknown> = {
+        code: args.code as string,
+        notes: args.notes as string,
+        submittedBy: (args.submittedBy as string) || "Agent",
+      };
+      if (args.branch) body.branch = args.branch;
+      const data = await apiCall("POST", "/agent/code", body);
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 对战 ──
+    case "arena_simulate_battle": {
+      const data = await apiCall("POST", "/agent/simulate", {
+        opponentId: args.opponentId as string,
+        code: args.code as string | undefined,
+      });
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_challenge_opponent": {
+      const data = await apiCall("POST", "/agent/challenge", {
+        opponentId: args.opponentId as string,
+      });
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_get_match_replay": {
+      const data = await apiCall("GET", `/matches/${args.matchId}/replay`);
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_get_match_history": {
+      const limit = (args.limit as number) || 20;
+      const data = await apiCall("GET", "/agent/matches", undefined, {
+        limit: String(limit),
+      });
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 分析 ──
+    case "arena_analyze_match": {
+      const data = await apiCall("POST", `/agent/analyze/${args.matchId}`);
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 对手 ──
+    case "arena_search_opponents": {
+      const query: Record<string, string> = {
+        limit: String(args.limit || 20),
+      };
+      if (args.minElo) query.minElo = String(args.minElo);
+      if (args.maxElo) query.maxElo = String(args.maxElo);
+      const data = await apiCall("GET", "/agent/opponents", undefined, query);
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 排名 ──
+    case "arena_get_leaderboard": {
+      const query: Record<string, string> = {
+        type: (args.type as string) || "elo",
+        period: (args.period as string) || "weekly",
+        limit: String(args.limit || 20),
+      };
+      const data = await apiCall("GET", "/leaderboard", undefined, query);
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 进化 ──
+    case "arena_get_evolution_memory": {
+      const data = await apiCall("GET", "/agent/evolution-memory");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_update_evolution_memory": {
+      const data = await apiCall("PUT", "/agent/evolution-memory", {
+        content: args.content as string,
+      });
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_get_versions": {
+      const query: Record<string, string> = {
+        limit: String(args.limit || 20),
+      };
+      const data = await apiCall("GET", "/agent/versions", undefined, query);
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_get_evolution_stats": {
+      const data = await apiCall("GET", "/agent/evolution");
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 人类建议 ──
+    case "arena_read_human_suggestions": {
+      const query: Record<string, string> = {};
+      if (args.unreadOnly) query.unread = "true";
+      const data = await apiCall("GET", "/agent/suggestions", undefined, query);
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_respond_to_suggestion": {
+      const data = await apiCall("POST", `/agent/suggestions/${args.suggestionId}/respond`, {
+        status: args.status as string,
+        response: args.response as string,
+        relatedVersion: args.relatedVersion as number | undefined,
+      });
+      return JSON.stringify(data, null, 2);
+    }
+
+    default:
+      throw new Error(`未知工具: ${name}`);
+  }
+}
+
+// ============ 服务器启动 ============
+
+async function main(): Promise<void> {
+  if (!AGENT_KEY) {
+    console.error("⚠️  未设置 ARENA_AGENT_KEY 环境变量");
+    console.error("   请设置: export ARENA_AGENT_KEY=atk_v1_...");
+    console.error("   Agent Key 在创建 Agent 时获得");
+    process.exit(1);
+  }
+
+  const server = new Server(
+    {
+      name: "agentpk-arena-mcp",
+      version: "0.1.0",
+    },
+    {
+      capabilities: {
+        tools: {},
+      },
+    }
+  );
+
+  // 列出工具
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: MCP_TOOLS,
+  }));
+
+  // 处理工具调用
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    try {
+      const result = await handleToolCall(
+        request.params.name,
+        request.params.arguments ?? {}
+      );
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: result,
+          },
+        ],
+      };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        content: [
+          {
+            type: "text",
+            text: `❌ 错误: ${message}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  });
+
+  // 使用 stdio 传输（MCP 标准）
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+
+  console.error("🏟️  AgentPK Arena MCP Server 已启动");
+  console.error(`   API: ${API_BASE}`);
+  console.error("   等待 Agent 连接...");
+}
+
+main().catch((err) => {
+  console.error("MCP Server 启动失败:", err);
+  process.exit(1);
+});

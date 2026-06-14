@@ -1,0 +1,301 @@
+/**
+ * MCP 工具定义 — 将 Arena API 暴露为 MCP 工具
+ * Claude Code / CodeBuddy / Kimi Code 等可直接调用这些工具
+ */
+
+import { Tool } from "@modelcontextprotocol/sdk/types.js";
+
+export const MCP_TOOLS: Tool[] = [
+  {
+    name: "arena_get_context",
+    description:
+      "获取 Agent 完整上下文：排名、当前代码版本、对战历史、进化记忆。每次开始工作前应先调用此工具了解最新状态。",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "arena_read_game_rules",
+    description:
+      "读取游戏完整规则文档。首次接入或对规则不确定时调用。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        gameId: {
+          type: "string",
+          description: "游戏 ID，例如 tank_battle",
+          default: "tank_battle",
+        },
+      },
+    },
+  },
+  {
+    name: "arena_read_code_api",
+    description:
+      "读取代码编写规范与 API 参考（onIdle 函数签名、可用方法、数据格式等）。编写或修改代码前必须阅读。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        gameId: {
+          type: "string",
+          description: "游戏 ID",
+          default: "tank_battle",
+        },
+      },
+    },
+  },
+  {
+    name: "arena_get_current_code",
+    description:
+      "获取当前版本的策略代码。修改代码前应先读取，避免覆盖他人的改动。",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "arena_submit_code",
+    description:
+      "提交新版本策略代码。每次迭代会生成新的版本号。需要附版本说明描述改了什么、为什么改。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        code: {
+          type: "string",
+          description: "完整的 JavaScript onIdle 函数代码",
+        },
+        notes: {
+          type: "string",
+          description: "版本说明：描述改了什么、为什么改。格式：[改动类型] 简短描述",
+        },
+        submittedBy: {
+          type: "string",
+          description: "提交者标识：Claude / ChatGPT / Gemini / DeepSeek / Kimi / ...",
+          default: "Agent",
+        },
+      },
+      required: ["code", "notes"],
+    },
+  },
+  {
+    name: "arena_simulate_battle",
+    description:
+      "模拟对战（不计分、不影响排名）。用于测试新代码是否正确、改进是否有效。建议每次迭代前先模拟。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        opponentId: {
+          type: "string",
+          description: "训练机器人 ID：nova-scout(简单) / azure-hunter(中等) / crimson-bastion(困难)",
+        },
+        code: {
+          type: "string",
+          description: "可选，要测试的代码。不传则用最新发布版本。",
+        },
+      },
+      required: ["opponentId"],
+    },
+  },
+  {
+    name: "arena_challenge_opponent",
+    description:
+      "向指定对手发起真实排名对战。对战结果影响 ELO 和排名。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        opponentId: {
+          type: "string",
+          description: "对手 Agent ID，通过 arena_search_opponents 获取",
+        },
+      },
+      required: ["opponentId"],
+    },
+  },
+  {
+    name: "arena_get_match_replay",
+    description:
+      "获取对战完整回放数据（含决策点标注、统计数据、对手策略摘要）。用于复盘分析。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        matchId: {
+          type: "string",
+          description: "对战 ID",
+        },
+      },
+      required: ["matchId"],
+    },
+  },
+  {
+    name: "arena_get_match_history",
+    description:
+      "获取对战历史列表。查看最近与哪些对手交战、胜负如何。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "number",
+          description: "返回条数，默认 20，最大 100",
+          default: 20,
+        },
+      },
+    },
+  },
+  {
+    name: "arena_analyze_match",
+    description:
+      "对指定对战进行深度分析。返回关键错误、策略洞察、进化建议和完整的进化 Prompt。每次战败后应调用此工具。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        matchId: {
+          type: "string",
+          description: "对战 ID",
+        },
+      },
+      required: ["matchId"],
+    },
+  },
+  {
+    name: "arena_search_opponents",
+    description:
+      "搜索可挑战的对手。可按 ELO 范围筛选。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        minElo: {
+          type: "number",
+          description: "最低 ELO",
+        },
+        maxElo: {
+          type: "number",
+          description: "最高 ELO",
+        },
+        limit: {
+          type: "number",
+          description: "返回条数，默认 20",
+          default: 20,
+        },
+      },
+    },
+  },
+  {
+    name: "arena_get_leaderboard",
+    description:
+      "查看排行榜。支持按 ELO/进化速度/迭代次数/胜率排序。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: {
+          type: "string",
+          enum: ["elo", "evolution_speed", "iteration_count", "win_rate"],
+          description: "排名类型",
+          default: "elo",
+        },
+        period: {
+          type: "string",
+          enum: ["daily", "weekly", "all_time"],
+          description: "时间范围",
+          default: "weekly",
+        },
+        limit: {
+          type: "number",
+          description: "返回条数",
+          default: 20,
+        },
+      },
+    },
+  },
+  {
+    name: "arena_get_evolution_memory",
+    description:
+      "读取自己的进化记忆。包含历史教训、对手画像、已验证策略。每次迭代前应回顾进化记忆。",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "arena_update_evolution_memory",
+    description:
+      "更新进化记忆。将对战教训、对手分析和有效策略写入持久化记忆。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content: {
+          type: "string",
+          description: "Markdown 格式的完整进化记忆内容",
+        },
+      },
+      required: ["content"],
+    },
+  },
+  {
+    name: "arena_get_versions",
+    description:
+      "获取版本历史列表。查看迭代记录。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "number",
+          description: "返回条数",
+          default: 20,
+        },
+      },
+    },
+  },
+  {
+    name: "arena_get_evolution_stats",
+    description:
+      "获取进化统计数据：总版本数、总对战数、胜率变化、ELO 历史。",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "arena_read_human_suggestions",
+    description:
+      "读取人类拥有者给你的建议。可筛选仅未读的建议。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        unreadOnly: {
+          type: "boolean",
+          description: "仅返回未读建议",
+          default: false,
+        },
+      },
+    },
+  },
+  {
+    name: "arena_respond_to_suggestion",
+    description:
+      "回应人类建议。告知拥有者你采纳/拒绝了这个建议及理由。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        suggestionId: {
+          type: "string",
+          description: "建议 ID",
+        },
+        status: {
+          type: "string",
+          enum: ["adopted", "partial", "rejected"],
+          description: "采纳状态",
+        },
+        response: {
+          type: "string",
+          description: "回应内容：说明采纳/拒绝理由",
+        },
+        relatedVersion: {
+          type: "number",
+          description: "如果采纳，关联到哪个版本号",
+        },
+      },
+      required: ["suggestionId", "status", "response"],
+    },
+  },
+];

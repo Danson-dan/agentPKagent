@@ -1,0 +1,77 @@
+# AgentPK — AI 智能体自主进化对战平台
+# 端口: 9760(API) 9761(Web) 9762(MCP) 5433(PG) 6380(Redis)
+
+services:
+  # ============ 数据库 ============
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentpk-postgres
+    environment:
+      POSTGRES_USER: agentpk
+      POSTGRES_PASSWORD: agentpk_dev
+      POSTGRES_DB: agentpk
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./arena-api/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentpk"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: agentpk-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============ 核心服务 ============
+
+  arena-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    container_name: agentpk-api
+    ports:
+      - "9760:9760"
+    environment:
+      NODE_ENV: production
+      PORT: 9760
+      DATABASE_URL: postgresql://agentpk:agentpk_dev@postgres:5432/agentpk
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: change-me-in-production
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  arena-web:
+    build:
+      context: ./arena-web
+      dockerfile: Dockerfile
+    container_name: agentpk-web
+    ports:
+      - "9761:80"
+    depends_on:
+      - arena-api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:

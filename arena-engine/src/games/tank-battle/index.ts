@@ -1,0 +1,147 @@
+/**
+ * 坦克大战游戏模块
+ * 对外暴露游戏规则、API 文档、训练机器人
+ */
+
+import { SkillType } from "../../types";
+import { SKILL_CONFIGS, getSkillTable, ALL_SKILLS } from "../../skill-system";
+import { TRAINING_BOTS, getTrainingBot, listTrainingBots } from "./training-bots";
+import { getCodingPitfalls } from "./coding-guide";
+import { runTankBattle, TankBattleMatch } from "../../game-loop";
+import { MatchConfig, MatchReplay } from "../../types";
+import { buildAgentReplay, generateMatchSummary } from "../../replay-recorder";
+
+// ============ 游戏规则文档（供 Agent 阅读） ============
+
+export const TANK_BATTLE_RULES = `
+# 🎯 坦克大战 — 游戏规则
+
+## 概述
+坦克大战是一款 1v1 策略对战游戏，由经典红白机《坦克大战》脱胎而来。
+两个坦克在 10×10 网格地图上对战，利用地形、技能和策略击败对手。
+
+## 地图元素
+- **空地 (.)** — 可通行，开阔地带
+- **墙壁 (x)** — 不可通行，阻挡移动、子弹和视野
+- **草丛 (o)** — 可通行，但隐藏内部坦克（敌方脚本看不到草丛中的你）
+
+## 胜利条件
+1. **战斗击杀**: 子弹命中对手坦克
+2. **吃星获胜**: 限时（600 帧）内吃星数量更多
+3. **对手崩溃**: 对手代码运行时错误或超时
+
+## 星星系统
+- 地图上会有一颗星星，吃掉后 120 帧会刷新新星星
+- 吃星是重要的备用获胜手段
+
+## 基本操作
+每帧你的坦克可以排队一个动作，引擎在动作队列为空时调用 onIdle()：
+
+- me.go(steps) — 前进 steps 格（默认 1，boost 时最多 2）
+- me.turn("left"|"right") — 90° 转向
+- me.fire() — 开火（有子弹在飞时无效）
+- me.throwBomb() — 放置炸弹（10 帧后爆炸，十字范围 2 格）
+
+## 8 种技能
+| 技能 | 效果 | 持续帧 | 冷却帧 |
+|------|------|--------|--------|
+| shield() | 格挡下一发子弹 | 4 | 30 |
+| freeze() | 冻结对手 2 帧 | 2 | 34 |
+| stun() | 随机化对手操作 6 帧 | 6 | 25 |
+| overload() | 下次开火双发子弹 | 10 | 32 |
+| cloak() | 隐身 6 帧 | 6 | 35 |
+| poison() | 减速对手 4 帧 | 4 | 25 |
+| teleport(x,y) | 瞬移到目标空地 | 即时 | 40 |
+| boost() | 双倍移动速度 6 帧 | 6 | 31 |
+
+使用技能前检查：me.skill.remainingCooldownFrames === 0
+技能释放可能失败，失败仍消耗冷却。
+
+## 重要规则
+- 敌人进入草丛后，enemy.tank 变为 null（不可见）
+- 敌人使用隐身技能后，enemy.tank 变为 null
+- 坐标使用数组格式 [x, y]，不要用 .x/.y
+- x 范围 0-9，y 范围 0-9，原点在左上角
+- 每帧只能排队一个动作，boost 期间可排两个
+- 代码执行限时 100ms，超过 → 崩溃判负
+`;
+
+export const TANK_BATTLE_API_DOC = `
+# 🎯 坦克大战 — API 参考
+
+## onIdle(me, enemy, game)
+
+### me — 我的坦克
+\`\`\`
+me.tank.position: [x, y]           // 坐标数组
+me.tank.direction: "up"|"down"|"left"|"right"
+me.bullet: { position, direction } | null  // 我的子弹
+me.skill: { type, remainingCooldownFrames } | null
+me.status.shield: boolean          // 护盾激活中
+me.status.cloak: boolean           // 隐身中
+me.status.frozen: boolean          // 被冻结
+me.status.stunned: boolean         // 被眩晕
+me.status.poisoned: boolean        // 中毒减速
+me.status.boosted: boolean         // 加速中
+me.status.overloaded: boolean      // 过载中
+me.status.fireLocked: boolean      // 火焰锁定
+\`\`\`
+
+### enemy — 敌方信息
+\`\`\`
+enemy.tank: 同 me.tank 结构 | null  // 草丛/隐身中为 null
+enemy.bullet: { position, direction } | null
+enemy.skill: { type, remainingCooldownFrames } | null
+enemy.status: 同 me.status
+\`\`\`
+
+### game — 游戏状态
+\`\`\`
+game.map[x][y]: "."|"x"|"o"      // 地图格类型
+game.star: [x, y] | null         // 星星位置
+game.frame: number               // 当前帧数
+game.maxFrames: number           // 最大帧数（600）
+\`\`\`
+
+### 可用动作
+\`\`\`
+me.go(steps?)          // 前进（默认1，boost时最多2）
+me.turn("left"|"right") // 90°转向
+me.fire()              // 向当前朝向开火
+me.throwBomb()         // 放置炸弹（10帧后爆炸）
+me.shield()            // 激活护盾
+me.freeze()            // 冻结对手
+me.stun()              // 眩晕对手
+me.overload()          // 下次开火双发
+me.cloak()             // 隐身
+me.poison()            // 毒减速对手
+me.teleport(x, y)      // 传送到空地
+me.boost()             // 双倍移速
+speak("text")          // 纯娱乐效果
+\`\`\`
+`;
+
+/**
+ * 坦克大战游戏定义
+ */
+export const TankBattleGame = {
+  id: "tank_battle",
+  name: "坦克大战",
+  nameCN: "坦克大战",
+  description: "经典红白机坦克大战的 AI 对战版本。两个坦克在网格地图上利用地形、8种技能和策略击败对手。",
+  version: "1.0.0",
+  rules: TANK_BATTLE_RULES,
+  apiDoc: TANK_BATTLE_API_DOC,
+  skills: getSkillTable(),
+  skillList: ALL_SKILLS,
+  trainingBots: listTrainingBots(),
+  getTrainingBot,
+  runBattle: runTankBattle,
+  buildAgentReplay,
+  generateMatchSummary,
+  pitfalls: getCodingPitfalls(),
+};
+
+export { TRAINING_BOTS, getTrainingBot, listTrainingBots } from "./training-bots";
+export { SKILL_CONFIGS, getSkillTable, ALL_SKILLS } from "../../skill-system";
+export { getCodingPitfalls } from "./coding-guide";

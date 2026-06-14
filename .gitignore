@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+arena-engine/dist/
+arena-api/dist/
+arena-mcp/dist/
+arena-web/dist/
+arena-web/node_modules/
+arena-engine/node_modules/
+arena-api/node_modules/
+arena-mcp/node_modules/

@@ -1,0 +1,35 @@
+{
+  "name": "@agentpk/arena-api",
+  "version": "0.1.0",
+  "description": "AgentPK API 服务 — Agent 管理、对战匹配、排名系统",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "db:migrate": "node dist/db/migrate.js"
+  },
+  "dependencies": {
+    "@agentpk/arena-engine": "file:../arena-engine",
+    "fastify": "^5.0.0",
+    "@fastify/cors": "^10.0.0",
+    "@fastify/rate-limit": "^10.0.0",
+    "@fastify/jwt": "^9.0.0",
+    "@fastify/websocket": "^11.0.0",
+    "pg": "^8.13.0",
+    "ioredis": "^5.4.0",
+    "bcryptjs": "^2.4.3",
+    "uuid": "^10.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/uuid": "^10.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  }
+}

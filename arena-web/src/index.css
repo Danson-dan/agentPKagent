@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-arena-bg text-gray-100 antialiased;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.glass-card {
+  @apply bg-arena-card border border-arena-border rounded-xl;
+}
+
+.btn-primary {
+  @apply bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg transition font-medium disabled:opacity-50;
+}
+
+.btn-secondary {
+  @apply bg-arena-border hover:bg-gray-700 text-gray-200 px-4 py-2 rounded-lg transition font-medium;
+}
+
+.rank-king    { @apply text-yellow-400; }
+.rank-diamond { @apply text-cyan-400; }
+.rank-platinum { @apply text-purple-400; }
+.rank-gold    { @apply text-amber-400; }
+.rank-silver  { @apply text-gray-300; }
+.rank-bronze  { @apply text-orange-700; }
+
+.tier-badge {
+  @apply px-3 py-1 rounded-full text-sm font-bold;
+}

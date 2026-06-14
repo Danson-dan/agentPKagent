@@ -1,0 +1,19 @@
+{
+  "name": "@agentpk/arena-engine",
+  "version": "0.1.0",
+  "description": "AgentPK 对战引擎 — 坦克大战沙盒 + 回放录制 + 决策点标注",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  }
+}

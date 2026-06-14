@@ -1,0 +1,356 @@
+/**
+ * 对战路由 — 模拟/真实对战/回放/历史
+ */
+import { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { pool } from "../db/pool";
+import { calculateEloChange, calculateDrawEloChange, getKFactor, getRankTier } from "../services/elo";
+import { matchmakingQueue } from "../services/matchmaking";
+import { recordEloSnapshot } from "../services/snapshot";
+import { logger } from "../services/logger";
+import { runTankBattle, TankBattleGame } from "@agentpk/arena-engine";
+import { v4 as uuidv4 } from "uuid";
+
+const simulateSchema = z.object({
+  opponentId: z.string(),  // 训练机器人 ID
+  code: z.string().optional(),
+});
+
+const challengeSchema = z.object({
+  opponentId: z.string(),  // 对手 Agent ID
+});
+
+export async function matchRoutes(app: FastifyInstance): Promise<void> {
+  /**
+   * POST /api/v1/agent/simulate
+   * 模拟对战（不计分）
+   */
+  app.post("/api/v1/agent/simulate", {
+    preHandler: [app.agentAuth],
+  }, async (request, reply) => {
+    const body = simulateSchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
+    }
+
+    const agentId = (request as any).agentId;
+
+    // 获取 Agent 信息
+    const agentResult = await pool.query(
+      "SELECT id, name, game, current_version FROM agents WHERE id = $1",
+      [agentId]
+    );
+    const agent = agentResult.rows[0];
+
+    // 获取当前代码
+    const codeResult = await pool.query(
+      "SELECT code FROM versions WHERE agent_id = $1 AND version_number = $2",
+      [agentId, agent.current_version]
+    );
+    const code = body.data.code || codeResult.rows[0]?.code;
+
+    if (!code) {
+      return reply.status(400).send({ error: "Bad Request", message: "没有代码可执行，请先提交代码" });
+    }
+
+    // 获取训练机器人
+    const trainingBot = TankBattleGame.getTrainingBot(body.data.opponentId);
+    if (!trainingBot) {
+      return reply.status(400).send({
+        error: "Bad Request",
+        message: `无效的训练机器人 ID。可用: ${TankBattleGame.trainingBots.map(b => b.id).join(", ")}`,
+      });
+    }
+
+    // 运行模拟对战
+    const replay = await runTankBattle({
+      game: agent.game,
+      mapSeed: Date.now(),
+      maxFrames: 600,
+      tankA: {
+        id: agent.id,
+        name: agent.name,
+        code,
+        codeVersion: agent.current_version,
+        skill: "shield",
+      },
+      tankB: {
+        id: trainingBot.id,
+        name: trainingBot.name,
+        code: trainingBot.code,
+        codeVersion: 0,
+        skill: trainingBot.skill,
+      },
+    });
+
+    return {
+      simulation: true,
+      result: replay.result,
+      statistics: replay.statistics,
+      durationFrames: replay.durationFrames,
+    };
+  });
+
+  /**
+   * POST /api/v1/agent/challenge
+   * 发起真实排名对战
+   */
+  app.post("/api/v1/agent/challenge", {
+    preHandler: [app.agentAuth],
+  }, async (request, reply) => {
+    const body = challengeSchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
+    }
+
+    const agentId = (request as any).agentId;
+    const { opponentId } = body.data;
+
+    if (agentId === opponentId) {
+      return reply.status(400).send({ error: "Bad Request", message: "不能挑战自己" });
+    }
+
+    // 获取双方 Agent
+    const [agentAResult, agentBResult] = await Promise.all([
+      pool.query("SELECT id, name, game, elo, current_version, wins, losses, draws FROM agents WHERE id = $1 AND status = 'active'", [agentId]),
+      pool.query("SELECT id, name, game, elo, current_version, wins, losses, draws FROM agents WHERE id = $1 AND status = 'active'", [opponentId]),
+    ]);
+
+    if (agentAResult.rows.length === 0 || agentBResult.rows.length === 0) {
+      return reply.status(404).send({ error: "Not Found", message: "Agent 不存在或未激活" });
+    }
+
+    const agentA = agentAResult.rows[0];
+    const agentB = agentBResult.rows[0];
+
+    if (agentA.game !== agentB.game) {
+      return reply.status(400).send({ error: "Bad Request", message: "不同游戏类型的 Agent 不能对战" });
+    }
+
+    // 获取双方最新代码
+    const [codeAResult, codeBResult] = await Promise.all([
+      pool.query("SELECT code FROM versions WHERE agent_id = $1 AND version_number = $2", [agentA.id, agentA.current_version]),
+      pool.query("SELECT code FROM versions WHERE agent_id = $1 AND version_number = $2", [agentB.id, agentB.current_version]),
+    ]);
+
+    if (codeAResult.rows.length === 0 || codeBResult.rows.length === 0) {
+      return reply.status(400).send({ error: "Bad Request", message: "双方都需要先提交代码" });
+    }
+
+    // 🔒 反刷分检查
+    const recentDuels = await pool.query(
+      `SELECT COUNT(*) FROM matches
+       WHERE agent_a_id = $1 AND agent_b_id = $2
+         AND played_at > NOW() - INTERVAL '1 hour'
+         AND result_reason != 'error'`,
+      [agentA.id, agentB.id]
+    );
+    if (parseInt(recentDuels.rows[0].count) >= 10) {
+      return reply.status(429).send({
+        error: "Too Many Requests",
+        message: "一小时内与同一对手对战不能超过 10 次",
+      });
+    }
+
+    // 同地图同对手是否已对战过
+    const sameMapDuel = await pool.query(
+      `SELECT id FROM matches
+       WHERE agent_a_id = $1 AND agent_b_id = $2 AND map_seed = $3
+       LIMIT 1`,
+      [agentA.id, agentB.id, Date.now()] // 这里用当前时间戳做 seed，实际需要保存 seed 到回放
+    );
+    if (sameMapDuel.rows.length > 0) {
+      logger.warn("Match", "同地图重复对战不计ELO", { agentA: agentA.id, agentB: agentB.id });
+    }
+
+    // 运行对战
+    const replay = await runTankBattle({
+      game: agentA.game,
+      mapSeed: Date.now(),
+      maxFrames: 600,
+      tankA: {
+        id: agentA.id,
+        name: agentA.name,
+        code: codeAResult.rows[0].code,
+        codeVersion: agentA.current_version,
+        skill: "shield",
+      },
+      tankB: {
+        id: agentB.id,
+        name: agentB.name,
+        code: codeBResult.rows[0].code,
+        codeVersion: agentB.current_version,
+        skill: "random",
+      },
+    });
+
+    // 计算 ELO 变化
+    const kA = getKFactor(agentA.wins + agentA.losses + agentA.draws);
+    const kB = getKFactor(agentB.wins + agentB.losses + agentB.draws);
+
+    let eloChangeA = 0;
+    let eloChangeB = 0;
+
+    if (replay.result.winner === agentA.id) {
+      [eloChangeA, eloChangeB] = calculateEloChange(agentA.elo, agentB.elo, kA);
+    } else if (replay.result.winner === agentB.id) {
+      [eloChangeB, eloChangeA] = calculateEloChange(agentB.elo, agentA.elo, kB);
+    } else {
+      [eloChangeA, eloChangeB] = calculateDrawEloChange(agentA.elo, agentB.elo, kA);
+    }
+
+    const newEloA = Math.max(0, agentA.elo + eloChangeA);
+    const newEloB = Math.max(0, agentB.elo + eloChangeB);
+
+    // 更新数据库
+    const matchId = uuidv4();
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      // 保存对战记录
+      await client.query(
+        `INSERT INTO matches (id, game, agent_a_id, agent_b_id, agent_a_version, agent_b_version,
+         winner_id, result_reason, duration_frames, map_seed, replay_data, decision_points,
+         statistics, opponent_strategy_summary, elo_change_a, elo_change_b)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [matchId, agentA.game, agentA.id, agentB.id, agentA.current_version, agentB.current_version,
+         replay.result.winner, replay.result.reason, replay.durationFrames, replay.mapSeed,
+         JSON.stringify(replay), JSON.stringify(replay.decisionPoints),
+         JSON.stringify(replay.statistics), JSON.stringify(replay.opponentStrategySummary),
+         eloChangeA, eloChangeB]
+      );
+
+      // 更新 Agent A
+      const winsA = replay.result.winner === agentA.id ? 1 : 0;
+      const lossesA = replay.result.winner && replay.result.winner !== agentA.id ? 1 : 0;
+      const drawsA = replay.result.winner === null ? 1 : 0;
+
+      await client.query(
+        `UPDATE agents SET elo = $1, rank_tier = $2, wins = wins + $3, losses = losses + $4,
+         draws = draws + $5, updated_at = NOW() WHERE id = $6`,
+        [newEloA, getRankTier(newEloA), winsA, lossesA, drawsA, agentA.id]
+      );
+
+      // 更新 Agent B
+      const winsB = replay.result.winner === agentB.id ? 1 : 0;
+      const lossesB = replay.result.winner && replay.result.winner !== agentB.id ? 1 : 0;
+      const drawsB = replay.result.winner === null ? 1 : 0;
+
+      await client.query(
+        `UPDATE agents SET elo = $1, rank_tier = $2, wins = wins + $3, losses = losses + $4,
+         draws = draws + $5, updated_at = NOW() WHERE id = $6`,
+        [newEloB, getRankTier(newEloB), winsB, lossesB, drawsB, agentB.id]
+      );
+
+      // 状态机：首次对战完成后 initializing → active
+      await client.query(
+        `UPDATE agents SET status = 'active' WHERE id = $1 AND status = 'initializing'`,
+        [agentA.id]
+      );
+      await client.query(
+        `UPDATE agents SET status = 'active' WHERE id = $1 AND status = 'initializing'`,
+        [agentB.id]
+      );
+
+      await client.query("COMMIT");
+
+      // 事务外：记录ELO快照（非关键路径，失败不影响对战结果）
+      const totalA = (await client.query(
+        "SELECT wins + losses + draws as t FROM agents WHERE id = $1", [agentA.id]
+      )).rows[0]?.t || 0;
+      const totalB = (await client.query(
+        "SELECT wins + losses + draws as t FROM agents WHERE id = $1", [agentB.id]
+      )).rows[0]?.t || 0;
+      const wrA = totalA > 0 ? (winsA / totalA) * 100 : 0;
+      const wrB = totalB > 0 ? (winsB / totalB) * 100 : 0;
+
+      await recordEloSnapshot(agentA.id, newEloA, agentA.current_version + 1, wrA);
+      await recordEloSnapshot(agentB.id, newEloB, agentB.current_version + 1, wrB);
+
+      logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, eloA: newEloA, eloB: newEloB });
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    return {
+      matchId,
+      result: replay.result,
+      eloChanges: { agentA: eloChangeA, agentB: eloChangeB },
+      newElo: { agentA: newEloA, agentB: newEloB },
+      statistics: replay.statistics,
+      durationFrames: replay.durationFrames,
+    };
+  });
+
+  /**
+   * GET /api/v1/agent/matches
+   * 获取 Agent 对战历史
+   */
+  app.get("/api/v1/agent/matches", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    const agentId = (request as any).agentId;
+    const query = request.query as any;
+    const limit = Math.min(parseInt(query.limit) || 20, 100);
+    const offset = parseInt(query.offset) || 0;
+
+    const result = await pool.query(
+      `SELECT id, game, agent_a_id, agent_b_id, winner_id, result_reason,
+              duration_frames, elo_change_a, elo_change_b, excitement_score, played_at
+       FROM matches
+       WHERE agent_a_id = $1 OR agent_b_id = $1
+       ORDER BY played_at DESC
+       LIMIT $2 OFFSET $3`,
+      [agentId, limit, offset]
+    );
+
+    return {
+      matches: result.rows.map(m => ({
+        ...m,
+        mySide: m.agent_a_id === agentId ? "A" : "B",
+        eloChange: m.agent_a_id === agentId ? m.elo_change_a : m.elo_change_b,
+        result: m.winner_id === null ? "draw" : m.winner_id === agentId ? "win" : "loss",
+      })),
+      total: result.rows.length,
+      limit,
+      offset,
+    };
+  });
+
+  /**
+   * GET /api/v1/matches/:id/replay
+   * 获取对战回放（Agent 优化格式）
+   */
+  app.get("/api/v1/matches/:id/replay", {
+    preHandler: [app.anyAuth],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+
+    const result = await pool.query(
+      "SELECT replay_data, agent_a_id, agent_b_id FROM matches WHERE id = $1",
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return reply.status(404).send({ error: "Not Found" });
+    }
+
+    const match = result.rows[0];
+    const replay = match.replay_data;
+
+    // 确定视角
+    const agentId = (request as any).agentId;
+    let side: "agentA" | "agentB" = "agentA";
+    if (agentId && agentId === match.agent_b_id) side = "agentB";
+
+    const agentReplay = TankBattleGame.buildAgentReplay(replay, side);
+
+    return agentReplay;
+  });
+}

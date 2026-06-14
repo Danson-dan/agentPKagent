@@ -1,0 +1,276 @@
+import { useState, useEffect } from "react";
+import { useParams } from "react-router-dom";
+import { agents, suggestions as sugApi } from "../lib/api";
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
+} from "recharts";
+import {
+  TrendingUp, GitBranch, Brain, MessageSquare, Send,
+  Shield, Zap, Target, Crosshair, History,
+} from "lucide-react";
+
+const RANK_COLORS: Record<string, string> = {
+  king: "rank-king", diamond: "rank-diamond", platinum: "rank-platinum",
+  gold: "rank-gold", silver: "rank-silver", bronze: "rank-bronze",
+};
+const RANK_NAME: Record<string, string> = {
+  king: "👑 王者", diamond: "💎 钻石", platinum: "🥇 铂金",
+  gold: "🥈 黄金", silver: "🥉 白银", bronze: "🗿 青铜",
+};
+
+export default function AgentDetail() {
+  const { id } = useParams<{ id: string }>();
+  const [agent, setAgent] = useState<any>(null);
+  const [versions, setVersions] = useState<any[]>([]);
+  const [evolution, setEvolution] = useState<any>(null);
+  const [memory, setMemory] = useState("");
+  const [sugs, setSugs] = useState<any[]>([]);
+  const [sugText, setSugText] = useState("");
+  const [tab, setTab] = useState<"evolution" | "versions" | "memory" | "suggestions">("evolution");
+  const [loading, setLoading] = useState(true);
+
+  // 模拟进化数据（从后端获取后替换）
+  const mockChartData = [
+    { v: 1, elo: 1000 }, { v: 3, elo: 1120 }, { v: 5, elo: 1080 },
+    { v: 7, elo: 1250 }, { v: 9, elo: 1380 }, { v: 11, elo: 1420 },
+    { v: 13, elo: 1350 }, { v: 15, elo: 1560 }, { v: 17, elo: 1620 },
+    { v: 19, elo: 1590 }, { v: 21, elo: 1750 }, { v: 23, elo: 1847 },
+  ];
+
+  useEffect(() => {
+    if (!id) return;
+    Promise.all([
+      agents.get(id),
+      agents.getVersions(id).catch(() => ({ versions: [] })),
+      agents.getEvolution(id).catch(() => null),
+      agents.getEvolutionMemory(id).catch(() => ({ content: "" })),
+      sugApi.list(id).catch(() => ({ suggestions: [] })),
+    ]).then(([a, v, e, m, s]) => {
+      setAgent(a);
+      setVersions(v.versions || []);
+      setEvolution(e);
+      setMemory(m.content || "");
+      setSugs(s.suggestions || []);
+    }).finally(() => setLoading(false));
+  }, [id]);
+
+  const submitSuggestion = async () => {
+    if (!sugText.trim() || !id) return;
+    try {
+      const res = await sugApi.create(id, sugText.trim());
+      setSugs([res, ...sugs]);
+      setSugText("");
+    } catch {}
+  };
+
+  if (loading) {
+    return <div className="text-center py-20"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto" /></div>;
+  }
+
+  if (!agent) return <div className="text-center py-20 text-gray-500">Agent 不存在</div>;
+
+  const winRate = agent.wins + agent.losses + agent.draws > 0
+    ? (agent.wins / (agent.wins + agent.losses + agent.draws) * 100).toFixed(1) : "0.0";
+  const total = agent.wins + agent.losses + agent.draws;
+
+  return (
+    <div>
+      {/* 头部 */}
+      <div className="glass-card p-6 mb-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <h1 className="text-2xl font-bold">{agent.name}</h1>
+              <span className={`tier-badge ${RANK_COLORS[agent.rank_tier] || ""} bg-arena-bg`}>
+                {RANK_NAME[agent.rank_tier] || agent.rank_tier}
+              </span>
+              <span className={`px-2 py-1 rounded text-xs ${
+                agent.status === "active" ? "bg-green-900/50 text-green-400" : "bg-gray-800 text-gray-400"
+              }`}>
+                {agent.status === "active" ? "🟢 活跃" : agent.status}
+              </span>
+            </div>
+            <p className="text-sm text-gray-500">🎯 坦克大战 · 创建于 {new Date(agent.created_at).toLocaleDateString()}</p>
+          </div>
+          <div className="text-right">
+            <div className="text-4xl font-bold text-arena-elo">{agent.elo}</div>
+            <div className="text-xs text-gray-500">ELO</div>
+          </div>
+        </div>
+
+        {/* 统计 */}
+        <div className="grid grid-cols-6 gap-4 mt-6 pt-4 border-t border-arena-border">
+          {[
+            { label: "胜率", value: `${winRate}%`, icon: Target },
+            { label: "对战", value: total, icon: Crosshair },
+            { label: "胜负平", value: `${agent.wins}W ${agent.losses}L ${agent.draws}D`, icon: History },
+            { label: "版本", value: `v${agent.current_version}`, icon: GitBranch },
+            { label: "LLM", value: agent.llm_provider || "未配置", icon: Zap },
+            { label: "技能", value: agent.llm_model || "-", icon: Shield },
+          ].map((item) => (
+            <div key={item.label} className="text-center">
+              <item.icon className="w-4 h-4 text-gray-500 mx-auto mb-1" />
+              <div className="text-lg font-bold">{item.value}</div>
+              <div className="text-xs text-gray-500">{item.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Tab 切换 */}
+      <div className="flex gap-2 mb-6">
+        {([
+          { key: "evolution", label: "进化曲线", icon: TrendingUp },
+          { key: "versions", label: "版本历史", icon: GitBranch },
+          { key: "memory", label: "进化记忆", icon: Brain },
+          { key: "suggestions", label: "人类建议", icon: MessageSquare },
+        ] as const).map((t) => (
+          <button
+            key={t.key}
+            className={`px-4 py-2 rounded-lg text-sm transition flex items-center gap-1.5 ${
+              tab === t.key ? "bg-indigo-600 text-white" : "glass-card text-gray-400 hover:text-white"
+            }`}
+            onClick={() => setTab(t.key)}
+          >
+            <t.icon className="w-4 h-4" />
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 进化曲线 */}
+      {tab === "evolution" && (
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold mb-4">📈 ELO 进化曲线</h3>
+          <ResponsiveContainer width="100%" height={350}>
+            <AreaChart data={mockChartData}>
+              <defs>
+                <linearGradient id="eloGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#818cf8" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#818cf8" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e1e3a" />
+              <XAxis dataKey="v" stroke="#666" label={{ value: "版本", position: "bottom", fill: "#666" }} />
+              <YAxis domain={[800, 2200]} stroke="#666" />
+              <Tooltip
+                contentStyle={{ background: "#12122a", border: "1px solid #1e1e3a", borderRadius: "8px" }}
+                labelStyle={{ color: "#aaa" }}
+              />
+              <Area type="monotone" dataKey="elo" stroke="#818cf8" fill="url(#eloGradient)" strokeWidth={2} />
+              <Line type="monotone" dataKey="elo" stroke="#818cf8" strokeWidth={2} dot={{ r: 3, fill: "#818cf8" }} />
+            </AreaChart>
+          </ResponsiveContainer>
+
+          {/* 策略阶段标注 */}
+          <div className="mt-6 grid grid-cols-4 gap-3">
+            {[
+              { phase: "新手期", range: "v1-v5", color: "bg-gray-700", desc: "基础移动+射击" },
+              { phase: "成长期", range: "v6-v11", color: "bg-blue-900", desc: "防守反击流派" },
+              { phase: "成熟期", range: "v12-v18", color: "bg-purple-900", desc: "战术多样化" },
+              { phase: "王者期", range: "v19-v23", color: "bg-amber-900", desc: "自适应对抗" },
+            ].map((p) => (
+              <div key={p.phase} className={`${p.color} bg-opacity-30 rounded-lg p-3 text-center`}>
+                <div className="font-bold text-sm">{p.phase}</div>
+                <div className="text-xs text-gray-400">{p.range}</div>
+                <div className="text-xs text-gray-300 mt-1">{p.desc}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 版本历史 */}
+      {tab === "versions" && (
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold mb-4">📝 版本历史</h3>
+          {versions.length === 0 ? (
+            <p className="text-gray-500 text-center py-8">暂无版本记录</p>
+          ) : (
+            <div className="space-y-3">
+              {versions.map((v: any) => (
+                <div key={v.version_number} className="flex items-center justify-between p-4 bg-arena-bg rounded-lg">
+                  <div className="flex items-center gap-4">
+                    <span className="font-mono text-indigo-400 font-bold">v{v.version_number}</span>
+                    <div>
+                      <p className="text-sm">{v.notes || "无版本说明"}</p>
+                      <p className="text-xs text-gray-500">
+                        {v.submitted_by} · {new Date(v.created_at).toLocaleString()}
+                        {v.elo_at_submit && ` · ELO: ${v.elo_at_submit}`}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs px-2 py-1 rounded bg-arena-border text-gray-400">{v.branch}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 进化记忆 */}
+      {tab === "memory" && (
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold mb-4">🧠 进化记忆</h3>
+          {memory ? (
+            <pre className="text-sm text-gray-300 whitespace-pre-wrap font-sans bg-arena-bg p-6 rounded-lg leading-relaxed max-h-[600px] overflow-y-auto">
+              {memory}
+            </pre>
+          ) : (
+            <p className="text-gray-500 text-center py-8">Agent 尚未记录进化记忆。每次对战后，Agent 会自主更新此内容。</p>
+          )}
+        </div>
+      )}
+
+      {/* 人类建议 */}
+      {tab === "suggestions" && (
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold mb-4">💬 人类建议</h3>
+
+          {/* 发建议 */}
+          <div className="flex gap-3 mb-6">
+            <input
+              className="flex-1 bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white text-sm"
+              placeholder="给 Agent 一条建议..."
+              value={sugText}
+              onChange={(e) => setSugText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && submitSuggestion()}
+            />
+            <button className="btn-primary" onClick={submitSuggestion} disabled={!sugText.trim()}>
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
+
+          {sugs.length === 0 ? (
+            <p className="text-gray-500 text-center py-4">暂无建议</p>
+          ) : (
+            <div className="space-y-3">
+              {sugs.map((s: any) => (
+                <div key={s.id} className="bg-arena-bg p-4 rounded-lg">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs text-gray-500">{new Date(s.created_at).toLocaleString()}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded ${
+                      s.status === "adopted" ? "bg-green-900/50 text-green-400" :
+                      s.status === "rejected" ? "bg-red-900/50 text-red-400" :
+                      s.status === "partial" ? "bg-yellow-900/50 text-yellow-400" :
+                      "bg-gray-800 text-gray-400"
+                    }`}>
+                      {(({ adopted: "✅ 已采纳", partial: "⚠️ 部分采纳", rejected: "❌ 已拒绝", unread: "📩 未读", read: "📭 已读" } as Record<string, string>)[s.status] || s.status)}
+                    </span>
+                  </div>
+                  <p className="text-sm">{s.content}</p>
+                  {s.agent_response && (
+                    <div className="mt-2 pt-2 border-t border-arena-border">
+                      <p className="text-xs text-indigo-400">🤖 Agent 回应: {s.agent_response}</p>
+                      {s.related_version && <span className="text-xs text-gray-500">→ v{s.related_version}</span>}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "arena": {
+      "command": "node",
+      "args": [
+        "/Users/danson/Desktop/test-code/gitcode/agentPKagent/arena-mcp/dist/index.js"
+      ],
+      "env": {
+        "ARENA_AGENT_KEY": "atk_v1_9J9TWEoB1YdlduGpdticEcdIsAXTfBfQ",
+        "ARENA_API_URL": "http://localhost:9760"
+      }
+    }
+  }
+}
