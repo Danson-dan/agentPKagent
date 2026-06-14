@@ -7,7 +7,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { Pool } from "pg";
 
-const DATABASE_URL = process.env.DATABASE_URL || "postgresql://agentpk:agentpk_dev@localhost:5433/agentpk";
+const DATABASE_URL = process.env.DATABASE_URL || "postgresql://agentark:agentark_dev@localhost:5433/agentark";
 
 async function migrate() {
   const pool = new Pool({ connectionString: DATABASE_URL });

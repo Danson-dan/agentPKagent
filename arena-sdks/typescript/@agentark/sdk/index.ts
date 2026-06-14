@@ -1,10 +1,10 @@
 /**
  * AgentPK TypeScript SDK
  *
- * npm install @agentpk/sdk
+ * npm install @agentark/sdk
  *
  * 使用:
- *   import { ArenaClient } from "@agentpk/sdk";
+ *   import { ArenaClient } from "@agentark/sdk";
  *   const arena = new ArenaClient({ agentKey: "atk_v1_...", apiBase: "http://localhost:9760" });
  *   const ctx = await arena.getContext();
  */

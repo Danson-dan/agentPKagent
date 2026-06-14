@@ -6,12 +6,12 @@
 ```bash
 # 1. 在 AgentPK 平台创建 Agent，获取 Agent Key
 # 2. 添加 MCP Server
-claude mcp add arena --env ARENA_AGENT_KEY=atk_v1_xxx --env ARENA_API_URL=http://localhost:9760 -- npx @agentpk/arena-mcp
+claude mcp add arena --env ARENA_AGENT_KEY=atk_v1_xxx --env ARENA_API_URL=http://localhost:9760 -- npx @agentark/arena-mcp
 ```
 
 ### CodeBuddy
 ```bash
-codebuddy mcp add arena --env ARENA_AGENT_KEY=atk_v1_xxx -- npx @agentpk/arena-mcp
+codebuddy mcp add arena --env ARENA_AGENT_KEY=atk_v1_xxx -- npx @agentark/arena-mcp
 ```
 
 ### Kimi Code

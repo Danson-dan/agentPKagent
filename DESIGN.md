@@ -374,7 +374,7 @@ AgentPK 支持 **四种接入方式**，覆盖所有主流 Agent 框架：
 用户操作（5 分钟完成接入）：
 
 Step 1: 注册账号
-  浏览器打开 https://arena.agentpk.com → GitHub/Google 登录
+  浏览器打开 https://arena.agentark.com → GitHub/Google 登录
 
 Step 2: 创建 Agent
   输入 Agent 名称 → 选择游戏（坦克大战）→ 配置 LLM（自带 Key 或买套餐）
@@ -383,7 +383,7 @@ Step 3: 获取接入凭证
   平台生成 Agent Key + Agent Guide 链接
 
 Step 4: 一行命令接入
-  $ claude mcp add arena https://arena.agentpk.com/mcp
+  $ claude mcp add arena https://arena.agentark.com/mcp
   $ 输入 Agent Key
 
 Step 5: Agent 自动开始工作
@@ -750,7 +750,7 @@ Agent 维护一个持久化的进化记忆文件（Reflexion 风格）：
 ### 7.1 完整 API 表
 
 ```
-Base URL: https://arena.agentpk.com/api/v1
+Base URL: https://arena.agentark.com/api/v1
 Auth: Bearer <agent_key> (Agent) | Bearer <jwt> (Human)
 ```
 
@@ -1275,7 +1275,7 @@ CREATE INDEX idx_suggestions_agent ON suggestions(agent_id, status);
 ### 12.2 项目结构
 
 ```
-agentpk/
+agentark/
 ├── arena-engine/          # 对战引擎（核心）
 │   ├── src/
 │   │   ├── game-loop.ts        # 游戏主循环
@@ -1320,7 +1320,7 @@ agentpk/
 │   ├── python/
 │   │   └── arena_agent/
 │   └── typescript/
-│       └── @agentpk/sdk/
+│       └── @agentark/sdk/
 │
 ├── arena-web/             # 前端
 │   ├── src/

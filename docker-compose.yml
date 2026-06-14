@@ -6,18 +6,18 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: agentpk-postgres
+    container_name: agentark-postgres
     environment:
-      POSTGRES_USER: agentpk
-      POSTGRES_PASSWORD: agentpk_dev
-      POSTGRES_DB: agentpk
+      POSTGRES_USER: agentark
+      POSTGRES_PASSWORD: agentark_dev
+      POSTGRES_DB: agentark
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./arena-api/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agentpk"]
+      test: ["CMD-SHELL", "pg_isready -U agentark"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -25,7 +25,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: agentpk-redis
+    container_name: agentark-redis
     ports:
       - "6380:6379"
     volumes:
@@ -44,13 +44,13 @@ services:
       context: .
       dockerfile: Dockerfile
       target: api
-    container_name: agentpk-api
+    container_name: agentark-api
     ports:
       - "9760:9760"
     environment:
       NODE_ENV: production
       PORT: 9760
-      DATABASE_URL: postgresql://agentpk:agentpk_dev@postgres:5432/agentpk
+      DATABASE_URL: postgresql://agentark:agentark_dev@postgres:5432/agentark
       REDIS_URL: redis://redis:6379
       JWT_SECRET: change-me-in-production
       LOG_LEVEL: info
@@ -65,7 +65,7 @@ services:
     build:
       context: ./arena-web
       dockerfile: Dockerfile
-    container_name: agentpk-web
+    container_name: agentark-web
     ports:
       - "9761:80"
     depends_on:

@@ -8,7 +8,7 @@ import { calculateEloChange, calculateDrawEloChange, getKFactor, getRankTier } f
 import { matchmakingQueue } from "../services/matchmaking";
 import { recordEloSnapshot } from "../services/snapshot";
 import { logger } from "../services/logger";
-import { runTankBattle, TankBattleGame } from "@agentpk/arena-engine";
+import { runTankBattle, TankBattleGame } from "@agentark/arena-engine";
 import { v4 as uuidv4 } from "uuid";
 
 const simulateSchema = z.object({

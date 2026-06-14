@@ -217,7 +217,7 @@ async function main(): Promise<void> {
 
   const server = new Server(
     {
-      name: "agentpk-arena-mcp",
+      name: "agentark-arena-mcp",
       version: "0.1.0",
     },
     {

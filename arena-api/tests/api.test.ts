@@ -10,7 +10,7 @@ let agentId = "";
 let agentKey = "";
 
 describe("AgentPK API E2E", () => {
-  const testEmail = `test_${Date.now()}@agentpk.test`;
+  const testEmail = `test_${Date.now()}@agentark.test`;
   const testPassword = "test123456";
   const testUsername = "testuser_" + Date.now();
 

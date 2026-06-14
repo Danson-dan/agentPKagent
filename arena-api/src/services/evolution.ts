@@ -2,7 +2,7 @@
  * 进化服务 — 战后分析、策略识别、进化prompt生成
  */
 
-import { MatchReplay, DecisionPoint, OpponentStrategySummary } from "@agentpk/arena-engine";
+import { MatchReplay, DecisionPoint, OpponentStrategySummary } from "@agentark/arena-engine";
 
 /**
  * 战后分析结果

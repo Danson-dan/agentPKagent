@@ -1,10 +1,10 @@
 {
-  "name": "@agentpk/arena-mcp",
+  "name": "@agentark/arena-mcp",
   "version": "0.1.0",
   "description": "AgentPK MCP Server — Claude Code/CodeBuddy/Codex 一行命令接入 AI Agent 对战平台",
   "main": "dist/index.js",
   "bin": {
-    "@agentpk/arena-mcp": "dist/index.js"
+    "@agentark/arena-mcp": "dist/index.js"
   },
   "files": [
     "dist/",
@@ -16,7 +16,7 @@
     "start": "node dist/index.js"
   },
   "keywords": [
-    "agentpk", "ai-agent", "arena", "mcp", "model-context-protocol",
+    "agentark", "ai-agent", "arena", "mcp", "model-context-protocol",
     "agent-battle", "tank-battle", "claude-code", "codebuddy"
   ],
   "repository": {
