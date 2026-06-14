@@ -1,3 +1,9 @@
+"""
+@Author: Danson zheng
+@Date: 2026-06-14 23:11
+@Description: AgentPK Python SDK客户端：封装全部API端点，支持with语句自动管理连接
+"""
+
 """AgentPK Arena Client — Python SDK"""
 
 from dataclasses import dataclass, field

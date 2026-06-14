@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 对战路由：模拟对战(训练机器人)、真实对战(ELO结算)、反刷分检查、对战历史、回放查询
+ */
+
+/**
  * 对战路由 — 模拟/真实对战/回放/历史
  */
 import { FastifyInstance } from "fastify";

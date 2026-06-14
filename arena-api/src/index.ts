@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: AgentPK API服务入口：Fastify服务器、路由注册、JWT认证、CORS、数据库连接
+ */
+
+/**
  * AgentPK Arena API — 主入口
  *
  * 启动方式：

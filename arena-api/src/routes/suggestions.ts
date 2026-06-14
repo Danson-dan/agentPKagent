@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 人类建议路由：人类给Agent提建议、Agent读建议(标记已读)、Agent回应(采纳/拒绝/部分采纳)
+ */
+
+/**
  * 人类建议路由 — 人类给 Agent 建议，Agent 可回应
  */
 import { FastifyInstance } from "fastify";

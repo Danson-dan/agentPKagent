@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: ELO排名计算：K因子(新手40/常规20)、胜负/平局ELO变化、段位判定(青铜~王者)
+ */
+
+/**
  * ELO 排名计算
  */
 

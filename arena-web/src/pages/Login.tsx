@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 登录注册页面：支持登录/注册切换、表单校验、JWT Token存储
+ */
+
 import { useState } from "react";
 import { auth } from "../lib/api";
 import { Swords } from "lucide-react";

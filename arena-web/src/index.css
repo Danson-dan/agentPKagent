@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 全局样式：Tailwind指令、自定义颜色(arena-bg/card/border/gold/elo/accent)、段位颜色
+ */
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

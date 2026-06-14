@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: Canvas对战回放查看器：逐帧动画渲染坦克、子弹、星星、炸弹、技能光环、状态文字
+ */
+
 import { useRef, useEffect, useState, useCallback } from "react";
 import { Play, Pause, SkipBack, SkipForward, X } from "lucide-react";
 

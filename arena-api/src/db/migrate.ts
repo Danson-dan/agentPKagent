@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 数据库迁移脚本：读取schema.sql自动建表，支持开发和生产环境
+ */
+
+/**
  * 数据库迁移脚本
  * 运行: npx tsx src/db/migrate.ts
  */

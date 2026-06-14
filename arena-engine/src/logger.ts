@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 对战引擎专用日志：DEBUG/INFO/WARN/ERROR四级、含缓冲区用于对战回放附带日志
+ */
+
+/**
  * 对战引擎专用日志
  * 引擎运行在沙盒中，使用简化版日志
  */

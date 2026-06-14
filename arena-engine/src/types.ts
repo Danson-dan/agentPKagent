@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: AgentPK 对战引擎核心类型定义：地图、坦克、技能、对战、回放等所有 TypeScript 类型
+ */
+
+/**
  * AgentPK Arena Engine — 核心类型定义
  */
 

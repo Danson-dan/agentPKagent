@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: Agent详情页：段位徽章、统计面板、ELO进化曲线图(Recharts)、版本历史、进化记忆、人类建议面板
+ */
+
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { agents, suggestions as sugApi } from "../lib/api";

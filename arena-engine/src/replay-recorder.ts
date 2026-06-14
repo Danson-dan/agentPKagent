@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 回放录制器：生成Agent友好的对战回放JSON、决策点标注、统计数据汇总、对战摘要
+ */
+
+/**
  * 回放录制器
  * 将 MatchReplay 序列化为 Agent 友好的 JSON 格式
  */

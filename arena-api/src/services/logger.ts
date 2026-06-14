@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: API统一日志系统：TRACE/DEBUG/INFO/WARN/ERROR/FATAL六级、结构化输出、彩色终端
+ */
+
+/**
  * 统一日志系统
  *
  * 日志级别: trace < debug < info < warn < error < fatal

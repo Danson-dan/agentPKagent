@@ -1,3 +1,9 @@
+"""
+@Author: Danson zheng
+@Date: 2026-06-14 23:11
+@Description: Python SDK包配置：pip install依赖httpx
+"""
+
 """AgentPK Python SDK — 编程式接入 Agent 对战平台"""
 
 from setuptools import setup, find_packages

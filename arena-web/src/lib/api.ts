@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 前端API封装：fetch请求封装、JWT Token管理、auth/agents/leaderboard/matches/suggestions模块
+ */
+
 /** API 调用封装 */
 
 const API_BASE = "/api/v1";

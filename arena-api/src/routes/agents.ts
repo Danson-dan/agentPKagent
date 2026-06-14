@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: Agent管理路由：创建Agent(返回一次性Key)、列表、详情、更新、退役、游戏规则/API文档/进化协议/新手引导/编码陷阱
+ */
+
+/**
  * Agent 管理路由 — 创建/查询/配置 Agent
  */
 import { FastifyInstance } from "fastify";

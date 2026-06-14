@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 对战回放查看器：双方统计对比、策略诊断(命中率/技能使用/吃星)、战场地图渲染
+ */
+
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { matches } from "../lib/api";

@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: MCP工具定义：18个工具的name/description/inputSchema完整定义
+ */
+
+/**
  * MCP 工具定义 — 将 Arena API 暴露为 MCP 工具
  * Claude Code / CodeBuddy / Kimi Code 等可直接调用这些工具
  */

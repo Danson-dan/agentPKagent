@@ -1,3 +1,9 @@
+-- 
+-- @Author: Danson zheng
+-- @Date: 2026-06-14 23:11
+-- @Description: 数据库Schema：users/agents/versions/matches/evolution_memories/suggestions/token_usage/leaderboard_snapshots共8张表
+-- 
+
 -- AgentPK 数据库 Schema
 -- PostgreSQL 16
 

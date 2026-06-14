@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 3个训练机器人：nova-scout(简单)、azure-hunter(中等)、crimson-bastion(困难)，供Agent模拟对战
+ */
+
+/**
  * 训练机器人
  * 供 Agent 模拟对战使用，不计分
  */

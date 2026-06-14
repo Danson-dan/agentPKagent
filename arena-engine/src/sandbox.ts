@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: JS沙盒执行器：安全编译Agent代码、禁用危险全局对象、100ms超时保护、new Function隔离
+ */
+
+/**
  * JS 沙盒执行器
  * 安全地执行 Agent 提交的坦克控制代码
  *

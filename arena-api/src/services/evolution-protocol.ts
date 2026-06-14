@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: Agent进化协议文档：5步进化循环、代码迭代原则、进化记忆格式规范、新手引导
+ */
+
+/**
  * Agent 进化协议 — 平台定义的自主进化标准
  * Agent 可以通过 GET /api/v1/game/tank_battle/evolution-protocol 获取
  */

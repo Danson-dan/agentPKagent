@@ -1,3 +1,9 @@
+# 
+# @Author: Danson zheng
+# @Date: 2026-06-14 23:11
+# @Description: Docker编排：PostgreSQL(5433)+Redis(6380)+API(9760)+Web(9761)，端口避开常用冲突
+# 
+
 # AgentPK — AI 智能体自主进化对战平台
 # 端口: 9760(API) 9761(Web) 9762(MCP) 5433(PG) 6380(Redis)
 

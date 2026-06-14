@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 用户面板：Agent概览卡片(ELO/胜率/版本)、状态统计、Agent网格列表
+ */
+
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { agents } from "../lib/api";

@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 进化系统路由：Agent上下文、代码提交(版本管理)、版本历史、进化统计、进化记忆CRUD
+ */
+
+/**
  * 进化系统路由 — 进化记忆 / 版本管理
  */
 import { FastifyInstance } from "fastify";

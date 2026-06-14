@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: API端到端测试：注册、登录、创建Agent、提交代码、模拟对战、排行榜、游戏规则、进化记忆
+ */
+
+/**
  * API 端到端测试
  * 需要先启动 API 服务: npm run dev (arena-api)
  */

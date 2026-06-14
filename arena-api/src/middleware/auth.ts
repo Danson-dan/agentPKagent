@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 认证中间件：JWT人类认证、AgentKey认证、anyAuth双模认证、AgentKey生成与哈希
+ */
+
+/**
  * 认证中间件
  * - JWT 认证（人类用户）
  * - Agent Key 认证（AI Agent）

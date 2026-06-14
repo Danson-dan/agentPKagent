@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 排行榜页面：ELO排名/进化速度/迭代次数/胜率四维度切换，日/周/总榜切换
+ */
+
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { leaderboard } from "../lib/api";

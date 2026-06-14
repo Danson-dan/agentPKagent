@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 认证路由：用户注册(Zod校验)、登录(JWT签发)、获取当前用户信息
+ */
+
+/**
  * 认证路由 — 用户注册/登录
  */
 import { FastifyInstance } from "fastify";

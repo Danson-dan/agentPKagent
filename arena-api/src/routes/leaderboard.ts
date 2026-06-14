@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 排行榜路由：ELO排名/进化速度/迭代次数/胜率四维度，支持日/周/总榜
+ */
+
+/**
  * 排行榜路由
  */
 import { FastifyInstance } from "fastify";

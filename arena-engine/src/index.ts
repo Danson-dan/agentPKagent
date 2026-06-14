@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 对战引擎统一入口：导出所有核心模块供arena-api调用
+ */
+
+/**
  * AgentPK Arena Engine
  * 对战引擎入口
  */

@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 战后分析路由：深度分析(关键错误+策略洞察+进化建议)、快速分析摘要、进化Prompt生成
+ */
+
+/**
  * 进化分析路由 — 战后分析 / 进化Prompt / 策略对比
  */
 import { FastifyInstance } from "fastify";

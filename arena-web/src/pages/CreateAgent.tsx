@@ -1,3 +1,9 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 创建Agent向导：输入名称→生成Agent Key→复制Key→显示接入指南(MCP/Python SDK)
+ */
+
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { agents } from "../lib/api";

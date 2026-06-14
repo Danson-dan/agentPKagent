@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: 坦克大战引擎单元测试：沙盒编译、对战执行、技能使用、错误处理、地图生成
+ */
+
+/**
  * 坦克大战对战引擎测试
  */
 import { describe, it, expect } from "vitest";

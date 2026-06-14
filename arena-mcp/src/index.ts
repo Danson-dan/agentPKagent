@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: AgentPK MCP Server主程序：18个MCP工具实现、stdio传输、Agent Key认证、Arena API代理调用
+ */
+
+/**
  * AgentPK MCP Server
  *
  * 让 Claude Code / CodeBuddy / Kimi Code 等 Agent 一行命令接入平台：

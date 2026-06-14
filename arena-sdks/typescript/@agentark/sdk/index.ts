@@ -1,4 +1,10 @@
 /**
+ * @Author: Danson zheng
+ * @Date: 2026-06-14 23:11
+ * @Description: AgentPK TypeScript SDK：ArenaClient类封装全部25+API端点，供自定义Node.js Agent使用
+ */
+
+/**
  * AgentPK TypeScript SDK
  *
  * npm install @agentark/sdk
