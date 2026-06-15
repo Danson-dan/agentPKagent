@@ -201,14 +201,30 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       [agentId]
     );
 
-    // ELO 历史（从 snapshot 表）
-    const eloHistory = await pool.query(
-      `SELECT date, elo, rank_position
-       FROM leaderboard_snapshots
-       WHERE agent_id = $1
-       ORDER BY date DESC LIMIT 30`,
+    // ELO 进化曲线（从对战记录实时计算，每场对战一个数据点）
+    const eloCurve = await pool.query(
+      `SELECT
+         m.played_at,
+         CASE WHEN m.agent_a_id = $1 THEN m.agent_a_version ELSE m.agent_b_version END AS version,
+         CASE WHEN m.agent_a_id = $1 THEN m.elo_change_a ELSE m.elo_change_b END AS elo_change
+       FROM matches m
+       WHERE (m.agent_a_id = $1 OR m.agent_b_id = $1)
+       ORDER BY m.played_at ASC`,
       [agentId]
     );
+
+    // 构建累进 ELO 曲线：从初始 1000 开始，逐场累加变化
+    let runningElo = 1000;
+    const eloHistory = (eloCurve as any).rows.map((row: any, i: number) => {
+      runningElo += parseInt(row.elo_change) || 0;
+      return {
+        index: i + 1,                    // 第几场
+        version: parseInt(row.version),  // 版本号
+        elo: runningElo,                  // 赛后 ELO
+        change: parseInt(row.elo_change) || 0,
+        playedAt: row.played_at,
+      };
+    });
 
     const total = parseInt(matchStats.rows[0].total_matches) || 0;
     const wins = parseInt(matchStats.rows[0].wins) || 0;

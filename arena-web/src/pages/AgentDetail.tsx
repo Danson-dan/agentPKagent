@@ -38,14 +38,7 @@ export default function AgentDetail() {
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  // 模拟进化数据（从后端获取后替换）
-  const mockChartData = [
-    { v: 1, elo: 1000 }, { v: 3, elo: 1120 }, { v: 5, elo: 1080 },
-    { v: 7, elo: 1250 }, { v: 9, elo: 1380 }, { v: 11, elo: 1420 },
-    { v: 13, elo: 1350 }, { v: 15, elo: 1560 }, { v: 17, elo: 1620 },
-    { v: 19, elo: 1590 }, { v: 21, elo: 1750 }, { v: 23, elo: 1847 },
-  ];
+  const [chartData, setChartData] = useState<any[]>([]);
 
   useEffect(() => {
     if (!id) return;
@@ -62,6 +55,11 @@ export default function AgentDetail() {
       setMemory(m.content || "");
       setSugs(s.suggestions || []);
     }).finally(() => setLoading(false));
+
+    // 独立获取进化曲线数据
+    agents.getEvolution(id).then((evoData: any) => {
+      if (evoData?.eloHistory) setChartData(evoData.eloHistory);
+    }).catch(() => {});
   }, [id]);
 
   const submitSuggestion = async () => {
@@ -160,7 +158,7 @@ export default function AgentDetail() {
         <div className="glass-card p-6">
           <h3 className="text-lg font-bold mb-4">📈 ELO 进化曲线</h3>
           <ResponsiveContainer width="100%" height={350}>
-            <AreaChart data={mockChartData}>
+            <AreaChart data={chartData.length > 0 ? chartData : [{ index: 0, elo: agent.elo }]}>
               <defs>
                 <linearGradient id="eloGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#818cf8" stopOpacity={0.3} />
@@ -168,7 +166,7 @@ export default function AgentDetail() {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e1e3a" />
-              <XAxis dataKey="v" stroke="#666" label={{ value: "版本", position: "bottom", fill: "#666" }} />
+              <XAxis dataKey="index" stroke="#666" label={{ value: "对战场次", position: "bottom", fill: "#666" }} />
               <YAxis domain={[800, 2200]} stroke="#666" />
               <Tooltip
                 contentStyle={{ background: "#12122a", border: "1px solid #1e1e3a", borderRadius: "8px" }}
