@@ -237,7 +237,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       losses: parseInt(matchStats.rows[0].losses) || 0,
       draws: parseInt(matchStats.rows[0].draws) || 0,
       winRate: total > 0 ? (wins / total * 100).toFixed(1) + "%" : "0.0%",
-      eloHistory: eloHistory.rows,
+      eloHistory,
     };
   });
 
