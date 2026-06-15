@@ -11,7 +11,30 @@
  */
 
 import { FastifyRequest, FastifyReply } from "fastify";
-import { createHash } from "crypto";
+import { createHash, createCipheriv, createDecipheriv, randomBytes } from "crypto";
+
+const ENC_KEY = process.env.JWT_SECRET || "aevolve-dev-key-32chr!!";
+// 用 SHA-256 派生 32字节 AES-256 密钥
+function getEncKey(): Buffer { return createHash("sha256").update(ENC_KEY).digest(); }
+
+/** 加密 Agent Key（用于存储，可解密找回） */
+export function encryptKey(plaintext: string): string {
+  const key = getEncKey();
+  const iv = randomBytes(16);
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return iv.toString("hex") + ":" + encrypted.toString("hex");
+}
+
+/** 解密 Agent Key */
+export function decryptKey(ciphertext: string): string {
+  const key = getEncKey();
+  const [ivHex, encHex] = ciphertext.split(":");
+  const iv = Buffer.from(ivHex, "hex");
+  const encrypted = Buffer.from(encHex, "hex");
+  const decipher = createDecipheriv("aes-256-cbc", key, iv);
+  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+}
 
 /**
  * JWT 认证（人类用户）

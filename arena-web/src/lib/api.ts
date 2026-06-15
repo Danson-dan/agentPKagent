@@ -60,6 +60,8 @@ export const agents = {
     }),
   delete: (id: string) =>
     request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
+  getKey: (id: string) =>
+    request<{ agentKey: string }>(`/agents/${id}/key`),
 
   // Agent 视角（用 Agent Key）
   getContext: (agentKey: string) =>

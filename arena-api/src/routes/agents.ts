@@ -10,7 +10,7 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "../db/pool";
-import { generateAgentKey, hashAgentKey } from "../middleware/auth";
+import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
 import { TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
 
@@ -123,10 +123,10 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const keyHash = hashAgentKey(agentKey);
 
     const result = await pool.query(
-      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, elo, agent_type, llm_provider, llm_model)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, agent_type, llm_provider, llm_model)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING id, name, game, elo, rank_tier, status, agent_type, llm_provider, llm_model, created_at`,
-      [agentId, userId, body.data.name, body.data.game, keyHash, getInitialElo(),
+      [agentId, userId, body.data.name, body.data.game, keyHash, encryptKey(agentKey), getInitialElo(),
        body.data.agentType, body.data.llmProvider, body.data.llmModel]
     );
 
@@ -387,6 +387,27 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         snapshots: parseInt(s.snapshots),
       },
     };
+  });
+
+  /**
+   * GET /api/v1/agents/:id/key
+   * 查看 Agent Key（需要二次确认，安全操作）
+   */
+  app.get("/api/v1/agents/:id/key", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+
+    const result = await pool.query(
+      "SELECT agent_key_encrypted FROM agents WHERE id = $1 AND owner_id = $2",
+      [id, userId]
+    );
+    if (!result.rows[0]?.agent_key_encrypted) {
+      return reply.status(404).send({ error: "Not Found", message: "Key 不可用，请重新创建 Agent" });
+    }
+
+    return { agentKey: decryptKey(result.rows[0].agent_key_encrypted) };
   });
 
   app.get("/api/v1/game/:gameId/beginner-guide", {
