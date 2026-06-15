@@ -68,16 +68,12 @@ export const agents = {
     request<any>("/agent/context", {
       headers: { Authorization: `Bearer ${agentKey}` },
     }),
-  getEvolution: (agentKey: string) =>
-    request<any>("/agent/evolution", {
-      headers: { Authorization: `Bearer ${agentKey}` },
-    }),
+  getEvolution: (agentId: string) =>
+    request<any>(`/agents/${agentId}/evolution`),
   getVersions: (agentId: string) =>
     request<{ versions: any[] }>(`/agents/${agentId}/versions`),
-  getEvolutionMemory: (agentKey: string) =>
-    request<any>("/agent/evolution-memory", {
-      headers: { Authorization: `Bearer ${agentKey}` },
-    }),
+  getEvolutionMemory: (agentId: string) =>
+    request<{ content: string }>(`/agents/${agentId}/evolution-memory`),
 };
 
 // ── 排行榜 ──

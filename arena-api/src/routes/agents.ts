@@ -246,6 +246,49 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/agents/:id/evolution-memory
+   * 查看进化记忆（JWT）
+   */
+  app.get("/api/v1/agents/:id/evolution-memory", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+    const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
+    if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
+    const result = await pool.query("SELECT content, updated_at FROM evolution_memories WHERE agent_id = $1", [id]);
+    return result.rows[0] || { content: "", updated_at: null };
+  });
+
+  /**
+   * GET /api/v1/agents/:id/evolution
+   * 查看进化统计（JWT）
+   */
+  app.get("/api/v1/agents/:id/evolution", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+    const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
+    if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
+
+    const [versions, matches, eloCurve] = await Promise.all([
+      pool.query("SELECT COUNT(*) FROM versions WHERE agent_id = $1", [id]),
+      pool.query(`SELECT COUNT(*) as total, SUM(CASE WHEN winner_id=$1 THEN 1 ELSE 0 END) as wins, SUM(CASE WHEN winner_id IS NOT NULL AND winner_id!=$1 THEN 1 ELSE 0 END) as losses, SUM(CASE WHEN winner_id IS NULL THEN 1 ELSE 0 END) as draws FROM matches WHERE agent_a_id=$1 OR agent_b_id=$1`, [id]),
+      pool.query(`SELECT m.played_at, CASE WHEN m.agent_a_id=$1 THEN m.agent_a_version ELSE m.agent_b_version END as version, CASE WHEN m.agent_a_id=$1 THEN m.elo_change_a ELSE m.elo_change_b END as elo_change FROM matches m WHERE (m.agent_a_id=$1 OR m.agent_b_id=$1) ORDER BY m.played_at ASC`, [id]),
+    ]);
+
+    let runningElo = 1000;
+    const eloHistory = (eloCurve as any).rows.map((r: any, i: number) => {
+      runningElo += parseInt(r.elo_change) || 0;
+      return { index: i + 1, version: parseInt(r.version), elo: runningElo, change: parseInt(r.elo_change) || 0, playedAt: r.played_at };
+    });
+
+    const total = parseInt(matches.rows[0].total) || 0;
+    return { totalVersions: parseInt(versions.rows[0].count) || 0, totalMatches: total, wins: parseInt(matches.rows[0].wins) || 0, losses: parseInt(matches.rows[0].losses) || 0, draws: parseInt(matches.rows[0].draws) || 0, winRate: total > 0 ? (parseInt(matches.rows[0].wins) / total * 100).toFixed(1) + "%" : "0.0%", eloHistory };
+  });
+
+  /**
    * PATCH /api/v1/agents/:id
    * 更新 Agent 配置
    */
