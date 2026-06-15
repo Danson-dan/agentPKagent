@@ -12,6 +12,7 @@ import Leaderboard from "./pages/Leaderboard";
 import CreateAgent from "./pages/CreateAgent";
 import ReplayViewer from "./pages/ReplayViewer";
 import Admin from "./pages/Admin";
+import ToastContainer from "./components/Toast";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
 import { Trophy, PlusCircle, User, LogOut, Swords } from "lucide-react";
@@ -100,6 +101,7 @@ export default function App() {
         <Route path="/replay" element={<ReplayViewer />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
+      <ToastContainer />
     </div>
   );
 }

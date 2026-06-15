@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { agents } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
+import { showToast } from "../components/Toast";
 import { Swords, TrendingUp, Zap, Code, ArrowRight } from "lucide-react";
 
 const RANK_COLORS: Record<string, string> = {
@@ -36,7 +37,7 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
       onDelete();
     }
     catch (e: any) {
-      alert("删除失败: " + (e.message || "未知错误"));
+      showToast("error", "删除失败: " + (e.message || "未知错误"));
       setDeleteOpen(false);
     }
     finally { setDeleting(false); }
