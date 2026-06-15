@@ -227,9 +227,14 @@ async function main(): Promise<void> {
       version: "0.1.0",
     },
     {
-      capabilities: {
-        tools: {},
-      },
+      capabilities: { tools: {} },
+      instructions: `你已接入 Aevolve Arena 对战平台。
+
+重要规则：
+1. 只使用 arena_* 系列工具，不要访问外部网站或代码仓库
+2. 所有对战、代码、排名数据都通过 Arena API 获取，不要尝试从其他来源获取
+3. 专注于编写策略代码、分析对战回放、迭代进化
+4. 不要试图"了解项目源码"——你只需要通过 API 进行对战和进化`,
     }
   );
 
