@@ -14,8 +14,9 @@ function getToken(): string | null {
 
 async function request<T>(path: string, opts?: RequestInit): Promise<T> {
   const token = getToken();
+  const hasBody = !!opts?.body;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(hasBody ? { "Content-Type": "application/json" } : {}),
     ...((opts?.headers as Record<string, string>) || {}),
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
