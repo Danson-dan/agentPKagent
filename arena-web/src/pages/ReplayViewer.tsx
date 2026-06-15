@@ -22,7 +22,7 @@ export default function ReplayViewer() {
   const [loading, setLoading] = useState(true);
   const [agentList, setAgentList] = useState<any[]>([]);
 
-  // 加载对战列表
+  // 加载有对战的 Agent 列表
   useEffect(() => {
     agents.list().then(res => setAgentList(res.agents.filter((a:any)=>a.wins+a.losses+a.draws>0))).catch(()=>{});
   }, []);
@@ -213,6 +213,9 @@ export default function ReplayViewer() {
               <div><div className="text-red-400 font-bold">{a.losses}</div><div className="text-xs text-gray-500">负</div></div>
               <div><div className="text-gray-400 font-bold">{a.draws}</div><div className="text-xs text-gray-500">平</div></div>
               <div><div className="font-bold">{a.wins+a.losses+a.draws}</div><div className="text-xs text-gray-500">总场</div></div>
+            </div>
+            <div className="mt-3 text-right">
+              <span className="text-xs text-indigo-400">查看对战历史 →</span>
             </div>
           </Link>
         ))}

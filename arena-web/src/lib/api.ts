@@ -58,6 +58,10 @@ export const agents = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+  getMatchHistory: (agentId: string) =>
+    request<{ matches: any[] }>(`/agent/matches`, {
+      headers: { Authorization: `Bearer ${agentId}` },
+    }),
   delete: (id: string) =>
     request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
   getKey: (id: string) =>
