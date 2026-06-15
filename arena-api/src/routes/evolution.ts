@@ -13,6 +13,28 @@ import { pool } from "../db/pool";
 import { generateWelcome } from "../services/welcome";
 import { getAgentMutations } from "../services/mutation";
 
+/** 从分时记忆重建旧版大文本兼容（后台自动调用） */
+async function updateLegacyMemory(agentId: string) {
+  try {
+    const entries = await pool.query(
+      `SELECT date, category, title, content FROM evolution_memory_entries WHERE agent_id=$1 ORDER BY date DESC, created_at DESC LIMIT 100`, [agentId]
+    );
+    if (entries.rows.length === 0) return;
+    let md = "# 🧠 进化记忆索引\n\n";
+    let currentDate = "";
+    for (const e of entries.rows) {
+      if (e.date !== currentDate) { md += `\n## ${e.date}\n`; currentDate = e.date; }
+      const catEmoji: Record<string,string> = { lesson:"📝", opponent:"🎯", tactic:"⚔️", note:"📌" };
+      md += `- ${catEmoji[e.category]||"📌"} **${e.category}**${e.title?" — "+e.title:""}: ${e.content.slice(0,120)}...\n`;
+      if (md.length > 10000) break; // 防止太大
+    }
+    await pool.query(
+      `INSERT INTO evolution_memories (agent_id, content, updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (agent_id) DO UPDATE SET content=$2, updated_at=NOW()`,
+      [agentId, md]
+    );
+  } catch {}
+}
+
 const submitCodeSchema = z.object({
   code: z.string().min(1).max(50000),
   notes: z.string().max(500).default(""),
@@ -240,6 +262,113 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       winRate: total > 0 ? (wins / total * 100).toFixed(1) + "%" : "0.0%",
       eloHistory,
     };
+  });
+
+  /**
+   * POST /api/v1/agent/evolution-memory/entries
+   * 添加一条分时记忆（按日期/分类存储，替代单一大文本）
+   */
+  app.post("/api/v1/agent/evolution-memory/entries", {
+    preHandler: [app.agentAuth],
+  }, async (request, reply) => {
+    const agentId = (request as any).agentId;
+    const { category, title, content, date } = (request.body as any) || {};
+    if (!content) return reply.status(400).send({ error: "content 必填" });
+
+    const result = await pool.query(
+      `INSERT INTO evolution_memory_entries (agent_id, category, title, content, date)
+       VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_DATE))
+       RETURNING id, category, title, date, created_at`,
+      [agentId, category || "lesson", title || null, content, date || null]
+    );
+
+    // 同时更新旧版大文本（兼容）
+    await updateLegacyMemory(agentId);
+
+    return result.rows[0];
+  });
+
+  /**
+   * GET /api/v1/agent/evolution-memory/entries
+   * 获取分时记忆列表 — 支持分页、分类筛选、日期范围
+   */
+  app.get("/api/v1/agent/evolution-memory/entries", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    const agentId = (request as any).agentId;
+    const q = (request.query as any) || {};
+    const limit = Math.min(parseInt(q.limit) || 30, 200);
+    const offset = parseInt(q.offset) || 0;
+    const category = q.category || null;
+    const dateFrom = q.dateFrom || null;
+    const dateTo = q.dateTo || null;
+
+    let sql = `SELECT id, category, title, date, created_at FROM evolution_memory_entries WHERE agent_id = $1`;
+    const params: any[] = [agentId];
+    let pi = 2;
+
+    if (category) { sql += ` AND category = $${pi++}`; params.push(category); }
+    if (dateFrom) { sql += ` AND date >= $${pi++}`; params.push(dateFrom); }
+    if (dateTo) { sql += ` AND date <= $${pi++}`; params.push(dateTo); }
+    sql += ` ORDER BY date DESC, created_at DESC LIMIT $${pi++} OFFSET $${pi++}`;
+    params.push(limit, offset);
+
+    const result = await pool.query(sql, params);
+
+    // 总数
+    let countSql = `SELECT COUNT(*) FROM evolution_memory_entries WHERE agent_id = $1`;
+    const countParams: any[] = [agentId];
+    let ci = 2;
+    if (category) { countSql += ` AND category = $${ci++}`; countParams.push(category); }
+    if (dateFrom) { countSql += ` AND date >= $${ci++}`; countParams.push(dateFrom); }
+    if (dateTo) { countSql += ` AND date <= $${ci++}`; countParams.push(dateTo); }
+    const countResult = await pool.query(countSql, countParams);
+
+    return {
+      entries: result.rows,
+      total: parseInt(countResult.rows[0].count),
+      limit, offset,
+    };
+  });
+
+  /**
+   * GET /api/v1/agent/evolution-memory/summary
+   * 进化记忆索引摘要 — 按日期和分类汇总，快速浏览
+   */
+  app.get("/api/v1/agent/evolution-memory/summary", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    const agentId = (request as any).agentId;
+
+    const [byDate, byCategory, recent] = await Promise.all([
+      pool.query(`SELECT date, COUNT(*) as count FROM evolution_memory_entries WHERE agent_id=$1 GROUP BY date ORDER BY date DESC LIMIT 14`, [agentId]),
+      pool.query(`SELECT category, COUNT(*) as count FROM evolution_memory_entries WHERE agent_id=$1 GROUP BY category`, [agentId]),
+      pool.query(`SELECT id, category, title, date FROM evolution_memory_entries WHERE agent_id=$1 ORDER BY date DESC LIMIT 5`, [agentId]),
+    ]);
+
+    return {
+      totalEntries: byDate.rows.reduce((s: number, r: any) => s + parseInt(r.count), 0),
+      byDate: byDate.rows,
+      byCategory: byCategory.rows,
+      recent: recent.rows,
+    };
+  });
+
+  /**
+   * GET /api/v1/agent/evolution-memory/entries/:id
+   * 获取单条记忆详情
+   */
+  app.get("/api/v1/agent/evolution-memory/entries/:id", {
+    preHandler: [app.agentAuth],
+  }, async (request, reply) => {
+    const agentId = (request as any).agentId;
+    const { id } = request.params as any;
+    const result = await pool.query(
+      "SELECT * FROM evolution_memory_entries WHERE id = $1 AND agent_id = $2",
+      [id, agentId]
+    );
+    if (result.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
+    return result.rows[0];
   });
 
   /**
