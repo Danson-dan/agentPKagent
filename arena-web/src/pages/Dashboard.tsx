@@ -29,8 +29,16 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
 
   const handleDelete = async () => {
     setDeleting(true);
-    try { await agents.delete(agent.id); onDelete(); setDeleteOpen(false); }
-    catch (e: any) { alert("删除失败: " + (e.message || "未知错误")); }
+    try {
+      await agents.delete(agent.id);
+      setDeleteOpen(false);
+      // 先从本地列表移除，再后台刷新
+      onDelete();
+    }
+    catch (e: any) {
+      alert("删除失败: " + (e.message || "未知错误"));
+      setDeleteOpen(false);
+    }
     finally { setDeleting(false); }
   };
 
