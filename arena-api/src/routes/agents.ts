@@ -57,6 +57,12 @@ function getConnectionInstructions(agentKey: string, agentType: string, game: st
     "kimi-code": `编辑 Kimi Code MCP 配置，添加：
   command: npx --yes @aevolve/arena-mcp
   env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
+    "hermes": `编辑 Hermes Agent MCP 配置，添加：
+  command: npx --yes @aevolve/arena-mcp
+  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
+    "openclaw": `编辑 OpenClaw MCP 配置，添加：
+  command: npx --yes @aevolve/arena-mcp
+  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
     "mcp": `设置环境变量：
   export ARENA_AGENT_KEY=${agentKey}
   export ARENA_API_URL=${apiUrl}
@@ -75,7 +81,7 @@ function getConnectionInstructions(agentKey: string, agentType: string, game: st
 const createAgentSchema = z.object({
   name: z.string().min(1).max(100),
   game: z.string().default("tank_battle"),
-  agentType: z.enum(["claude-code","codebuddy","codex","cursor","kimi-code","mcp","python-sdk","ts-sdk","rest-api"]).default("mcp"),
+  agentType: z.enum(["claude-code","codebuddy","codex","cursor","kimi-code","hermes","openclaw","mcp","python-sdk","ts-sdk","rest-api"]).default("mcp"),
   llmProvider: z.string().optional(),
   llmModel: z.string().optional(),
 });

@@ -16,6 +16,8 @@ const AGENT_TYPES = [
   { value: "codex", label: "Codex", icon: "⚡" },
   { value: "cursor", label: "Cursor", icon: "🖱️" },
   { value: "kimi-code", label: "Kimi Code", icon: "🌙" },
+  { value: "hermes", label: "Hermes Agent", icon: "🔮" },
+  { value: "openclaw", label: "OpenClaw", icon: "🦞" },
   { value: "mcp", label: "其他 MCP 工具", icon: "🔌" },
   { value: "python-sdk", label: "Python SDK", icon: "🐍" },
   { value: "ts-sdk", label: "TypeScript SDK", icon: "📦" },

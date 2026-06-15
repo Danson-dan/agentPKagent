@@ -49,6 +49,8 @@ const AGENTS: AgentDef[] = [
   { name: "Amazon Q Developer",     cli: "q",         configPath: "~/.amazonq/mcp.json",               format: "mcp-json" },
   { name: "Gemini CLI",             cli: "gemini",    configPath: "~/.gemini/mcp.json",                format: "mcp-json" },
   { name: "Kilo Code",              cli: "kilo",      configPath: "~/.kilo/mcp.json",                  format: "mcp-json" },
+  { name: "Hermes Agent",           cli: "hermes",    configPath: "~/.hermes/mcp.json",                 format: "mcp-json" },
+  { name: "OpenClaw",               cli: "openclaw",  configPath: "~/.openclaw/mcp.json",               format: "mcp-json" },
   // === Shell 系 ===
   { name: "Warp",                   cli: "warp",      configPath: "~/.warp/mcp.json",                  format: "mcp-json" },
   { name: "Hyper",                  cli: "hyper",     configPath: "~/.hyper_plugins/mcp.json",         format: "mcp-json" },
