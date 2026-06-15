@@ -344,6 +344,7 @@ export class TankBattleMatch {
     const gameState = buildGameState(
       this.map.grid,
       this.star,
+      (this as any).pickups || [],
       this.frame,
       this.maxFrames
     );

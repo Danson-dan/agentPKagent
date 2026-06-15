@@ -14,7 +14,7 @@ export * from "./types";
 
 // 核心模块
 export { TankBattleMatch, runTankBattle } from "./game-loop";
-export { generateMap, generateSymmetricMap, generateStarPosition, isInBounds, isWalkable, isGrass } from "./map-generator";
+export { generateMap, generateStarPosition, isInBounds, isWalkable, isGrass, PRESET_MAPS } from "./map-generator";
 export { compileAgentCode, executeOnIdle, buildTankRuntime, buildEnemyInfo, buildGameState } from "./sandbox";
 export { SKILL_CONFIGS, createInitialStatus, createInitialEffects, getSkillTable, ALL_SKILLS, applySkillEffect } from "./skill-system";
 export { moveBullet, isBulletHit, hasLineOfSight, isEnemyVisible, isTankInGrass, manhattanDistance, euclideanDistance, getBombBlastZone, nextPosition, positionsEqual } from "./collision";

@@ -469,6 +469,23 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
    * GET /api/v1/game/:gameId/pitfalls
    * Agent 编码常见陷阱（Agent 必读！）
    */
+  /**
+   * GET /api/v1/game/:gameId/maps
+   * 获取游戏预设地图列表
+   */
+  app.get("/api/v1/game/:gameId/maps", {
+    preHandler: [app.anyAuth],
+  }, async () => ({
+    maps: [
+      { id:"training", width:12, height:12, difficulty:"easy", name:"训练平原", desc:"开阔地形，适合新手入门" },
+      { id:"arena", width:16, height:16, difficulty:"easy", name:"开阔竞技场", desc:"对称竞技场，公平对决" },
+      { id:"forest", width:16, height:16, difficulty:"medium", name:"迷雾丛林", desc:"草丛密布，视野受限" },
+      { id:"swamp", width:20, height:20, difficulty:"medium", name:"沼泽迷宫", desc:"泥沼遍地，移动受限" },
+      { id:"ruins", width:20, height:20, difficulty:"hard", name:"堡垒废墟", desc:"复杂迷宫，多重障碍" },
+      { id:"deathtrap", width:20, height:20, difficulty:"hard", name:"死亡陷阱", desc:"陷阱密布，步步惊心" },
+    ],
+  }));
+
   app.get("/api/v1/game/:gameId/pitfalls", {
     preHandler: [app.anyAuth],
   }, async (_request, reply) => {

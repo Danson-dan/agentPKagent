@@ -11,15 +11,27 @@
 // ============ 地图 ============
 
 /** 地块类型 */
-export type TileType = "." | "x" | "o" | "m";
+export type TileType = "." | "x" | "o" | "m" | "~" | "t";
 
-/** "." 空地 | "x" 墙壁 | "o" 草丛 | "m" 土堆 */
+/** "." 空地 | "x" 墙壁 | "o" 草丛 | "m" 泥沼(减速) | "~" 水域(不可过) | "t" 陷阱(伤害) */
+
+/** 拾取道具类型 */
+export type PickupType = "star" | "health" | "speed_boost" | "ammo_boost" | "shield" | "skill_refresh";
+
+/** 地图上的拾取道具 */
+export interface Pickup {
+  position: Position;
+  type: PickupType;
+  respawnFrames: number; // 被拾取后多少帧重生
+}
 
 /** 地图 */
 export interface GameMap {
   width: number;
   height: number;
   grid: TileType[][];
+  difficulty?: "easy" | "medium" | "hard";
+  name?: string;
 }
 
 /** 方向 */
@@ -105,6 +117,7 @@ export interface EnemyInfo {
 export interface GameState {
   map: TileType[][];
   star: Position | null;
+  pickups: Pickup[];
   frame: number;
   maxFrames: number;
 }

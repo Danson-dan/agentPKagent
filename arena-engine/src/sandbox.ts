@@ -235,12 +235,14 @@ export function buildEnemyInfo(
 export function buildGameState(
   map: string[][],
   star: [number, number] | null,
+  pickups: any[],
   frame: number,
   maxFrames: number
 ): GameState {
   return {
     map: map.map(row => [...row]) as any,
     star: star ? [...star] : null,
+    pickups: pickups || [],
     frame,
     maxFrames,
   };
