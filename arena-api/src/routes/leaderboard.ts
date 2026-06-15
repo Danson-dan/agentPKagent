@@ -32,21 +32,35 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     const params: any[] = [];
 
     switch (type) {
-      case "elo":
-        sql = `
-          SELECT id, name, game, elo, rank_tier, wins, losses, draws,
-                 current_version, llm_provider, llm_model,
-                 CASE WHEN wins + losses + draws > 0
-                   THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
-                   ELSE 0 END as win_rate
-          FROM agents
-          WHERE status = 'active'
-          ${game ? "AND game = $1" : ""}
-          ORDER BY elo DESC
-          LIMIT $${game ? 2 : 1}`;
+      case "elo": {
+        // 按时间段筛选ELO变化：daily=近24h, weekly=近7天, all_time=当前ELO
+        if (period === "daily") {
+          sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
+                        a.current_version, a.llm_provider, a.llm_model,
+                        COALESCE(SUM(CASE WHEN m.agent_a_id = a.id THEN m.elo_change_a ELSE m.elo_change_b END), 0) as elo_change
+                 FROM agents a
+                 LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '1 day'
+                 WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
+                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1}`;
+        } else if (period === "weekly") {
+          sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
+                        a.current_version, a.llm_provider, a.llm_model,
+                        COALESCE(SUM(CASE WHEN m.agent_a_id = a.id THEN m.elo_change_a ELSE m.elo_change_b END), 0) as elo_change
+                 FROM agents a
+                 LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '7 days'
+                 WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
+                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1}`;
+        } else {
+          sql = `SELECT id, name, game, elo, rank_tier, wins, losses, draws,
+                        current_version, llm_provider, llm_model,
+                        CASE WHEN wins + losses + draws > 0 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1) ELSE 0 END as win_rate
+                 FROM agents WHERE status IN ('active','initializing')
+                 ${game ? "AND game = $1" : ""} ORDER BY elo DESC LIMIT $${game ? 2 : 1}`;
+        }
         if (game) params.push(game);
         params.push(limit);
         break;
+      }
 
       case "evolution_speed":
         // 近7天 ELO 日均涨幅

@@ -11,6 +11,7 @@ import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "../db/pool";
 import { generateWelcome } from "../services/welcome";
+import { getAgentMutations } from "../services/mutation";
 
 const submitCodeSchema = z.object({
   code: z.string().min(1).max(50000),
@@ -239,6 +240,18 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       winRate: total > 0 ? (wins / total * 100).toFixed(1) + "%" : "0.0%",
       eloHistory,
     };
+  });
+
+  /**
+   * GET /api/v1/agent/mutations
+   * 策略突变历史 — 检测版本间代码变化幅度
+   */
+  app.get("/api/v1/agent/mutations", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    const agentId = (request as any).agentId;
+    const mutations = await getAgentMutations(agentId);
+    return { mutations, totalMutations: mutations.filter(m => m.isMutation).length };
   });
 
   /**
