@@ -23,7 +23,8 @@ const simulateSchema = z.object({
 });
 
 const challengeSchema = z.object({
-  opponentId: z.string(),  // 对手 Agent ID
+  opponentId: z.string(),     // 对手 Agent ID
+  mapId: z.string().optional(), // 地图ID: "training"/"arena"/"forest"/"swamp"/"ruins"/"deathtrap" 或 custom_maps UUID
 });
 
 export async function matchRoutes(app: FastifyInstance): Promise<void> {
