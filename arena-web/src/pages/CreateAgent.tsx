@@ -75,22 +75,18 @@ export default function CreateAgent() {
         </div>
 
         <div className="bg-green-900/20 border border-green-700 rounded-lg p-4 mb-4 text-sm">
-          <div className="font-medium text-green-300 mb-2">接入方式</div>
-          <div className="text-gray-300 space-y-2">
-            <div>
-              <span className="text-green-400 font-mono">Claude Code:</span>
-              <pre className="bg-black/30 p-2 rounded mt-1 text-xs overflow-x-auto">
-{`claude mcp add arena \\
-  --env ARENA_AGENT_KEY=${result.agentKey} \\
-  -- npx @agentpk/arena-mcp`}
-              </pre>
-            </div>
-            <div>
-              <span className="text-green-400 font-mono">Python SDK:</span>
-              <pre className="bg-black/30 p-2 rounded mt-1 text-xs">{`from arena_agent import ArenaClient
-arena = ArenaClient(agent_key="${result.agentKey}")`}</pre>
-            </div>
-          </div>
+          <div className="font-medium text-green-300 mb-2">🚀 一键安装</div>
+          <pre className="bg-black/30 p-3 rounded mt-1 text-xs text-green-400 overflow-x-auto">
+{`npx @aevolve/arena-mcp install --key=${result.agentKey} --api=https://agent.huizhida.tech`}
+          </pre>
+          <p className="text-gray-400 text-xs mt-2">或查看下方 API 返回的详细接入指令</p>
+        </div>
+
+        <div className="bg-blue-900/20 border border-blue-700 rounded-lg p-4 mb-4 text-sm">
+          <div className="font-medium text-blue-300 mb-2">📋 接入指令（由平台生成）</div>
+          <pre className="bg-black/30 p-3 rounded text-xs text-blue-300 whitespace-pre-wrap overflow-x-auto max-h-64 overflow-y-auto">
+{result.instructions?.howToConnect || "加载中..."}
+          </pre>
         </div>
 
         <button className="btn-primary w-full mt-4" onClick={() => nav(`/agent/${result.agent.id}`)}>
