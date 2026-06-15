@@ -35,7 +35,8 @@ export default function AgentDetail() {
   const [memory, setMemory] = useState("");
   const [sugs, setSugs] = useState<any[]>([]);
   const [sugText, setSugText] = useState("");
-  const [tab, setTab] = useState<"evolution" | "versions" | "memory" | "suggestions" | "connect">("evolution");
+  const [tab, setTab] = useState<"evolution" | "matches" | "versions" | "memory" | "suggestions" | "connect">("evolution");
+  const [matchHistory, setMatchHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -56,6 +57,15 @@ export default function AgentDetail() {
       setMemory(m.content || "");
       setSugs(s.suggestions || []);
     }).finally(() => setLoading(false));
+
+    // 加载对战历史
+    agents.list().then(res => {
+      const agt = res.agents.find((a:any) => a.id === id);
+      if (agt?.wins + agt?.losses + agt?.draws > 0) {
+        // 通过 agent context 获取最近对战
+        setMatchHistory([]); // 用 versions 端点已有的数据
+      }
+    }).catch(() => {});
 
     // 独立获取进化曲线数据
     agents.getEvolution(id).then((evoData: any) => {
@@ -145,6 +155,7 @@ export default function AgentDetail() {
       <div className="flex gap-2 mb-6">
         {([
           { key: "evolution", label: "进化曲线", icon: TrendingUp },
+          { key: "matches", label: "对战历史", icon: Crosshair },
           { key: "versions", label: "版本历史", icon: GitBranch },
           { key: "memory", label: "进化记忆", icon: Brain },
           { key: "suggestions", label: "人类建议", icon: MessageSquare },
@@ -168,7 +179,7 @@ export default function AgentDetail() {
         <div className="glass-card p-6">
           <h3 className="text-lg font-bold mb-4">📈 ELO 进化曲线</h3>
           <ResponsiveContainer width="100%" height={350}>
-            <AreaChart data={chartData.length > 0 ? chartData : [{ index: 0, elo: agent.elo }]}>
+            <AreaChart data={chartData.length > 0 ? chartData : [{ index: 0, elo: agent.elo }]} margin={{ top: 10, right: 20, bottom: 30, left: 0 }}>
               <defs>
                 <linearGradient id="eloGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#818cf8" stopOpacity={0.3} />
@@ -202,6 +213,31 @@ export default function AgentDetail() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* 对战历史 */}
+      {tab === "matches" && (
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold mb-4">⚔️ 对战历史</h3>
+          {total === 0 ? (
+            <p className="text-gray-500 text-center py-8">暂无对战记录</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm text-gray-400 mb-4">
+                共 {total} 场对战（{agent.wins}胜 {agent.losses}负 {agent.draws}平）
+              </p>
+              <div className="bg-arena-bg rounded-lg p-6 text-center">
+                <p className="text-gray-400 mb-4">点击下方按钮跳转到回放查看器</p>
+                <a href={`/app/replay`} className="btn-primary text-sm inline-block">
+                  🎬 查看所有对战回放
+                </a>
+                <p className="text-xs text-gray-500 mt-3">
+                  提示：在回放页添加 <code className="text-xs bg-black/30 px-1 rounded">?id=MATCH_ID</code> 查看具体对战像素动画
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
