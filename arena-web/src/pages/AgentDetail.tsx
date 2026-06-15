@@ -7,6 +7,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { agents, suggestions as sugApi } from "../lib/api";
+import ConfirmModal from "../components/ConfirmModal";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
 } from "recharts";
@@ -35,6 +36,8 @@ export default function AgentDetail() {
   const [sugText, setSugText] = useState("");
   const [tab, setTab] = useState<"evolution" | "versions" | "memory" | "suggestions" | "connect">("evolution");
   const [loading, setLoading] = useState(true);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // 模拟进化数据（从后端获取后替换）
   const mockChartData = [
@@ -89,11 +92,7 @@ export default function AgentDetail() {
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-2xl font-bold">{agent.name}</h1>
               <button
-                onClick={async () => {
-                  if (!confirm(`确定删除 "${agent.name}"？\n\n⚠️ 将同时删除该 Agent 的所有关联数据：\n• 版本历史\n• 对战记录\n• 进化记忆\n• 人类建议\n\n此操作不可恢复！`)) return;
-                  try { await agents.delete(agent.id); nav("/"); }
-                  catch { alert("删除失败"); }
-                }}
+                onClick={() => setDeleteOpen(true)}
                 className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20"
               >
                 🗑 删除
@@ -328,6 +327,26 @@ curl -H "Authorization: Bearer YOUR_AGENT_KEY" \\
           </div>
         </div>
       )}
+    <ConfirmModal
+      open={deleteOpen}
+      title={`删除 "${agent.name}"？`}
+      message="此操作不可恢复，将永久删除该 Agent 及所有关联数据。"
+      details={[
+        { label: "版本历史", count: agent.current_version || 0 },
+        { label: "对战记录", count: total },
+        { label: "进化记忆", count: 1 },
+        { label: "人类建议", count: 0 },
+      ]}
+      confirmText="确认删除"
+      loading={deleting}
+      onConfirm={async () => {
+        setDeleting(true);
+        try { await agents.delete(agent.id); nav("/"); }
+        catch (e: any) { alert("删除失败: " + (e.message || "未知错误")); }
+        finally { setDeleting(false); setDeleteOpen(false); }
+      }}
+      onCancel={() => setDeleteOpen(false)}
+    />
     </div>
   );
 }

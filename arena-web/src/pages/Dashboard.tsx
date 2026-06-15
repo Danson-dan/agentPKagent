@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { agents } from "../lib/api";
+import ConfirmModal from "../components/ConfirmModal";
 import { Swords, TrendingUp, Zap, Code, ArrowRight } from "lucide-react";
 
 const RANK_COLORS: Record<string, string> = {
@@ -19,18 +20,17 @@ const RANK_NAME: Record<string, string> = {
 };
 
 function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const winRate = agent.wins + agent.losses + agent.draws > 0
     ? (agent.wins / (agent.wins + agent.losses + agent.draws) * 100).toFixed(0)
     : "0";
   const total = agent.wins + agent.losses + agent.draws;
 
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.preventDefault(); e.stopPropagation();
-    if (!confirm(`确定删除 "${agent.name}"？\n\n⚠️ 将同时删除该 Agent 的所有关联数据：\n• 版本历史\n• 对战记录\n• 进化记忆\n• 人类建议\n\n此操作不可恢复！`)) return;
+  const handleDelete = async () => {
     setDeleting(true);
-    try { await agents.delete(agent.id); onDelete(); }
-    catch { alert("删除失败"); }
+    try { await agents.delete(agent.id); onDelete(); setDeleteOpen(false); }
+    catch (e: any) { alert("删除失败: " + (e.message || "未知错误")); }
     finally { setDeleting(false); }
   };
 
@@ -67,11 +67,10 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
 
         <div className="mt-3 pt-3 border-t border-arena-border flex items-center justify-between">
           <button
-            onClick={handleDelete}
-            disabled={deleting}
-            className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteOpen(true); }}
+            className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20 z-10 relative"
           >
-            {deleting ? "删除中..." : "🗑 删除"}
+            🗑 删除
           </button>
           <span className={`text-xs px-2 py-0.5 rounded ${
             agent.status === "active" ? "bg-green-900/50 text-green-400" :
@@ -84,6 +83,21 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
         </div>
       </div>
     </Link>
+    <ConfirmModal
+      open={deleteOpen}
+      title={`删除 "${agent.name}"？`}
+      message="此操作不可恢复，将永久删除该 Agent 及所有关联数据。"
+      details={[
+        { label: "版本历史", count: agent.current_version || 0 },
+        { label: "对战记录", count: total },
+        { label: "进化记忆", count: 1 },
+        { label: "人类建议", count: 0 },
+      ]}
+      confirmText="确认删除"
+      loading={deleting}
+      onConfirm={handleDelete}
+      onCancel={() => setDeleteOpen(false)}
+    />
     </div>
   );
 }
