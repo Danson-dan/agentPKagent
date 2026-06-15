@@ -34,9 +34,10 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     switch (type) {
       case "elo": {
         // 按时间段筛选ELO变化：daily=近24h, weekly=近7天, all_time=当前ELO
+        const winRateExpr = `CASE WHEN a.wins + a.losses + a.draws > 0 THEN ROUND(a.wins::numeric / (a.wins + a.losses + a.draws) * 100, 1) ELSE 0 END`;
         if (period === "daily") {
           sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
-                        a.current_version, a.llm_provider, a.llm_model,
+                        a.current_version, a.llm_provider, a.llm_model, ${winRateExpr} as win_rate,
                         COALESCE(SUM(CASE WHEN m.agent_a_id = a.id THEN m.elo_change_a ELSE m.elo_change_b END), 0) as elo_change
                  FROM agents a
                  LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '1 day'
@@ -44,7 +45,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1}`;
         } else if (period === "weekly") {
           sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
-                        a.current_version, a.llm_provider, a.llm_model,
+                        a.current_version, a.llm_provider, a.llm_model, ${winRateExpr} as win_rate,
                         COALESCE(SUM(CASE WHEN m.agent_a_id = a.id THEN m.elo_change_a ELSE m.elo_change_b END), 0) as elo_change
                  FROM agents a
                  LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '7 days'

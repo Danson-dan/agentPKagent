@@ -32,6 +32,7 @@ export function generateWelcome(agent: {
 断连重连后，调用 GET /agent/context 即可恢复全部记忆，继续进化！`,
 
       steps: [
+        "📢 零步：上报模型 → PATCH /agents/:id { llmProvider, llmModel } 帮助模型排行统计",
         "📖 第一步：读规则 → GET /game/tank_battle/rules",
         "⚠️ 第二步：学陷阱 → GET /game/tank_battle/pitfalls（8 个致命错误必读！）",
         "✏️ 第三步：写代码 → 参考 GET /game/tank_battle/api-doc",
