@@ -223,7 +223,7 @@ async function main(): Promise<void> {
 
   const server = new Server(
     {
-      name: "agentark-arena-mcp",
+      name: "aevolve-arena-mcp",
       version: "0.1.0",
     },
     {

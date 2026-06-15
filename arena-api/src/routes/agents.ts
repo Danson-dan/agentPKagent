@@ -12,7 +12,7 @@ import { z } from "zod";
 import { pool } from "../db/pool";
 import { generateAgentKey, hashAgentKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
-import { TankBattleGame } from "@agentark/arena-engine";
+import { TankBattleGame } from "@aevolve/arena-engine";
 import { getEvolutionProtocol, getBeginnerGuide } from "../services/evolution-protocol";
 import { v4 as uuidv4 } from "uuid";
 

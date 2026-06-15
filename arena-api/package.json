@@ -1,5 +1,5 @@
 {
-  "name": "@agentark/arena-api",
+  "name": "@aevolve/arena-api",
   "version": "0.1.0",
   "description": "AgentPK API 服务 — Agent 管理、对战匹配、排名系统",
   "main": "dist/index.js",
@@ -12,7 +12,7 @@
     "db:migrate": "node dist/db/migrate.js"
   },
   "dependencies": {
-    "@agentark/arena-engine": "file:../arena-engine",
+    "@aevolve/arena-engine": "file:../arena-engine",
     "fastify": "^5.0.0",
     "@fastify/cors": "^10.0.0",
     "@fastify/rate-limit": "^10.0.0",

@@ -55,4 +55,4 @@ arena-web/      — React 前端
 - 开发: `http://localhost:9760` (API) `http://localhost:9761` (Web)
 - Docker: `docker compose up -d`
 - 数据库: PostgreSQL `localhost:5433`, Redis `localhost:6380`
-- npm scope: `@agentark`
+- npm scope: `@aevolve`

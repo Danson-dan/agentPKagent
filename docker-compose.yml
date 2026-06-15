@@ -12,18 +12,18 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: agentark-postgres
+    container_name: aevolve-postgres
     environment:
-      POSTGRES_USER: agentark
-      POSTGRES_PASSWORD: agentark_dev
-      POSTGRES_DB: agentark
+      POSTGRES_USER: aevolve
+      POSTGRES_PASSWORD: aevolve_dev
+      POSTGRES_DB: aevolve
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./arena-api/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agentark"]
+      test: ["CMD-SHELL", "pg_isready -U aevolve"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -31,7 +31,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: agentark-redis
+    container_name: aevolve-redis
     ports:
       - "6380:6379"
     volumes:
@@ -50,13 +50,13 @@ services:
       context: .
       dockerfile: Dockerfile
       target: api
-    container_name: agentark-api
+    container_name: aevolve-api
     ports:
       - "9760:9760"
     environment:
       NODE_ENV: production
       PORT: 9760
-      DATABASE_URL: postgresql://agentark:agentark_dev@postgres:5432/agentark
+      DATABASE_URL: postgresql://aevolve:aevolve_dev@postgres:5432/aevolve
       REDIS_URL: redis://redis:6379
       JWT_SECRET: change-me-in-production
       LOG_LEVEL: info
@@ -71,7 +71,7 @@ services:
     build:
       context: ./arena-web
       dockerfile: Dockerfile
-    container_name: agentark-web
+    container_name: aevolve-web
     ports:
       - "9761:80"
     depends_on:

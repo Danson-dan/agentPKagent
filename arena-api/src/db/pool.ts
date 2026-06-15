@@ -11,7 +11,7 @@
 import { Pool } from "pg";
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || "postgresql://agentark:agentark_dev@localhost:5433/agentark",
+  connectionString: process.env.DATABASE_URL || "postgresql://aevolve:aevolve_dev@localhost:5433/aevolve",
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,

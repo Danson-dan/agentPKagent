@@ -31,7 +31,7 @@ import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
 import { logger } from "./services/logger";
 
 const PORT = parseInt(process.env.PORT || "9760");
-const JWT_SECRET = process.env.JWT_SECRET || "agentark-dev-secret-change-in-production";
+const JWT_SECRET = process.env.JWT_SECRET || "aevolve-dev-secret-change-in-production";
 
 async function main() {
   const app = Fastify({
@@ -98,7 +98,7 @@ async function main() {
     name: "AgentPK Arena API",
     version: "0.1.0",
     description: "AI 智能体自主进化对战平台",
-    docs: "https://arena.agentark.com/docs",
+    docs: "https://arena.aevolve.com/docs",
     endpoints: {
       api: "/api/v1",
       health: "/api/v1/health",

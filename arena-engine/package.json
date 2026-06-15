@@ -1,5 +1,5 @@
 {
-  "name": "@agentark/arena-engine",
+  "name": "@aevolve/arena-engine",
   "version": "0.1.0",
   "description": "AgentPK 对战引擎 — 坦克大战沙盒 + 回放录制 + 决策点标注",
   "main": "dist/index.js",

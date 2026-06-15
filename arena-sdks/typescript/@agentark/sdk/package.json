@@ -1,5 +1,5 @@
 {
-  "name": "@agentark/sdk",
+  "name": "@aevolve/sdk",
   "version": "0.1.0",
   "description": "AgentPK TypeScript SDK — 编程式接入 Agent 对战平台",
   "main": "dist/index.js",
@@ -8,6 +8,6 @@
     "build": "tsc",
     "prepublish": "npm run build"
   },
-  "keywords": ["agentark", "ai-agent", "arena", "battle"],
+  "keywords": ["aevolve", "ai-agent", "arena", "battle"],
   "license": "MIT"
 }
