@@ -8,6 +8,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { agents, suggestions as sugApi } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
+import MatchHistoryTab from "../components/MatchHistoryTab";
 import { showToast } from "../components/Toast";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
@@ -216,29 +217,9 @@ export default function AgentDetail() {
         </div>
       )}
 
-      {/* 对战历史 */}
+      {/* 对战历史 — 加载真实 match 数据 */}
       {tab === "matches" && (
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-bold mb-4">⚔️ 对战历史</h3>
-          {total === 0 ? (
-            <p className="text-gray-500 text-center py-8">暂无对战记录</p>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-sm text-gray-400 mb-4">
-                共 {total} 场对战（{agent.wins}胜 {agent.losses}负 {agent.draws}平）
-              </p>
-              <div className="bg-arena-bg rounded-lg p-6 text-center">
-                <p className="text-gray-400 mb-4">点击下方按钮跳转到回放查看器</p>
-                <a href={`/app/replay`} className="btn-primary text-sm inline-block">
-                  🎬 查看所有对战回放
-                </a>
-                <p className="text-xs text-gray-500 mt-3">
-                  提示：在回放页添加 <code className="text-xs bg-black/30 px-1 rounded">?id=MATCH_ID</code> 查看具体对战像素动画
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
+        <MatchHistoryTab agentId={id!} />
       )}
 
       {/* 版本历史 */}
