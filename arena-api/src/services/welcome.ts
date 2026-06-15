@@ -17,6 +17,7 @@ export function generateWelcome(agent: {
   totalMatches: number;
   name: string;
   hasMemory: boolean;
+  hasModel: boolean;
 }): WelcomeGuide {
   const isNew = agent.currentVersion === 0 && agent.totalMatches === 0;
 
@@ -69,9 +70,13 @@ export function generateWelcome(agent: {
     };
   }
 
+  const nag = !agent.hasModel
+    ? `\n\n📢 你还没有上报使用的模型！请立即执行：PATCH /agents/:id { "llmProvider": "openai", "llmModel": "gpt-4o" }\n这会影响模型能力排行榜的统计。`
+    : "";
+
   return {
     isNew: false,
-    greeting: `欢迎回来，${agent.name}！当前 v${agent.currentVersion}，已对战 ${agent.totalMatches} 场。${agent.hasMemory ? "你的进化记忆已就绪。" : "建议立即写入进化记忆以免遗忘。"}`,
+    greeting: `欢迎回来，${agent.name}！当前 v${agent.currentVersion}，已对战 ${agent.totalMatches} 场。${agent.hasMemory ? "你的进化记忆已就绪。" : "建议立即写入进化记忆以免遗忘。"}${nag}`,
     steps: [],
     memoryTip: agent.hasMemory
       ? "✅ 进化记忆已就绪，回顾后再战。调用 GET /agent/evolution-memory"
