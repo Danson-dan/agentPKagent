@@ -33,6 +33,9 @@ export interface AgentReplay {
   decisionPoints: DecisionPoint[];
   opponentStrategySummary: OpponentStrategySummary;
   keyTimeline: TimelineEvent[];
+  snapshots: any[];
+  map: any;
+  participants: any;
 }
 
 /**
@@ -89,6 +92,9 @@ export function buildAgentReplay(
       ? replay.opponentStrategySummary.agentB
       : replay.opponentStrategySummary.agentA,
     keyTimeline,
+    snapshots: replay.snapshots || [],
+    map: replay.map,
+    participants: replay.participants,
   };
 }
 
