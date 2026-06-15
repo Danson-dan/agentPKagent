@@ -68,7 +68,7 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
         <div className="mt-3 pt-3 border-t border-arena-border flex items-center justify-between">
           <button
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteOpen(true); }}
-            className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20 z-10 relative"
+            className="text-xs text-red-400 hover:text-red-300 transition px-2 py-1 rounded hover:bg-red-900/30 border border-red-800/50 z-10 relative"
           >
             🗑 删除
           </button>

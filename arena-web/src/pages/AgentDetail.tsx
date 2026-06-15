@@ -93,7 +93,7 @@ export default function AgentDetail() {
               <h1 className="text-2xl font-bold">{agent.name}</h1>
               <button
                 onClick={() => setDeleteOpen(true)}
-                className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20"
+                className="text-xs text-red-400 hover:text-red-300 transition px-2 py-1 rounded hover:bg-red-900/30 border border-red-800/50"
               >
                 🗑 删除
               </button>
