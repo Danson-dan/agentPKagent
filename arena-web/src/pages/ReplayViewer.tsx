@@ -48,10 +48,15 @@ export default function ReplayViewer() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const map = replay.map;
+    const map = replay.map || { width: 10, height: 10, grid: [] };
     const w = map.width * CELL, h = map.height * CELL;
     canvas.width = w; canvas.height = h;
     ctx.imageSmoothingEnabled = false;
+
+    // 找当前帧最近的 snapshot
+    const snapshots = replay.snapshots || [];
+    let snap = snapshots.length > 0 ? snapshots[0] : null;
+    for (const s of snapshots) { if (s.frame <= frame) snap = s; else break; }
 
     // 背景
     ctx.fillStyle = "#111122"; ctx.fillRect(0, 0, w, h);
@@ -87,9 +92,36 @@ export default function ReplayViewer() {
       }
     }
 
+    // 🔥 逐帧动画 — 绘制快照中的坦克和子弹
+    if (snap) {
+      const drawTank = (pos: number[], dir: string, color: string, status: any) => {
+        const tx = pos[0]*CELL+CELL/2, ty = pos[1]*CELL+CELL/2, r = CELL/3;
+        if (status?.cloak) ctx.globalAlpha = 0.3;
+        // 车身
+        ctx.fillStyle = color; ctx.fillRect(tx-r, ty-r, r*2, r*2);
+        // 炮管
+        ctx.fillStyle = "#fff";
+        const d: Record<string, [number,number]> = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+        const [dx, dy] = d[dir] || [0,0];
+        ctx.fillRect(tx+dx*3-(Math.abs(dy)*2), ty+dy*3-(Math.abs(dx)*2), Math.abs(dy)*4+3, Math.abs(dx)*4+3);
+        ctx.globalAlpha = 1;
+        // 状态标记
+        if (status?.shield) { ctx.strokeStyle="#60a5fa"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(tx,ty,r+5,0,Math.PI*2); ctx.stroke(); }
+        if (status?.frozen) { ctx.fillStyle="#67e8f9"; ctx.font="10px sans-serif"; ctx.fillText("❄",tx-5,ty-r-8); }
+      };
+      const drawBullet = (b: any) => { if(!b) return; ctx.fillStyle="#fbbf24"; ctx.beginPath(); ctx.arc(b.position[0]*CELL+CELL/2,b.position[1]*CELL+CELL/2,3,0,Math.PI*2); ctx.fill(); };
+      drawTank(snap.tankA.position, snap.tankA.direction, "#3b82f6", snap.tankA.status);
+      if (snap.tankB.status?.cloak) ctx.globalAlpha=0.3;
+      drawTank(snap.tankB.position, snap.tankB.direction, "#ef4444", snap.tankB.status);
+      ctx.globalAlpha = 1;
+      drawBullet(snap.tankA.bullet);
+      drawBullet(snap.tankB.bullet);
+    }
+
     // 星星
-    if (replay.star) {
-      const [sx, sy] = replay.star;
+    const starPos = snap?.star || replay.star;
+    if (starPos) {
+      const [sx, sy] = (starPos as number[]);
       const scx = sx*CELL+CELL/2, scy = sy*CELL+CELL/2;
       ctx.fillStyle = "#fbbf24";
       ctx.beginPath();
