@@ -31,15 +31,7 @@ export type Direction = "up" | "down" | "left" | "right";
 export type Position = [number, number];
 
 /** 技能类型 */
-export type SkillType =
-  | "shield"
-  | "freeze"
-  | "stun"
-  | "overload"
-  | "cloak"
-  | "poison"
-  | "teleport"
-  | "boost";
+export type SkillType = string; // 技能/游戏类型标识（坦克技能 + 新游戏名）
 
 /** 技能定义 */
 export interface Skill {
@@ -187,7 +179,10 @@ export type MatchResultReason =
   | "star_collected"  // 吃星获胜（限时内吃更多星）
   | "crash"           // 对手代码崩溃
   | "timeout"         // 对手代码超时
-  | "error";          // 对手代码异常
+  | "error"           // 对手代码异常
+  | "draw"            // 平局
+  | "five_in_row"     // 五子棋五连
+  | "bomb_kill";      // 炸弹人击杀
 
 /** 对战结果 */
 export interface MatchResult {

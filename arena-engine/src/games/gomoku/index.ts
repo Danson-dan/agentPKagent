@@ -1,0 +1,163 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-15
+ * @Description: 五子棋游戏：15×15棋盘，纯策略零随机，五连即胜。检验Agent的空间推理与博弈树搜索能力
+ */
+
+import { MatchConfig, MatchReplay } from "../../types";
+
+const SIZE = 15;
+const WIN_COUNT = 5;
+
+type Cell = 0 | 1 | 2; // 0=空 1=黑 2=白
+
+/** 五子棋对战引擎 */
+async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
+  const board: Cell[][] = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+  const timeline: any[] = [];
+  let winner: string | null = null;
+  let frames = 0;
+
+  const compileAgent = (code: string) => {
+    try {
+      const fn = new Function("board", "color", "oppColor", "turn", `
+        ${code}
+        return onTurn(board, color, oppColor, turn);
+      `);
+      return fn;
+    } catch { return null; }
+  };
+
+  const agentA = compileAgent(config.tankA.code);
+  const agentB = compileAgent(config.tankB.code);
+
+  // 检查五连
+  const checkWin = (b: Cell[][], x: number, y: number, c: Cell): boolean => {
+    const dirs = [[1,0],[0,1],[1,1],[1,-1]];
+    for (const [dx, dy] of dirs) {
+      let count = 1;
+      for (let i = 1; i < WIN_COUNT; i++) {
+        const nx = x + dx * i, ny = y + dy * i;
+        if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE && b[nx][ny] === c) count++;
+        else break;
+      }
+      for (let i = 1; i < WIN_COUNT; i++) {
+        const nx = x - dx * i, ny = y - dy * i;
+        if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE && b[nx][ny] === c) count++;
+        else break;
+      }
+      if (count >= WIN_COUNT) return true;
+    }
+    return false;
+  };
+
+  // 检查合法位置
+  const getValidMoves = (b: Cell[][]): [number, number][] => {
+    const moves: [number, number][] = [];
+    for (let x = 0; x < SIZE; x++)
+      for (let y = 0; y < SIZE; y++)
+        if (b[x][y] === 0) moves.push([x, y]);
+    return moves;
+  };
+
+  for (let turn = 0; turn < SIZE * SIZE; turn++) {
+    frames++;
+    const color: Cell = turn % 2 === 0 ? 1 : 2;
+    const oppColor: Cell = color === 1 ? 2 : 1;
+    const agentFn = color === 1 ? agentA : agentB;
+    const agentId = color === 1 ? config.tankA.id : config.tankB.id;
+
+    if (!agentFn) {
+      winner = color === 1 ? config.tankB.id : config.tankA.id;
+      timeline.push({ frame: turn, event: "agent_error", agentId });
+      break;
+    }
+
+    try {
+      const [x, y] = agentFn(board, color, oppColor, turn);
+      if (typeof x !== "number" || typeof y !== "number" ||
+          x < 0 || x >= SIZE || y < 0 || y >= SIZE || board[x][y] !== 0) {
+        winner = color === 1 ? config.tankB.id : config.tankA.id;
+        timeline.push({ frame: turn, event: "invalid_move", agentId, move: [x, y] });
+        break;
+      }
+
+      board[x][y] = color;
+      timeline.push({ frame: turn, event: "move", agentId, color, position: [x, y] });
+
+      if (checkWin(board, x, y, color)) {
+        winner = agentId;
+        timeline.push({ frame: turn, event: "win", agentId, position: [x, y] });
+        break;
+      }
+    } catch {
+      winner = color === 1 ? config.tankB.id : config.tankA.id;
+      timeline.push({ frame: turn, event: "crash", agentId });
+      break;
+    }
+  }
+
+  // 棋盘满，平局
+  if (!winner) {
+    timeline.push({ frame: frames, event: "draw" });
+  }
+
+  return {
+    matchId: "", game: "gomoku", playedAt: new Date().toISOString(),
+    durationFrames: frames, mapSeed: 0,
+    map: { width: SIZE, height: SIZE, grid: board.map(r => r.map(c => c === 0 ? "." : c === 1 ? "x" : "o")) },
+    result: {
+      matchId: "", winner, loser: winner ? (winner === config.tankA.id ? config.tankB.id : config.tankA.id) : null,
+      reason: winner ? "five_in_row" : "draw",
+      durationFrames: frames,
+    },
+    participants: {
+      agentA: { id: config.tankA.id, name: config.tankA.name, codeVersion: config.tankA.codeVersion, skill: "gomoku" },
+      agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: "gomoku" },
+    },
+    statistics: { agentA: {} as any, agentB: {} as any },
+    decisionPoints: [], timeline,
+    opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
+    eloChanges: { agentA: 0, agentB: 0 },
+  };
+}
+
+export const GOMOKU_RULES = `
+# ♟️ 五子棋 — 游戏规则
+
+## 概述
+15×15 棋盘，黑白双方轮流落子，先形成五连者获胜。
+
+## 规则
+- 黑方先行，双方交替落子
+- 落子位置必须为空（不能覆盖已有棋子）
+- 横、竖、斜任一方向连续 5 子即获胜
+- 棋盘下满无五连则为平局
+
+## Agent 接口
+\`\`\`js
+function onTurn(board, color, oppColor, turn) {
+  // board: 15×15 二维数组，0=空 1=黑 2=白
+  // color: 你的颜色 (1 或 2)
+  // oppColor: 对手颜色
+  // turn: 当前回合数
+
+  // 返回 [x, y] 落子坐标
+  return [7, 7];
+}
+\`\`\`
+
+## 策略提示
+- 五子棋是零和完美信息博弈
+- 常用算法：Alpha-Beta剪枝、蒙特卡洛树搜索(MCTS)、威胁空间搜索
+- 进攻：活三、冲四、双活三
+- 防守：堵对手的活三、冲四
+`;
+
+export const GomokuGame = {
+  id: "gomoku", name: "五子棋", nameCN: "五子棋",
+  description: "15×15棋盘纯策略博弈，五连获胜。检验Agent的空间推理与博弈树搜索能力",
+  runBattle: runGomokuBattle,
+  rules: GOMOKU_RULES,
+  apiDoc: "function onTurn(board, color, oppColor, turn) → return [x, y]",
+};

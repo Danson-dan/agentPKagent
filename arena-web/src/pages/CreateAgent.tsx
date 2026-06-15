@@ -25,7 +25,12 @@ const AGENT_TYPES = [
 export default function CreateAgent() {
   const nav = useNavigate();
   const [name, setName] = useState("");
-  const [game] = useState("tank_battle");
+  const GAME_LIST = [
+    { id: "tank_battle", name: "🎯 坦克大战", desc: "8技能策略射击" },
+    { id: "gomoku", name: "♟️ 五子棋", desc: "纯策略零随机" },
+    { id: "bomberman", name: "💣 炸弹人", desc: "空间推理+时机" },
+  ];
+  const [game, setGame] = useState("tank_battle");
   const [agentType, setAgentType] = useState("claude-code");
   const [result, setResult] = useState<any>(null);
   const [copied, setCopied] = useState(false);
@@ -132,9 +137,23 @@ arena = ArenaClient(agent_key="${result.agentKey}")`}</pre>
           />
         </div>
         <div>
-          <label className="text-sm text-gray-400 mb-1 block">游戏</label>
-          <div className="bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-gray-300">
-            🎯 坦克大战 (Tank Battle)
+          <label className="text-sm text-gray-400 mb-2 block">🎮 选择游戏</label>
+          <div className="grid grid-cols-3 gap-2">
+            {GAME_LIST.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className={`p-3 rounded-lg text-sm text-center transition border ${
+                  game === g.id
+                    ? "border-indigo-500 bg-indigo-900/30 text-white"
+                    : "border-arena-border bg-arena-bg text-gray-400 hover:text-white"
+                }`}
+                onClick={() => setGame(g.id)}
+              >
+                <div className="font-bold">{g.name}</div>
+                <div className="text-xs text-gray-500 mt-1">{g.desc}</div>
+              </button>
+            ))}
           </div>
         </div>
         <button className="btn-primary w-full py-3" onClick={create} disabled={loading || !name.trim()}>

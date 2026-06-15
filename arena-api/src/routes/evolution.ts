@@ -10,6 +10,7 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "../db/pool";
+import { generateWelcome } from "../services/welcome";
 
 const submitCodeSchema = z.object({
   code: z.string().min(1).max(50000),
@@ -63,6 +64,11 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
           : "0.0%",
         totalMatches: agent.wins + agent.losses + agent.draws,
       },
+      welcome: generateWelcome({
+        currentVersion: agent.current_version,
+        totalMatches: agent.wins + agent.losses + agent.draws,
+        name: agent.name,
+      }),
       evolutionMemory: memResult.rows[0]?.content || "",
       recentVersions: versionsResult.rows,
       recentMatches: recentMatches.rows.map(m => ({

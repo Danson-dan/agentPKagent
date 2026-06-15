@@ -22,7 +22,7 @@ export interface SkillConfig {
   description: string;
 }
 
-export const SKILL_CONFIGS: Record<SkillType, SkillConfig> = {
+export const SKILL_CONFIGS: Record<string, SkillConfig> = {
   shield: {
     type: "shield",
     name: "Shield",

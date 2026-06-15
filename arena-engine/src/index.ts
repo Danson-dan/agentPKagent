@@ -22,3 +22,5 @@ export { buildAgentReplay, generateMatchSummary } from "./replay-recorder";
 
 // 游戏
 export { TankBattleGame, TANK_BATTLE_RULES, TANK_BATTLE_API_DOC, TRAINING_BOTS } from "./games/tank-battle";
+export { GomokuGame, GOMOKU_RULES } from "./games/gomoku";
+export { BombermanGame, BOMBERMAN_RULES } from "./games/bomberman";

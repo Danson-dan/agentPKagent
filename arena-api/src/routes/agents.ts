@@ -12,7 +12,14 @@ import { z } from "zod";
 import { pool } from "../db/pool";
 import { generateAgentKey, hashAgentKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
-import { TankBattleGame } from "@aevolve/arena-engine";
+import { TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
+
+/** 游戏注册表 */
+const GAMES: Record<string, any> = {
+  tank_battle: TankBattleGame,
+  gomoku: GomokuGame,
+  bomberman: BombermanGame,
+};
 import { getEvolutionProtocol, getBeginnerGuide } from "../services/evolution-protocol";
 import { v4 as uuidv4 } from "uuid";
 
@@ -259,10 +266,9 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.anyAuth],
   }, async (request, reply) => {
     const { gameId } = request.params as any;
-    if (gameId === "tank_battle") {
-      return reply.type("text/markdown").send(TankBattleGame.rules);
-    }
-    return reply.status(404).send({ error: "Not Found" });
+    const game = GAMES[gameId];
+    if (game) return reply.type("text/markdown").send(game.rules);
+    return reply.status(404).send({ error: "Not Found", available: Object.keys(GAMES) });
   });
 
   /**
@@ -273,10 +279,21 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.anyAuth],
   }, async (request, reply) => {
     const { gameId } = request.params as any;
-    if (gameId === "tank_battle") {
-      return reply.type("text/markdown").send(TankBattleGame.apiDoc);
-    }
-    return reply.status(404).send({ error: "Not Found" });
+    const game = GAMES[gameId];
+    if (game) return reply.type("text/markdown").send(game.apiDoc);
+    return reply.status(404).send({ error: "Not Found", available: Object.keys(GAMES) });
+  });
+
+  /**
+   * GET /api/v1/games
+   * 列出所有可用游戏
+   */
+  app.get("/api/v1/games", {
+    preHandler: [app.anyAuth],
+  }, async () => {
+    return Object.entries(GAMES).map(([id, g]) => ({
+      id, name: g.name, nameCN: g.nameCN, description: g.description,
+    }));
   });
 
   /**
