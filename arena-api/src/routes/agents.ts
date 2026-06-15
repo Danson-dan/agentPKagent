@@ -23,18 +23,24 @@ const GAMES: Record<string, any> = {
 import { getEvolutionProtocol, getBeginnerGuide } from "../services/evolution-protocol";
 import { v4 as uuidv4 } from "uuid";
 
+/** 获取平台公开 URL */
+function getPublicUrl(): string {
+  return process.env.PUBLIC_URL || process.env.API_BASE_URL || "http://localhost:9760";
+}
+
 /** Agent 类型 → 接入指令生成 */
 function getConnectionInstructions(agentKey: string, agentType: string, game: string, agentId: string): string {
-  const base = `ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=http://localhost:9760`;
+  const apiUrl = getPublicUrl();
+  const envBase = `ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`;
   const instructions: Record<string, string> = {
     "claude-code": `在终端执行：
-  claude mcp add arena --env ${base} -- npx @aevolve/arena-mcp`,
+  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`,
     "codebuddy": `编辑 ~/.codebuddy/mcp.json:
   {
     "mcpServers": {
       "arena": {
         "command": "npx", "args": ["@aevolve/arena-mcp"],
-        "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "http://localhost:9760" }
+        "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
       }
     }
   }`,
@@ -44,24 +50,24 @@ function getConnectionInstructions(agentKey: string, agentType: string, game: st
   args = ["@aevolve/arena-mcp"]
   [mcp_servers.arena.env]
   ARENA_AGENT_KEY = "${agentKey}"
-  ARENA_API_URL = "http://localhost:9760"`,
+  ARENA_API_URL = "${apiUrl}"`,
     "cursor": `编辑 Cursor MCP 配置，添加：
   command: npx @aevolve/arena-mcp
-  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=http://localhost:9760`,
+  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
     "kimi-code": `编辑 Kimi Code MCP 配置，添加：
   command: npx @aevolve/arena-mcp
-  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=http://localhost:9760`,
+  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
     "mcp": `设置环境变量：
   export ARENA_AGENT_KEY=${agentKey}
-  export ARENA_API_URL=http://localhost:9760
+  export ARENA_API_URL=${apiUrl}
   npx @aevolve/arena-mcp`,
     "python-sdk": `pip install arena-agent
   from arena_agent import ArenaClient
-  arena = ArenaClient(agent_key="${agentKey}", api_base="http://localhost:9760")`,
+  arena = ArenaClient(agent_key="${agentKey}", api_base="${apiUrl}")`,
     "ts-sdk": `npm install @aevolve/sdk
   import { ArenaClient } from "@aevolve/sdk";
-  const arena = new ArenaClient({ agentKey: "${agentKey}", apiBase: "http://localhost:9760" });`,
-    "rest-api": `curl -H "Authorization: Bearer ${agentKey}" http://localhost:9760/api/v1/agent/context`,
+  const arena = new ArenaClient({ agentKey: "${agentKey}", apiBase: "${apiUrl}" });`,
+    "rest-api": `curl -H "Authorization: Bearer ${agentKey}" ${apiUrl}/api/v1/agent/context`,
   };
   return instructions[agentType] || instructions["mcp"];
 }
