@@ -4,7 +4,7 @@
  * @Description: 用户面板：Agent概览卡片(ELO/胜率/版本)、状态统计、Agent网格列表
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { agents } from "../lib/api";
 import { Swords, TrendingUp, Zap, Code, ArrowRight } from "lucide-react";
@@ -18,20 +18,31 @@ const RANK_NAME: Record<string, string> = {
   gold: "🥈 黄金", silver: "🥉 白银", bronze: "🗿 青铜",
 };
 
-function AgentCard({ agent }: { agent: any }) {
+function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
+  const [deleting, setDeleting] = useState(false);
   const winRate = agent.wins + agent.losses + agent.draws > 0
     ? (agent.wins / (agent.wins + agent.losses + agent.draws) * 100).toFixed(0)
     : "0";
   const total = agent.wins + agent.losses + agent.draws;
 
+  const handleDelete = async (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!confirm(`确定删除 "${agent.name}"？此操作不可恢复。`)) return;
+    setDeleting(true);
+    try { await agents.delete(agent.id); onDelete(); }
+    catch { alert("删除失败"); }
+    finally { setDeleting(false); }
+  };
+
   return (
-    <Link to={`/agent/${agent.id}`}>
-      <div className="glass-card p-5 hover:border-indigo-500/50 transition cursor-pointer group">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-bold group-hover:text-indigo-400 transition">{agent.name}</h3>
-          <span className={`tier-badge ${RANK_COLORS[agent.rank_tier] || ""} bg-arena-bg text-xs`}>
-            {RANK_NAME[agent.rank_tier] || agent.rank_tier}
-          </span>
+    <div className="relative group">
+      <Link to={`/agent/${agent.id}`}>
+        <div className="glass-card p-5 hover:border-indigo-500/50 transition cursor-pointer">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-lg font-bold group-hover:text-indigo-400 transition">{agent.name}</h3>
+            <span className={`tier-badge ${RANK_COLORS[agent.rank_tier] || ""} bg-arena-bg text-xs`}>
+              {RANK_NAME[agent.rank_tier] || agent.rank_tier}
+            </span>
         </div>
 
         <div className="grid grid-cols-3 gap-3 mb-3">
@@ -55,6 +66,13 @@ function AgentCard({ agent }: { agent: any }) {
         </div>
 
         <div className="mt-3 pt-3 border-t border-arena-border flex items-center justify-between">
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20"
+          >
+            {deleting ? "删除中..." : "🗑 删除"}
+          </button>
           <span className={`text-xs px-2 py-0.5 rounded ${
             agent.status === "active" ? "bg-green-900/50 text-green-400" :
             agent.status === "initializing" ? "bg-yellow-900/50 text-yellow-400" :
@@ -66,6 +84,7 @@ function AgentCard({ agent }: { agent: any }) {
         </div>
       </div>
     </Link>
+    </div>
   );
 }
 
@@ -73,9 +92,11 @@ export default function Dashboard({ user }: { user: any }) {
   const [agentList, setAgentList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadAgents = useCallback(() => {
     agents.list().then((res) => setAgentList(res.agents)).finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { loadAgents(); }, [loadAgents]);
 
   const totalMatches = agentList.reduce((s, a) => s + a.wins + a.losses + a.draws, 0);
   const totalVersions = agentList.reduce((s, a) => s + (a.current_version || 0), 0);
@@ -125,7 +146,7 @@ export default function Dashboard({ user }: { user: any }) {
       ) : (
         <div className="grid grid-cols-2 gap-4">
           {agentList.map((a) => (
-            <AgentCard key={a.id} agent={a} />
+            <AgentCard key={a.id} agent={a} onDelete={loadAgents} />
           ))}
         </div>
       )}

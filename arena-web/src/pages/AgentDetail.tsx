@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { agents, suggestions as sugApi } from "../lib/api";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
@@ -26,6 +26,7 @@ const RANK_NAME: Record<string, string> = {
 
 export default function AgentDetail() {
   const { id } = useParams<{ id: string }>();
+  const nav = useNavigate();
   const [agent, setAgent] = useState<any>(null);
   const [versions, setVersions] = useState<any[]>([]);
   const [evolution, setEvolution] = useState<any>(null);
@@ -87,6 +88,16 @@ export default function AgentDetail() {
           <div>
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-2xl font-bold">{agent.name}</h1>
+              <button
+                onClick={async () => {
+                  if (!confirm(`确定删除 "${agent.name}"？此操作不可恢复。`)) return;
+                  try { await agents.delete(agent.id); nav("/"); }
+                  catch { alert("删除失败"); }
+                }}
+                className="text-xs text-gray-600 hover:text-red-400 transition px-2 py-1 rounded hover:bg-red-900/20"
+              >
+                🗑 删除
+              </button>
               <span className={`tier-badge ${RANK_COLORS[agent.rank_tier] || ""} bg-arena-bg`}>
                 {RANK_NAME[agent.rank_tier] || agent.rank_tier}
               </span>

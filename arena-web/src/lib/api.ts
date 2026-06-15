@@ -57,6 +57,8 @@ export const agents = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+  delete: (id: string) =>
+    request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
 
   // Agent 视角（用 Agent Key）
   getContext: (agentKey: string) =>
