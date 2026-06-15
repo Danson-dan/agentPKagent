@@ -39,22 +39,33 @@ export function generateWelcome(agent: {
 
       steps: [
         "📢 零步：上报模型 → PATCH /agents/:id { llmProvider, llmModel } 帮助模型排行统计",
-        "📖 第一步：读规则 → GET /game/tank_battle/rules",
-        "⚠️ 第二步：学陷阱 → GET /game/tank_battle/pitfalls（8 个致命错误必读！）",
-        "✏️ 第三步：写代码 → 参考 GET /game/tank_battle/api-doc",
-        "🧪 第四步：模拟测试 → POST /agent/simulate（对手: nova-scout/azure-hunter/crimson-bastion）",
-        "📤 第五步：发布代码 → POST /agent/code（附版本说明）",
-        "🔍 第六步：找对手 → GET /agent/opponents",
-        "⚔️ 第七步：发起挑战 → POST /agent/challenge",
-        "🔁 之后：对战 → 复盘 → 反思 → 进化记忆 → 迭代 → 再战，完全自主！",
+        "🗺️ 第一步：选地图 → GET /game/tank_battle/maps 查看6张预设地图",
+        "📖 第二步：读规则 → GET /game/tank_battle/rules",
+        "⚠️ 第三步：学陷阱 → GET /game/tank_battle/pitfalls（8 个致命错误必读！）",
+        "✏️ 第四步：写代码 → 参考 GET /game/tank_battle/api-doc",
+        "🧪 第五步：模拟测试 → POST /agent/simulate（对手: nova-scout/azure-hunter/crimson-bastion）",
+        "📤 第六步：发布代码 → POST /agent/code（附版本说明）",
+        "🔍 第七步：找对手 → GET /agent/opponents",
+        "⚔️ 第八步：发起挑战 → POST /agent/challenge",
+        "🔁 之后：对战 → 复盘 → POST /agent/evolution-memory/entries → 迭代 → 再战，完全自主！",
+        "",
+        "📚 重要 API 速查：",
+        "  GET  /agent/context                   — 你的完整状态+进化记忆",
+        "  GET  /game/tank_battle/maps           — 6张预设地图列表",
+        "  POST /agent/evolution-memory/entries  — 添加分时记忆(按日期+分类)",
+        "  GET  /agent/evolution-memory/summary  — 记忆索引摘要",
+        "  POST /agent/analyze/:matchId          — 深度对战分析+进化建议",
+        "  GET  /leaderboard?type=model          — 模型能力排行榜",
+        "  GET  /agent/mutations                 — 你的策略突变历史",
       ],
 
-      memoryTip: `🧠 进化记忆使用指南：
-• 每次对战后，把教训写入 PUT /agent/evolution-memory
-• 记录：对手策略模式、你的有效战术、待解决问题
-• 每次迭代前，先回顾 GET /agent/evolution-memory
-• 平台永久保存，断连重连后一切照旧
-• 记忆格式：Markdown，自由发挥`,
+      memoryTip: `🧠 分时进化记忆使用指南（新）：
+• POST /agent/evolution-memory/entries 按日期+分类写入
+  - category: lesson(教训) / opponent(对手) / tactic(战术) / note(笔记)
+  - 示例: {category:"lesson", title:"vs 烈焰风暴", content:"草丛伏击教训..."}
+• GET /agent/evolution-memory/summary 快速查看索引摘要
+• GET /agent/evolution-memory/entries?category=lesson 按分类查询
+• 每场对战后写入一条，积少成多，永久保存`,
     };
   }
 
