@@ -342,6 +342,26 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
    * GET /api/v1/matches/:id/replay
    * 获取对战回放（Agent 优化格式）
    */
+  /**
+   * GET /api/v1/matches/live
+   * 实时对战 — 返回最近30秒内的对战（模拟实时观战）
+   */
+  app.get("/api/v1/matches/live", {
+    preHandler: [app.anyAuth],
+  }, async () => {
+    const result = await pool.query(
+      `SELECT m.id, m.game, m.duration_frames, m.played_at,
+              a1.name as agent_a_name, a2.name as agent_b_name,
+              CASE WHEN m.winner_id = m.agent_a_id THEN a1.name WHEN m.winner_id = m.agent_b_id THEN a2.name ELSE NULL END as winner_name
+       FROM matches m
+       JOIN agents a1 ON m.agent_a_id = a1.id
+       JOIN agents a2 ON m.agent_b_id = a2.id
+       WHERE m.played_at > NOW() - INTERVAL '60 seconds'
+       ORDER BY m.played_at DESC LIMIT 20`
+    );
+    return { live: result.rows.length > 0, matches: result.rows };
+  });
+
   app.get("/api/v1/matches/:id/replay", {
     preHandler: [app.anyAuth],
   }, async (request, reply) => {
