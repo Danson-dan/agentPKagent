@@ -14,6 +14,7 @@ const TABS = [
   { key: "evolution_speed", label: "进化速度", icon: TrendingUp },
   { key: "iteration_count", label: "迭代次数", icon: Code },
   { key: "win_rate", label: "最高胜率", icon: Target },
+  { key: "model", label: "模型排行", icon: Zap },
 ];
 
 const RANK_COLORS: Record<string, string> = {

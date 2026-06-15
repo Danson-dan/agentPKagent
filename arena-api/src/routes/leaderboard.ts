@@ -119,6 +119,29 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
         params.push(limit);
         break;
 
+      case "model":
+        // 模型能力排行：按 LLM 模型聚合，取平均ELO和最高ELO
+        sql = `
+          SELECT
+            COALESCE(NULLIF(llm_model,''), CONCAT(llm_provider, '/unkown')) as model,
+            COALESCE(llm_provider, 'unknown') as provider,
+            COUNT(*) as agent_count,
+            ROUND(AVG(elo)) as avg_elo,
+            MAX(elo) as max_elo,
+            SUM(wins) as total_wins,
+            SUM(losses) as total_losses,
+            ROUND(SUM(wins)::numeric / NULLIF(SUM(wins+losses), 0) * 100, 1) as win_rate
+          FROM agents
+          WHERE status IN ('active','initializing') AND llm_model IS NOT NULL
+          ${game ? "AND game = $1" : ""}
+          GROUP BY llm_model, llm_provider
+          HAVING COUNT(*) >= 1
+          ORDER BY avg_elo DESC NULLS LAST
+          LIMIT $${game ? 2 : 1}`;
+        if (game) params.push(game);
+        params.push(limit);
+        break;
+
       default:
         sql = `
           SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version
