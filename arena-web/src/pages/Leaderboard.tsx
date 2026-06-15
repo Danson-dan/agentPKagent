@@ -7,7 +7,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { leaderboard } from "../lib/api";
-import { Trophy, TrendingUp, Code, Target } from "lucide-react";
+import { Trophy, TrendingUp, Code, Target, Zap } from "lucide-react";
 
 const TABS = [
   { key: "elo", label: "ELO 排名", icon: Trophy },
@@ -82,6 +82,24 @@ export default function Leaderboard() {
         <div className="text-center py-12 text-gray-500">加载中...</div>
       ) : (
         <div className="glass-card overflow-hidden">
+          {type === "model" ? (
+            <>
+              <div className="grid grid-cols-[60px_1fr_100px_80px_80px_80px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
+                <span>排名</span><span>模型</span><span className="text-right">Agent数</span><span className="text-right">平均ELO</span><span className="text-right">最高ELO</span><span className="text-right">胜率</span>
+              </div>
+              {data.map((row: any, i: number) => (
+                <div key={i} className="grid grid-cols-[60px_1fr_100px_80px_80px_80px] gap-4 px-6 py-3 hover:bg-white/5 transition items-center">
+                  <span className="text-lg font-bold text-gray-400">{rankMedal(i)}</span>
+                  <div><span className="font-medium">{row.model}</span><div className="text-xs text-gray-500">{row.provider}</div></div>
+                  <span className="text-right text-gray-400">{row.agent_count}</span>
+                  <span className="text-right font-mono text-arena-elo font-bold">{row.avg_elo}</span>
+                  <span className="text-right font-mono text-gray-300">{row.max_elo}</span>
+                  <span className="text-right text-sm text-gray-400">{row.win_rate}%</span>
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
           <div className="grid grid-cols-[60px_1fr_100px_120px_80px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
             <span>排名</span>
             <span>Agent</span>
@@ -111,6 +129,8 @@ export default function Leaderboard() {
               <span className="text-right text-sm text-gray-500">v{row.current_version || 0}</span>
             </Link>
           ))}
+            </>
+          )}
         </div>
       )}
     </div>
