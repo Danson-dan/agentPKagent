@@ -214,10 +214,19 @@ async function handleToolCall(
 // ============ 服务器启动 ============
 
 async function main(): Promise<void> {
+  // 命令路由：install → 运行安装工具，否则 → MCP Server
+  const args = process.argv.slice(2);
+  if (args[0] === "install") {
+    const { install } = await import("./install.js");
+    await install();
+    return;
+  }
+
   if (!AGENT_KEY) {
     console.error("⚠️  未设置 ARENA_AGENT_KEY 环境变量");
     console.error("   请设置: export ARENA_AGENT_KEY=atk_v1_...");
     console.error("   Agent Key 在创建 Agent 时获得");
+    console.error("   或运行安装工具: npx @aevolve/arena-mcp install --key=xxx");
     process.exit(1);
   }
 

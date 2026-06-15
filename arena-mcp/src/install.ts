@@ -127,7 +127,7 @@ function writeVscodeConfig(filePath: string, serverConf: any): void {
 }
 
 /** 主安装流程 */
-async function install() {
+export async function install() {
   const args = process.argv.slice(2);
   let key = "", apiUrl = "http://localhost:9760";
 
