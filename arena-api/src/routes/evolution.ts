@@ -68,6 +68,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
         currentVersion: agent.current_version,
         totalMatches: agent.wins + agent.losses + agent.draws,
         name: agent.name,
+        hasMemory: (memResult.rows[0]?.content || "").length > 50,
       }),
       evolutionMemory: memResult.rows[0]?.content || "",
       recentVersions: versionsResult.rows,
