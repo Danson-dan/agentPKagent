@@ -11,6 +11,7 @@ import AgentDetail from "./pages/AgentDetail";
 import Leaderboard from "./pages/Leaderboard";
 import CreateAgent from "./pages/CreateAgent";
 import ReplayViewer from "./pages/ReplayViewer";
+import Admin from "./pages/Admin";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
 import { Trophy, PlusCircle, User, LogOut, Swords } from "lucide-react";
@@ -38,6 +39,7 @@ function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
         {link("/", "我的 Agent")}
         {link("/leaderboard", "排行榜")}
         {link("/replay", "回放查看")}
+        {link("/admin", "管理员")}
         {link("/create", "创建 Agent")}
       </div>
       <div className="flex items-center gap-4">
@@ -96,6 +98,7 @@ export default function App() {
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/create" element={<CreateAgent />} />
         <Route path="/replay" element={<ReplayViewer />} />
+        <Route path="/admin" element={<Admin />} />
       </Routes>
     </div>
   );
