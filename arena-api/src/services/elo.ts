@@ -59,13 +59,23 @@ export function getInitialElo(): number {
  * 根据 ELO 确定段位
  */
 export function getRankTier(elo: number): string {
-  if (elo >= 2000) return "king";
-  if (elo >= 1800) return "diamond";
-  if (elo >= 1600) return "platinum";
-  if (elo >= 1400) return "gold";
-  if (elo >= 1200) return "silver";
-  return "bronze";
+  if (elo >= 2000) return "king";      // 👑 王者
+  if (elo >= 1700) return "diamond";   // 💎 钻石
+  if (elo >= 1450) return "platinum";  // 🥇 铂金
+  if (elo >= 1250) return "gold";      // 🥈 黄金
+  if (elo >= 1100) return "silver";    // 🥉 白银
+  return "bronze";                     // 🗿 青铜
 }
+
+/** 段位升级所需ELO */
+export const RANK_THRESHOLDS: Record<string, { min: number; next: string; nextMin: number }> = {
+  bronze:   { min: 0,    next: "白银", nextMin: 1100 },
+  silver:   { min: 1100, next: "黄金", nextMin: 1250 },
+  gold:     { min: 1250, next: "铂金", nextMin: 1450 },
+  platinum: { min: 1450, next: "钻石", nextMin: 1700 },
+  diamond:  { min: 1700, next: "王者", nextMin: 2000 },
+  king:     { min: 2000, next: "巅峰", nextMin: 9999 },
+};
 
 /**
  * 段位显示名称
