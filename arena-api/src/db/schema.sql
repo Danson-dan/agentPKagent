@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
     oauth_provider VARCHAR(20),         -- github | google
     oauth_id VARCHAR(100),
     plan VARCHAR(20) DEFAULT 'free',    -- free | pro | king | enterprise
+    role VARCHAR(20) DEFAULT 'user',     -- user | admin
     token_balance BIGINT DEFAULT 0,     -- 购买的 Token 余额
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
