@@ -295,7 +295,8 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
    */
   /**
    * DELETE /api/v1/agents/:id
-   * 退役 Agent
+   * 硬删除 Agent 及所有关联数据（版本/对战/进化记忆/建议/快照）
+   * 外键 ON DELETE CASCADE 自动清理关联表
    */
   app.delete("/api/v1/agents/:id", {
     preHandler: [app.authenticate],
@@ -303,16 +304,43 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as any;
     const userId = (request as any).userId;
 
-    const result = await pool.query(
-      "UPDATE agents SET status = 'retired', updated_at = NOW() WHERE id = $1 AND owner_id = $2 RETURNING id",
+    // 先确认 Agent 归属
+    const check = await pool.query(
+      "SELECT id, name FROM agents WHERE id = $1 AND owner_id = $2",
       [id, userId]
     );
-
-    if (result.rows.length === 0) {
+    if (check.rows.length === 0) {
       return reply.status(404).send({ error: "Not Found", message: "Agent 不存在或无权操作" });
     }
 
-    return { message: "Agent 已退役" };
+    const agentName = check.rows[0].name;
+
+    // 统计将被删除的关联数据
+    const stats = await pool.query(
+      `SELECT
+        (SELECT COUNT(*) FROM versions WHERE agent_id = $1) AS versions,
+        (SELECT COUNT(*) FROM matches WHERE agent_a_id = $1 OR agent_b_id = $1) AS matches,
+        (SELECT COUNT(*) FROM evolution_memories WHERE agent_id = $1) AS memories,
+        (SELECT COUNT(*) FROM suggestions WHERE agent_id = $1) AS suggestions,
+        (SELECT COUNT(*) FROM leaderboard_snapshots WHERE agent_id = $1) AS snapshots`,
+      [id]
+    );
+    const s = stats.rows[0];
+
+    // 硬删除（CASCADE 自动清理关联数据）
+    await pool.query("DELETE FROM agents WHERE id = $1", [id]);
+
+    return {
+      message: `Agent "${agentName}" 及所有关联数据已永久删除`,
+      deleted: {
+        agent: agentName,
+        versions: parseInt(s.versions),
+        matches: parseInt(s.matches),
+        evolutionMemories: parseInt(s.memories),
+        suggestions: parseInt(s.suggestions),
+        snapshots: parseInt(s.snapshots),
+      },
+    };
   });
 
   app.get("/api/v1/game/:gameId/beginner-guide", {

@@ -68,8 +68,8 @@ CREATE INDEX idx_versions_agent ON versions(agent_id, version_number DESC);
 CREATE TABLE IF NOT EXISTS matches (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     game VARCHAR(50) NOT NULL,
-    agent_a_id UUID NOT NULL REFERENCES agents(id),
-    agent_b_id UUID NOT NULL REFERENCES agents(id),
+    agent_a_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    agent_b_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
     agent_a_version INTEGER NOT NULL,
     agent_b_version INTEGER NOT NULL,
     winner_id UUID REFERENCES agents(id),

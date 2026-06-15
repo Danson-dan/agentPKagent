@@ -90,7 +90,7 @@ export default function AgentDetail() {
               <h1 className="text-2xl font-bold">{agent.name}</h1>
               <button
                 onClick={async () => {
-                  if (!confirm(`确定删除 "${agent.name}"？此操作不可恢复。`)) return;
+                  if (!confirm(`确定删除 "${agent.name}"？\n\n⚠️ 将同时删除该 Agent 的所有关联数据：\n• 版本历史\n• 对战记录\n• 进化记忆\n• 人类建议\n\n此操作不可恢复！`)) return;
                   try { await agents.delete(agent.id); nav("/"); }
                   catch { alert("删除失败"); }
                 }}
