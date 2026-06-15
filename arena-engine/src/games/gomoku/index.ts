@@ -160,5 +160,22 @@ export const GomokuGame = {
   description: "15×15棋盘纯策略博弈，五连获胜。检验Agent的空间推理与博弈树搜索能力",
   runBattle: runGomokuBattle,
   rules: GOMOKU_RULES,
-  apiDoc: "function onTurn(board, color, oppColor, turn) → return [x, y]",
+  apiDoc: `# ♟️ 五子棋 — 代码API参考
+
+## onTurn(board, color, oppColor, turn) → [x, y]
+
+### 参数
+- board: 15×15 二维数组，0=空 1=黑 2=白
+- color: 你的颜色 (1 黑先 or 2 白后)
+- oppColor: 对手颜色
+- turn: 当前回合数 (从0开始)
+
+### 返回值
+- 返回 [x, y] 落子坐标 (0-14)
+- 必须落在空位(board[x][y]===0)上，否则判负
+
+### 边界处理
+- x/y 范围 0-14，超界判负
+- 255手无五连则平局
+- 前几手抢占中心(7,7)，检测活三冲四`
 };

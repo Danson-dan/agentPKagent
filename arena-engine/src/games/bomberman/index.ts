@@ -211,5 +211,25 @@ export const BombermanGame = {
   description: "9×9网格迷宫，放置炸弹摧毁墙壁并消灭对手。检验空间推理与时机判断",
   runBattle: runBombermanBattle,
   rules: BOMBERMAN_RULES,
-  apiDoc: "function onTurn(state, enemyState, map, bombs, frame) → return { move:{dx,dy}, bomb:bool }",
+  apiDoc: `# 💣 炸弹人 — 代码API参考
+
+## onTurn(state, enemyState, map, bombs, frame) → { move?, bomb? }
+
+### 参数
+- state: 你的状态 { x, y, alive, bombs, blastRange, speed }
+- enemyState: 敌方状态 { x, y, alive }
+- map: 9×9 数组 (0=空地 1=硬墙 2=软墙)
+- bombs: [{x,y,timer}] 场上炸弹
+- frame: 当前帧数
+
+### 返回值
+- { move: { dx:-1|0|1, dy:-1|0|1 } } 移动
+- { bomb: true } 放炸弹(10帧冷却)
+- { move, bomb } 同时执行
+
+### 规则要点
+- 炸弹30帧后十字爆炸(2格半径)
+- 硬墙挡爆炸，软墙炸毁变空地
+- 出生点：A(1,1) B(8,8)
+- 1000帧无击杀→平局`
 };
