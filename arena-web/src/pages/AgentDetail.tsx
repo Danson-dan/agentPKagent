@@ -90,6 +90,15 @@ export default function AgentDetail() {
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-2xl font-bold">{agent.name}</h1>
               <button
+                onClick={async () => {
+                  try { const k = await agents.getKey(agent.id); await navigator.clipboard.writeText(k.agentKey); alert("Key 已复制到剪贴板"); }
+                  catch { alert("获取 Key 失败，请重新创建 Agent"); }
+                }}
+                className="text-xs text-amber-400 hover:text-amber-300 transition px-2 py-1 rounded hover:bg-amber-900/30 border border-amber-800/50"
+              >
+                🔑 复制Key
+              </button>
+              <button
                 onClick={() => setDeleteOpen(true)}
                 className="text-xs text-red-400 hover:text-red-300 transition px-2 py-1 rounded hover:bg-red-900/30 border border-red-800/50"
               >
