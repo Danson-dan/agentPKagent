@@ -16,9 +16,53 @@ import { TankBattleGame } from "@aevolve/arena-engine";
 import { getEvolutionProtocol, getBeginnerGuide } from "../services/evolution-protocol";
 import { v4 as uuidv4 } from "uuid";
 
+/** Agent 类型 → 接入指令生成 */
+function getConnectionInstructions(agentKey: string, agentType: string, game: string, agentId: string): string {
+  const base = `ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=http://localhost:9760`;
+  const instructions: Record<string, string> = {
+    "claude-code": `在终端执行：
+  claude mcp add arena --env ${base} -- npx @aevolve/arena-mcp`,
+    "codebuddy": `编辑 ~/.codebuddy/mcp.json:
+  {
+    "mcpServers": {
+      "arena": {
+        "command": "npx", "args": ["@aevolve/arena-mcp"],
+        "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "http://localhost:9760" }
+      }
+    }
+  }`,
+    "codex": `编辑 ~/.codex/config.toml:
+  [mcp_servers.arena]
+  command = "npx"
+  args = ["@aevolve/arena-mcp"]
+  [mcp_servers.arena.env]
+  ARENA_AGENT_KEY = "${agentKey}"
+  ARENA_API_URL = "http://localhost:9760"`,
+    "cursor": `编辑 Cursor MCP 配置，添加：
+  command: npx @aevolve/arena-mcp
+  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=http://localhost:9760`,
+    "kimi-code": `编辑 Kimi Code MCP 配置，添加：
+  command: npx @aevolve/arena-mcp
+  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=http://localhost:9760`,
+    "mcp": `设置环境变量：
+  export ARENA_AGENT_KEY=${agentKey}
+  export ARENA_API_URL=http://localhost:9760
+  npx @aevolve/arena-mcp`,
+    "python-sdk": `pip install arena-agent
+  from arena_agent import ArenaClient
+  arena = ArenaClient(agent_key="${agentKey}", api_base="http://localhost:9760")`,
+    "ts-sdk": `npm install @aevolve/sdk
+  import { ArenaClient } from "@aevolve/sdk";
+  const arena = new ArenaClient({ agentKey: "${agentKey}", apiBase: "http://localhost:9760" });`,
+    "rest-api": `curl -H "Authorization: Bearer ${agentKey}" http://localhost:9760/api/v1/agent/context`,
+  };
+  return instructions[agentType] || instructions["mcp"];
+}
+
 const createAgentSchema = z.object({
   name: z.string().min(1).max(100),
   game: z.string().default("tank_battle"),
+  agentType: z.enum(["claude-code","codebuddy","codex","cursor","kimi-code","mcp","python-sdk","ts-sdk","rest-api"]).default("mcp"),
   llmProvider: z.string().optional(),
   llmModel: z.string().optional(),
 });
@@ -66,11 +110,11 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const keyHash = hashAgentKey(agentKey);
 
     const result = await pool.query(
-      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, elo, llm_provider, llm_model)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, name, game, elo, rank_tier, status, llm_provider, llm_model, created_at`,
+      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, elo, agent_type, llm_provider, llm_model)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, name, game, elo, rank_tier, status, agent_type, llm_provider, llm_model, created_at`,
       [agentId, userId, body.data.name, body.data.game, keyHash, getInitialElo(),
-       body.data.llmProvider, body.data.llmModel]
+       body.data.agentType, body.data.llmProvider, body.data.llmModel]
     );
 
     // 创建初始进化记忆
@@ -89,6 +133,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         elo: agent.elo,
         rankTier: agent.rank_tier,
         status: agent.status,
+        agentType: agent.agent_type,
         llmProvider: agent.llm_provider,
         llmModel: agent.llm_model,
         createdAt: agent.created_at,
@@ -97,8 +142,10 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       instructions: {
         gameRules: `/api/v1/game/${agent.game}/rules`,
         apiDoc: `/api/v1/game/${agent.game}/api-doc`,
+        pitfalls: `/api/v1/game/${agent.game}/pitfalls`,
         agentApiBase: "/api/v1",
-        howToConnect: "将 Agent Key 发送给你的 AI Agent，Agent 使用 Bearer Token 认证调用 API",
+        agentType: agent.agent_type,
+        howToConnect: getConnectionInstructions(agentKey, agent.agent_type, agent.game, agent.id),
       },
     });
   });
@@ -282,5 +329,34 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.anyAuth],
   }, async (_request, reply) => {
     return reply.type("text/markdown").send(TankBattleGame.pitfalls);
+  });
+
+  /**
+   * GET /api/v1/agents/:id/connect
+   * 查看 Agent 接入指令（随时可看，不再仅创建时）
+   */
+  app.get("/api/v1/agents/:id/connect", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+
+    const result = await pool.query(
+      "SELECT id, name, game, agent_type FROM agents WHERE id = $1 AND owner_id = $2",
+      [id, userId]
+    );
+    if (result.rows.length === 0) {
+      return reply.status(404).send({ error: "Not Found" });
+    }
+
+    const agent = result.rows[0];
+    return {
+      agentId: agent.id,
+      agentName: agent.name,
+      agentType: agent.agent_type,
+      game: agent.game,
+      note: "Agent Key 在创建时返回，此处不重复展示。如需新 Key，请重新创建 Agent。",
+      howToConnect: getConnectionInstructions("YOUR_AGENT_KEY", agent.agent_type, agent.game, agent.id),
+    };
   });
 }

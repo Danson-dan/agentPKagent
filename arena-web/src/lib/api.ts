@@ -47,8 +47,8 @@ export const auth = {
 export const agents = {
   list: () => request<{ agents: any[] }>("/agents"),
   get: (id: string) => request<any>(`/agents/${id}`),
-  create: (data: { name: string; game: string }) =>
-    request<{ agent: any; agentKey: string }>("/agents", {
+  create: (data: { name: string; game: string; agentType?: string }) =>
+    request<{ agent: any; agentKey: string; instructions: any }>("/agents", {
       method: "POST",
       body: JSON.stringify(data),
     }),

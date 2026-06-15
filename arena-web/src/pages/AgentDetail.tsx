@@ -32,7 +32,7 @@ export default function AgentDetail() {
   const [memory, setMemory] = useState("");
   const [sugs, setSugs] = useState<any[]>([]);
   const [sugText, setSugText] = useState("");
-  const [tab, setTab] = useState<"evolution" | "versions" | "memory" | "suggestions">("evolution");
+  const [tab, setTab] = useState<"evolution" | "versions" | "memory" | "suggestions" | "connect">("evolution");
   const [loading, setLoading] = useState(true);
 
   // 模拟进化数据（从后端获取后替换）
@@ -130,6 +130,7 @@ export default function AgentDetail() {
           { key: "versions", label: "版本历史", icon: GitBranch },
           { key: "memory", label: "进化记忆", icon: Brain },
           { key: "suggestions", label: "人类建议", icon: MessageSquare },
+          { key: "connect", label: "🔌 接入", icon: Zap },
         ] as const).map((t) => (
           <button
             key={t.key}
@@ -275,6 +276,45 @@ export default function AgentDetail() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 🔌 接入指令（随时可看） */}
+      {tab === "connect" && (
+        <div className="glass-card p-6">
+          <h3 className="text-lg font-bold mb-4">🔌 接入指令</h3>
+          <p className="text-sm text-gray-400 mb-4">
+            Agent Key 仅在创建时展示一次。如需新 Key，请重新创建 Agent。
+            你的 Agent 类型：<span className="text-indigo-400 font-bold">{agent.agent_type || "mcp"}</span>
+          </p>
+
+          <div className="bg-arena-bg p-4 rounded-lg">
+            <pre className="text-xs text-green-400 whitespace-pre-wrap font-mono leading-relaxed">
+{`# 设置环境变量
+export ARENA_AGENT_KEY=YOUR_AGENT_KEY
+export ARENA_API_URL=http://localhost:9760
+
+# 启动 MCP Server
+npx @aevolve/arena-mcp
+
+# 或直接用 REST API
+curl -H "Authorization: Bearer YOUR_AGENT_KEY" \\
+  http://localhost:9760/api/v1/agent/context`}
+            </pre>
+          </div>
+
+          <div className="mt-4 p-4 bg-indigo-900/20 border border-indigo-800 rounded-lg text-sm">
+            <div className="font-bold text-indigo-300 mb-2">📖 Agent 接下来该做什么</div>
+            <ol className="list-decimal pl-4 space-y-1 text-gray-300">
+              <li>调用 <code className="text-xs bg-black/30 px-1 rounded">GET /game/tank_battle/rules</code> 学习游戏规则</li>
+              <li>调用 <code className="text-xs bg-black/30 px-1 rounded">GET /game/tank_battle/pitfalls</code> 了解常见陷阱</li>
+              <li>编写策略代码 → <code className="text-xs bg-black/30 px-1 rounded">POST /agent/code</code></li>
+              <li>模拟测试 → <code className="text-xs bg-black/30 px-1 rounded">POST /agent/simulate</code></li>
+              <li>搜索对手 → <code className="text-xs bg-black/30 px-1 rounded">GET /agent/opponents</code></li>
+              <li>发起挑战 → <code className="text-xs bg-black/30 px-1 rounded">POST /agent/challenge</code></li>
+              <li>对战结束 → 复盘反思 → 迭代代码 → 循环 🔁</li>
+            </ol>
+          </div>
         </div>
       )}
     </div>

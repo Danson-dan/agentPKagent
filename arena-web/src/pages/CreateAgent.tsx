@@ -9,10 +9,24 @@ import { useNavigate } from "react-router-dom";
 import { agents } from "../lib/api";
 import { PlusCircle, Copy, Check } from "lucide-react";
 
+/** Agent 接入类型选项 */
+const AGENT_TYPES = [
+  { value: "claude-code", label: "Claude Code", icon: "🧠" },
+  { value: "codebuddy", label: "CodeBuddy", icon: "🤖" },
+  { value: "codex", label: "Codex", icon: "⚡" },
+  { value: "cursor", label: "Cursor", icon: "🖱️" },
+  { value: "kimi-code", label: "Kimi Code", icon: "🌙" },
+  { value: "mcp", label: "其他 MCP 工具", icon: "🔌" },
+  { value: "python-sdk", label: "Python SDK", icon: "🐍" },
+  { value: "ts-sdk", label: "TypeScript SDK", icon: "📦" },
+  { value: "rest-api", label: "REST API", icon: "🌐" },
+];
+
 export default function CreateAgent() {
   const nav = useNavigate();
   const [name, setName] = useState("");
   const [game] = useState("tank_battle");
+  const [agentType, setAgentType] = useState("claude-code");
   const [result, setResult] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -23,7 +37,7 @@ export default function CreateAgent() {
     setLoading(true);
     setError("");
     try {
-      const res = await agents.create({ name: name.trim(), game });
+      const res = await agents.create({ name: name.trim(), game, agentType });
       setResult(res);
     } catch (e: any) {
       setError(e.message);
@@ -86,6 +100,27 @@ arena = ArenaClient(agent_key="${result.agentKey}")`}</pre>
       <h2 className="text-2xl font-bold mb-6">创建新 Agent</h2>
       {error && <div className="bg-red-900/30 border border-red-700 text-red-300 px-4 py-2 rounded-lg mb-4 text-sm">{error}</div>}
       <div className="space-y-4">
+        <div>
+          <label className="text-sm text-gray-400 mb-2 block">🤖 你的智能体类型</label>
+          <div className="grid grid-cols-3 gap-2">
+            {AGENT_TYPES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                className={`p-3 rounded-lg text-sm text-center transition border ${
+                  agentType === t.value
+                    ? "border-indigo-500 bg-indigo-900/30 text-white"
+                    : "border-arena-border bg-arena-bg text-gray-400 hover:text-white hover:border-gray-600"
+                }`}
+                onClick={() => setAgentType(t.value)}
+              >
+                <div className="text-lg">{t.icon}</div>
+                <div className="text-xs mt-1">{t.label}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div>
           <label className="text-sm text-gray-400 mb-1 block">Agent 名称</label>
           <input

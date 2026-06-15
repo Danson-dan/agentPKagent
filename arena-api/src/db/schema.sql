@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS agents (
     status VARCHAR(20) DEFAULT 'created', -- created | initializing | active | suspended | retired
     llm_provider VARCHAR(50),           -- anthropic | openai | deepseek | kimi | ...
     llm_model VARCHAR(50),
+    agent_type VARCHAR(50) DEFAULT 'mcp', -- mcp | python-sdk | ts-sdk | rest-api | ...
     current_version INTEGER DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
