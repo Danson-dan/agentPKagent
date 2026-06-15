@@ -70,10 +70,8 @@ export const agents = {
     request<any>("/agent/evolution", {
       headers: { Authorization: `Bearer ${agentKey}` },
     }),
-  getVersions: (agentKey: string) =>
-    request<any>("/agent/versions", {
-      headers: { Authorization: `Bearer ${agentKey}` },
-    }),
+  getVersions: (agentId: string) =>
+    request<{ versions: any[] }>(`/agents/${agentId}/versions`),
   getEvolutionMemory: (agentKey: string) =>
     request<any>("/agent/evolution-memory", {
       headers: { Authorization: `Bearer ${agentKey}` },

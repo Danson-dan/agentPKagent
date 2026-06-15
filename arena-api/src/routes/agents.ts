@@ -217,6 +217,29 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/agents/:id/versions
+   * 查看 Agent 版本历史（人类 JWT 可访问）
+   */
+  app.get("/api/v1/agents/:id/versions", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+
+    // 确认归属
+    const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
+    if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
+
+    const result = await pool.query(
+      `SELECT version_number, notes, submitted_by, branch, elo_at_submit, created_at
+       FROM versions WHERE agent_id = $1 ORDER BY version_number DESC LIMIT 50`,
+      [id]
+    );
+
+    return { versions: result.rows };
+  });
+
+  /**
    * PATCH /api/v1/agents/:id
    * 更新 Agent 配置
    */

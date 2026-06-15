@@ -208,6 +208,16 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     const newEloA = Math.max(0, agentA.elo + eloChangeA);
     const newEloB = Math.max(0, agentB.elo + eloChangeB);
 
+    // 计算精彩度评分 (0-10)
+    const statsA = replay.statistics.agentA as any;
+    const statsB = replay.statistics.agentB as any;
+    const accScore = ((statsA.accuracy || 0) + (statsB.accuracy || 0)) / 2 * 5;          // 命中率 0-5分
+    const skillScore = Math.min(3, ((Object.keys(statsA.skillsUsed || {}).length + Object.keys(statsB.skillsUsed || {}).length) / 2)); // 技能使用 0-3分
+    const durationScore = replay.durationFrames < 100 ? 0 : replay.durationFrames < 300 ? 2 : 1; // 时长合适 0-2分
+    const isClose = replay.result.winner && Math.abs(eloChangeA) < 15;
+    const closeScore = isClose ? 2 : (replay.result.winner ? 1 : 0);                       // 势均力敌 0-2分
+    const excitementScore = Math.min(10, Math.round((accScore + skillScore + durationScore + closeScore) * 10) / 10);
+
     // 更新数据库
     const matchId = uuidv4();
     const client = await pool.connect();
@@ -219,13 +229,13 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       await client.query(
         `INSERT INTO matches (id, game, agent_a_id, agent_b_id, agent_a_version, agent_b_version,
          winner_id, result_reason, duration_frames, map_seed, replay_data, decision_points,
-         statistics, opponent_strategy_summary, elo_change_a, elo_change_b)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+         statistics, opponent_strategy_summary, elo_change_a, elo_change_b, excitement_score)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [matchId, agentA.game, agentA.id, agentB.id, agentA.current_version, agentB.current_version,
          replay.result.winner, replay.result.reason, replay.durationFrames, replay.mapSeed,
          JSON.stringify(replay), JSON.stringify(replay.decisionPoints),
          JSON.stringify(replay.statistics), JSON.stringify(replay.opponentStrategySummary),
-         eloChangeA, eloChangeB]
+         eloChangeA, eloChangeB, excitementScore]
       );
 
       // 更新 Agent A
