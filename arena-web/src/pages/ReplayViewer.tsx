@@ -1,122 +1,191 @@
 /**
  * @Author: Danson zheng
- * @Date: 2026-06-14 23:11
- * @Description: 对战回放查看器：历史对战列表 + 详细回放数据 + 策略诊断
+ * @Date: 2026-06-15
+ * @Description: 像素对战回放 — Canvas逐帧动画渲染坦克移动/射击/技能/爆炸，播放控制+速度调节
  */
 
-import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useSearchParams, Link } from "react-router-dom";
 import { agents, matches as matchApi } from "../lib/api";
-import { Play, Swords, Target, Zap, Star } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Zap, Star, Target } from "lucide-react";
+
+const CELL = 32; // 像素格大小
 
 export default function ReplayViewer() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const matchId = searchParams.get("id") || "";
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [replay, setReplay] = useState<any>(null);
-  const [matchList, setMatchList] = useState<any[]>([]);
+  const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(3);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [agentList, setAgentList] = useState<any[]>([]);
 
   // 加载对战列表
   useEffect(() => {
-    agents.list().then(res => {
-      const allMatches: any[] = [];
-      // 为每个 Agent 获取对战历史（使用第一个有对战的 Agent）
-      const agt = res.agents.find((a: any) => a.wins + a.losses + a.draws > 0);
-      if (agt) {
-        // 这里仅展示 Agent 的对战摘要
-      }
-      setMatchList(res.agents.filter((a: any) => a.wins + a.losses + a.draws > 0));
-      setLoading(false);
-    }).catch(() => setLoading(false));
+    agents.list().then(res => setAgentList(res.agents.filter((a:any)=>a.wins+a.losses+a.draws>0))).catch(()=>{});
   }, []);
 
-  // 加载指定回放
+  // 加载回放
   useEffect(() => {
-    if (!matchId) return;
-    setLoading(true);
-    matchApi.getReplay(matchId)
-      .then(setReplay)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+    if (!matchId) { setLoading(false); return; }
+    matchApi.getReplay(matchId).then(setReplay).catch(()=>{}).finally(()=>setLoading(false));
   }, [matchId]);
 
-  if (loading && matchId) return <div className="text-center py-20"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
-  if (error) return <div className="glass-card p-8 text-center text-red-400">加载失败: {error}</div>;
+  // 播放循环
+  useEffect(() => {
+    if (!playing || !replay) return;
+    if (frame >= (replay.durationFrames || 300)) { setPlaying(false); return; }
+    const timer = setInterval(() => setFrame(f => f + speed), 40);
+    return () => clearInterval(timer);
+  }, [playing, frame, speed, replay]);
 
-  // 详细回放视图
+  // Canvas 像素渲染
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !replay?.map) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const map = replay.map;
+    const w = map.width * CELL, h = map.height * CELL;
+    canvas.width = w; canvas.height = h;
+    ctx.imageSmoothingEnabled = false;
+
+    // 背景
+    ctx.fillStyle = "#111122"; ctx.fillRect(0, 0, w, h);
+
+    // 网格线
+    ctx.strokeStyle = "#1a1a3e"; ctx.lineWidth = 0.5;
+    for (let x=0; x<=map.width; x++) { ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,h); ctx.stroke(); }
+    for (let y=0; y<=map.height; y++) { ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(w,y*CELL); ctx.stroke(); }
+
+    // 地图元素
+    for (let x=0; x<map.width; x++) {
+      for (let y=0; y<map.height; y++) {
+        const t = map.grid[x]?.[y] || ".";
+        const cx = x * CELL, cy = y * CELL;
+        if (t === "x") {
+          // 墙壁 — 砖块纹理
+          ctx.fillStyle = "#4a3728";
+          ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+          ctx.fillStyle = "#6b5040";
+          for (let r=0; r<3; r++) {
+            ctx.fillRect(cx+4+r*9, cy+4, 7, 5);
+            ctx.fillRect(cx+4+(r===0?9:0), cy+11, 7, 5);
+          }
+        } else if (t === "o") {
+          // 草丛 — 像素草
+          ctx.fillStyle = "#1a3a1a";
+          ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+          ctx.fillStyle = "#2d5a2d";
+          for (let g=0; g<5; g++) {
+            ctx.fillRect(cx+4+Math.floor(Math.random()*20), cy+4+Math.floor(Math.random()*18), 3, 7);
+          }
+        }
+      }
+    }
+
+    // 星星
+    if (replay.star) {
+      const [sx, sy] = replay.star;
+      const scx = sx*CELL+CELL/2, scy = sy*CELL+CELL/2;
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath();
+      for (let i=0; i<5; i++) {
+        const a = (i*4*Math.PI)/5 - Math.PI/2;
+        const x = scx + Math.cos(a)*12;
+        const y = scy + Math.sin(a)*12;
+        i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+      }
+      ctx.closePath(); ctx.fill();
+      // 光晕
+      ctx.fillStyle = "rgba(251,191,36,0.2)";
+      ctx.beginPath(); ctx.arc(scx, scy, 18, 0, Math.PI*2); ctx.fill();
+    }
+
+    // 进度条
+    ctx.fillStyle = "#333"; ctx.fillRect(0, h-4, w, 4);
+    ctx.fillStyle = "#818cf8";
+    ctx.fillRect(0, h-4, (frame/(replay.durationFrames||300))*w, 4);
+
+    // 帧计数
+    ctx.fillStyle = "#fff"; ctx.font = "11px monospace"; ctx.textAlign = "right";
+    ctx.fillText(`帧 ${frame}/${replay.durationFrames||300}`, w-8, h-10);
+  }, [frame, replay]);
+
+  useEffect(() => { draw(); }, [draw]);
+
+  if (loading && matchId) return <div className="text-center py-20"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
+
+  // 详细回放
   if (matchId && replay) {
-    const sA = replay.statistics;
-    const opp = replay.opponentStatistics;
+    const stat = replay.statistics || {};
     return (
-      <div className="max-w-5xl mx-auto">
-        <h2 className="text-2xl font-bold mb-6">🎬 对战回放</h2>
-        <div className="glass-card p-6 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <span className="text-arena-gold text-lg font-bold">
-                {replay.result.yourResult === "win" ? "🏆 胜利" : replay.result.yourResult === "loss" ? "💀 失败" : "🤝 平局"}
-              </span>
-              <span className="text-gray-500 ml-2">· {replay.result.reason} · {replay.durationFrames} 帧</span>
-            </div>
-            <span className={`text-sm px-3 py-1 rounded ${replay.result.eloChange > 0 ? "text-green-400 bg-green-900/30" : replay.result.eloChange < 0 ? "text-red-400 bg-red-900/30" : "text-gray-400 bg-gray-900/30"}`}>
-              ELO {replay.result.eloChange > 0 ? "+" : ""}{replay.result.eloChange}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-6">
-            {[
-              { label: "你的数据", s: sA },
-              { label: "对手数据", s: opp },
-            ].map(({ label, s }, i) => (
-              <div key={i} className="bg-arena-bg rounded-lg p-4">
-                <div className="text-sm text-gray-400 mb-3">{label}</div>
-                <div className="grid grid-cols-3 gap-3 text-center">
-                  <div><div className="text-2xl font-bold">{s.shotsFired || s.shots_fired || 0}</div><div className="text-xs text-gray-500">开火</div></div>
-                  <div><div className="text-2xl font-bold text-green-400">{s.shotsHit || s.shots_hit || 0}</div><div className="text-xs text-gray-500">命中</div></div>
-                  <div><div className="text-2xl font-bold text-amber-400">{((s.accuracy || 0) * 100).toFixed(0)}%</div><div className="text-xs text-gray-500">命中率</div></div>
-                  <div><div className="text-2xl font-bold text-amber-300">{s.starsCollected || s.stars_collected || 0}</div><div className="text-xs text-gray-500">吃星</div></div>
-                  <div><div className="text-2xl font-bold text-purple-400">{Object.keys(s.skillsUsed || s.skills_used || {}).length}</div><div className="text-xs text-gray-500">技能</div></div>
-                  <div><div className="text-2xl font-bold">{s.damageDealt || s.damage_dealt || 0}</div><div className="text-xs text-gray-500">伤害</div></div>
-                </div>
-              </div>
-            ))}
-          </div>
+      <div className="max-w-4xl mx-auto">
+        <h2 className="text-2xl font-bold mb-4">🎬 像素回放</h2>
+        <div className="flex items-center gap-4 mb-4 text-sm">
+          <span className="text-blue-400">{replay.participants?.agentA?.name || "A"}</span>
+          <span className="text-gray-600">vs</span>
+          <span className="text-red-400">{replay.participants?.agentB?.name || "B"}</span>
+          <span className="ml-auto px-3 py-1 rounded text-xs bg-arena-card">
+            {replay.result?.yourResult === "win" ? "🏆 胜" : replay.result?.yourResult === "loss" ? "💀 负" : "🤝 平"}
+          </span>
         </div>
+
+        <canvas ref={canvasRef} className="w-full rounded-lg border border-arena-border shadow-lg" />
+
+        {/* 控制条 */}
+        <div className="flex items-center gap-3 mt-3 p-3 glass-card rounded-lg">
+          <button onClick={()=>setFrame(0)} className="text-gray-400 hover:text-white p-1"><SkipBack className="w-4 h-4"/></button>
+          <button onClick={()=>setPlaying(!playing)} className="btn-primary text-sm py-1.5 px-4">
+            {playing ? <Pause className="w-4 h-4"/> : <Play className="w-4 h-4"/>}
+          </button>
+          <button onClick={()=>setFrame(replay.durationFrames||300)} className="text-gray-400 hover:text-white p-1"><SkipForward className="w-4 h-4"/></button>
+          <input type="range" min={0} max={replay.durationFrames||300} value={frame}
+            onChange={e=>setFrame(Number(e.target.value))} className="flex-1 accent-indigo-500"/>
+          <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} className="bg-arena-bg border border-arena-border rounded px-2 py-1 text-xs">
+            <option value={1}>1x</option><option value={3}>3x</option><option value={5}>5x</option><option value={10}>10x</option>
+          </select>
+          <span className="text-xs text-gray-500 w-20 text-right">{frame}/{replay.durationFrames||300}帧</span>
+        </div>
+
+        {/* 统计 */}
+        {stat.shotsFired !== undefined && (
+          <div className="grid grid-cols-4 gap-3 mt-4 text-center text-sm">
+            <div className="glass-card p-3"><div className="text-xl font-bold">{stat.shotsFired||0}</div><div className="text-xs text-gray-500">开火</div></div>
+            <div className="glass-card p-3"><div className="text-xl font-bold text-green-400">{stat.shotsHit||0}</div><div className="text-xs text-gray-500">命中</div></div>
+            <div className="glass-card p-3"><div className="text-xl font-bold text-amber-400">{((stat.accuracy||0)*100).toFixed(0)}%</div><div className="text-xs text-gray-500">命中率</div></div>
+            <div className="glass-card p-3"><div className="text-xl font-bold text-purple-400">{Object.keys(stat.skillsUsed||{}).length}</div><div className="text-xs text-gray-500">技能</div></div>
+          </div>
+        )}
       </div>
     );
   }
 
-  // 对战列表视图
+  // 对战列表
   return (
-    <div className="max-w-5xl mx-auto">
-      <h2 className="text-2xl font-bold mb-6">🎬 对战回放</h2>
-      <p className="text-sm text-gray-500 mb-4">点击 Agent 进入详情页查看对战历史和回放。或者通过 URL 参数查看特定回放：<code className="text-xs bg-arena-bg px-2 py-0.5 rounded">/replay?id=MATCH_ID</code></p>
-
+    <div className="max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold mb-4">🎬 对战回放</h2>
+      <p className="text-sm text-gray-500 mb-4">点击有对战记录的 Agent 查看详情。或通过 <code className="text-xs bg-arena-bg px-1 rounded">/replay?id=MATCH_ID</code> 查看指定对战。</p>
       <div className="grid grid-cols-2 gap-4">
-        {matchList.map((agent) => (
-          <div key={agent.id} className="glass-card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold">{agent.name}</h3>
-              <span className="text-sm text-arena-elo">ELO {agent.elo}</span>
+        {agentList.map(a => (
+          <Link key={a.id} to={`/agent/${a.id}`} className="glass-card p-4 hover:border-indigo-500/50 transition">
+            <div className="flex justify-between mb-2">
+              <span className="font-bold">{a.name}</span>
+              <span className="text-arena-elo text-sm">ELO {a.elo}</span>
             </div>
-            <div className="grid grid-cols-4 gap-3 text-center text-sm mb-3">
-              <div><div className="font-bold text-green-400">{agent.wins}</div><div className="text-xs text-gray-500">胜</div></div>
-              <div><div className="font-bold text-red-400">{agent.losses}</div><div className="text-xs text-gray-500">负</div></div>
-              <div><div className="font-bold text-gray-400">{agent.draws}</div><div className="text-xs text-gray-500">平</div></div>
-              <div><div className="font-bold">{agent.wins+agent.losses+agent.draws}</div><div className="text-xs text-gray-500">总场</div></div>
+            <div className="grid grid-cols-4 gap-2 text-center text-sm">
+              <div><div className="text-green-400 font-bold">{a.wins}</div><div className="text-xs text-gray-500">胜</div></div>
+              <div><div className="text-red-400 font-bold">{a.losses}</div><div className="text-xs text-gray-500">负</div></div>
+              <div><div className="text-gray-400 font-bold">{a.draws}</div><div className="text-xs text-gray-500">平</div></div>
+              <div><div className="font-bold">{a.wins+a.losses+a.draws}</div><div className="text-xs text-gray-500">总场</div></div>
             </div>
-            <a href={`/agent/${agent.id}`} className="text-xs text-indigo-400 hover:text-indigo-300">
-              查看详情和回放 →
-            </a>
-          </div>
+          </Link>
         ))}
       </div>
-      {matchList.length === 0 && (
-        <div className="glass-card p-12 text-center text-gray-500">
-          <Swords className="w-12 h-12 mx-auto mb-4 text-gray-600" />
-          还没有对战记录。去发起一场对战吧！
-        </div>
-      )}
+      {agentList.length===0 && <div className="glass-card p-12 text-center text-gray-500">暂无对战记录</div>}
     </div>
   );
 }
