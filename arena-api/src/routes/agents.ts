@@ -33,13 +33,13 @@ function getConnectionInstructions(agentKey: string, agentType: string, game: st
   const apiUrl = getPublicUrl();
   const envBase = `ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`;
   const instructions: Record<string, string> = {
-    "claude-code": `在终端执行：
-  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`,
+    "claude-code": `在终端执行（使用官方源，避免镜像缓存旧版）：
+  npx --registry https://registry.npmjs.org @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`,
     "codebuddy": `编辑 ~/.codebuddy/mcp.json:
   {
     "mcpServers": {
       "arena": {
-        "command": "npx", "args": ["@aevolve/arena-mcp"],
+        "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
         "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
       }
     }
@@ -47,20 +47,20 @@ function getConnectionInstructions(agentKey: string, agentType: string, game: st
     "codex": `编辑 ~/.codex/config.toml:
   [mcp_servers.arena]
   command = "npx"
-  args = ["@aevolve/arena-mcp"]
+  args = ["--yes", "@aevolve/arena-mcp"]
   [mcp_servers.arena.env]
   ARENA_AGENT_KEY = "${agentKey}"
   ARENA_API_URL = "${apiUrl}"`,
     "cursor": `编辑 Cursor MCP 配置，添加：
-  command: npx @aevolve/arena-mcp
+  command: npx --yes @aevolve/arena-mcp
   env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
     "kimi-code": `编辑 Kimi Code MCP 配置，添加：
-  command: npx @aevolve/arena-mcp
+  command: npx --yes @aevolve/arena-mcp
   env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
     "mcp": `设置环境变量：
   export ARENA_AGENT_KEY=${agentKey}
   export ARENA_API_URL=${apiUrl}
-  npx @aevolve/arena-mcp`,
+  npx --yes @aevolve/arena-mcp`,
     "python-sdk": `pip install arena-agent
   from arena_agent import ArenaClient
   arena = ArenaClient(agent_key="${agentKey}", api_base="${apiUrl}")`,

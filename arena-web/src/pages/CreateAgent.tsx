@@ -77,7 +77,7 @@ export default function CreateAgent() {
         <div className="bg-green-900/20 border border-green-700 rounded-lg p-4 mb-4 text-sm">
           <div className="font-medium text-green-300 mb-2">🚀 一键安装</div>
           <pre className="bg-black/30 p-3 rounded mt-1 text-xs text-green-400 overflow-x-auto">
-{`npx @aevolve/arena-mcp install --key=${result.agentKey} --api=https://agent.huizhida.tech`}
+{`npx --registry https://registry.npmjs.org @aevolve/arena-mcp install --key=${result.agentKey} --api=https://agent.huizhida.tech`}
           </pre>
           <p className="text-gray-400 text-xs mt-2">或查看下方 API 返回的详细接入指令</p>
         </div>
