@@ -37,6 +37,7 @@ function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
         </Link>
         {link("/", "我的 Agent")}
         {link("/leaderboard", "排行榜")}
+        {link("/replay", "回放查看")}
         {link("/create", "创建 Agent")}
       </div>
       <div className="flex items-center gap-4">
