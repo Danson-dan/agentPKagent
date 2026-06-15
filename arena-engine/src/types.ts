@@ -266,6 +266,7 @@ export interface MatchReplay {
     agentA: number;
     agentB: number;
   };
+  snapshots: FrameSnapshot[];
 }
 
 // ============ 帧快照（回放录制用） ============

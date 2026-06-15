@@ -996,6 +996,7 @@ export class TankBattleMatch {
         agentA: buildSummary(this.tankA, this.tankB),
         agentB: buildSummary(this.tankB, this.tankA),
       },
+      snapshots: this.snapshots,
       eloChanges: {
         agentA: 0,
         agentB: 0,

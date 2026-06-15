@@ -118,6 +118,7 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
     statistics: { agentA: {} as any, agentB: {} as any },
     decisionPoints: [], timeline,
     opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
+    snapshots: [],
     eloChanges: { agentA: 0, agentB: 0 },
   };
 }
