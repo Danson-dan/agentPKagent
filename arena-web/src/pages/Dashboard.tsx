@@ -48,7 +48,10 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
       <Link to={`/agent/${agent.id}`}>
         <div className="glass-card p-5 hover:border-indigo-500/50 transition cursor-pointer">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-lg font-bold group-hover:text-indigo-400 transition">{agent.name}</h3>
+            <h3 className="text-lg font-bold group-hover:text-indigo-400 transition flex items-center gap-2">
+              <span className="text-xl" style={{color: agent.avatar_color || "#3b82f6"}}>{agent.avatar_emoji || "🤖"}</span>
+              {agent.avatar_name || agent.name}
+            </h3>
             <span className={`tier-badge ${RANK_COLORS[agent.rank_tier] || ""} bg-arena-bg text-xs`}>
               {RANK_NAME[agent.rank_tier] || agent.rank_tier}
             </span>
