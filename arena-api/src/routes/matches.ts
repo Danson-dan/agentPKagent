@@ -315,16 +315,21 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     const query = request.query as any;
     const limit = Math.min(parseInt(query.limit) || 20, 100);
     const offset = parseInt(query.offset) || 0;
+    const dateFrom = query.dateFrom || null;
+    const dateTo = query.dateTo || null;
 
-    const result = await pool.query(
-      `SELECT id, game, agent_a_id, agent_b_id, winner_id, result_reason,
+    let sql = `SELECT id, game, agent_a_id, agent_b_id, winner_id, result_reason,
               duration_frames, elo_change_a, elo_change_b, excitement_score, played_at
-       FROM matches
-       WHERE agent_a_id = $1 OR agent_b_id = $1
-       ORDER BY played_at DESC
-       LIMIT $2 OFFSET $3`,
-      [agentId, limit, offset]
-    );
+       FROM matches WHERE (agent_a_id = $1 OR agent_b_id = $1)`;
+    const params: any[] = [agentId];
+    let pi = 2;
+
+    if (dateFrom) { sql += ` AND played_at >= $${pi++}`; params.push(dateFrom); }
+    if (dateTo) { sql += ` AND played_at < ($${pi++}::date + INTERVAL '1 day')`; params.push(dateTo); }
+    sql += ` ORDER BY played_at DESC LIMIT $${pi++} OFFSET $${pi++}`;
+    params.push(limit, offset);
+
+    const result = await pool.query(sql, params);
 
     return {
       matches: result.rows.map(m => ({

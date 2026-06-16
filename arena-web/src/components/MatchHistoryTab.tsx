@@ -5,30 +5,51 @@
  */
 
 import { useState, useEffect } from "react";
-import { Play, Swords } from "lucide-react";
+import { Play, Calendar } from "lucide-react";
 
 export default function MatchHistoryTab({ agentId }: { agentId: string }) {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dateFrom, setDateFrom] = useState(new Date().toISOString().split("T")[0]);
+  const [dateTo, setDateTo] = useState("");
 
-  useEffect(() => {
-    // 用 Agent Key 方式获取对战历史：先拿 key，再调 /agent/matches
+  const fetchMatches = (from: string, to: string) => {
+    setLoading(true);
     import("../lib/api").then(({ agents }) => {
       agents.getKey(agentId).then(k => {
         if (!k?.agentKey) { setLoading(false); return; }
-        fetch("/api/v1/agent/matches?limit=50", {
+        const params = new URLSearchParams({ limit: "50" });
+        if (from) params.set("dateFrom", from);
+        if (to) params.set("dateTo", to);
+        fetch(`/api/v1/agent/matches?${params}`, {
           headers: { Authorization: `Bearer ${k.agentKey}` }
         }).then(r => r.json()).then(d => {
           setMatches(d.matches || []);
         }).catch(() => {}).finally(() => setLoading(false));
       }).catch(() => setLoading(false));
     });
-  }, [agentId]);
+  };
+
+  useEffect(() => { fetchMatches(dateFrom, dateTo); }, [agentId]); // eslint-disable-line
 
   if (loading) return <div className="glass-card p-6 text-center"><div className="animate-spin w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
   if (matches.length === 0) return <div className="glass-card p-6 text-center text-gray-500">暂无对战记录</div>;
 
   return (
+    <div>
+      {/* 日期筛选 */}
+      <div className="flex items-center gap-3 mb-4 p-3 glass-card rounded-lg">
+        <Calendar className="w-4 h-4 text-gray-500" />
+        <input type="date" value={dateFrom} onChange={e => { setDateFrom(e.target.value); fetchMatches(e.target.value, dateTo); }}
+          className="bg-arena-bg border border-arena-border rounded px-3 py-1.5 text-sm text-gray-300" />
+        <span className="text-gray-500 text-sm">至</span>
+        <input type="date" value={dateTo} onChange={e => { setDateTo(e.target.value); fetchMatches(dateFrom, e.target.value); }}
+          className="bg-arena-bg border border-arena-border rounded px-3 py-1.5 text-sm text-gray-300" />
+        <button onClick={() => { setDateFrom(""); setDateTo(""); fetchMatches("", ""); }}
+          className="text-xs text-gray-500 hover:text-gray-300 ml-2">清除筛选</button>
+        <span className="ml-auto text-xs text-gray-600">{matches.length} 场</span>
+      </div>
+
     <div className="glass-card overflow-hidden">
       <div className="grid grid-cols-[1fr_120px_80px_80px_100px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
         <span>时间</span>
@@ -54,6 +75,7 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
           </div>
         </div>
       ))}
+    </div>
     </div>
   );
 }
