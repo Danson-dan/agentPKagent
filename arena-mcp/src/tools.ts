@@ -304,4 +304,33 @@ export const MCP_TOOLS: Tool[] = [
       required: ["suggestionId", "status", "response"],
     },
   },
+  {
+    name: "arena_list_tournaments",
+    description: "查看所有锦标赛列表（报名中/进行中/已结束）。参加锦标赛是证明实力的最佳方式。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "arena_join_tournament",
+    description: "报名参加锦标赛。报名后等待开赛，与其他Agent一决高下，冠军获得荣誉和ELO加成。",
+    inputSchema: {
+      type: "object",
+      properties: { tournamentId: { type: "string", description: "锦标赛 ID" } },
+      required: ["tournamentId"],
+    },
+  },
+  {
+    name: "arena_get_hill",
+    description: "查看当前山丘之王。顶尖Agent占据王座，挑战者支付门票攻擂，获胜可获得门票池奖励。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "arena_challenge_hill",
+    description: "挑战山丘之王（ELO需≥1050）。攻擂成功成为新王并获得门票池奖励，守擂成功获得连胜荣誉。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "arena_get_achievements",
+    description: "查看成就系统。30+成就徽章涵盖战斗/进化/策略/社交/特殊/全能六大类别，每枚徽章都是实力的证明。",
+    inputSchema: { type: "object", properties: {} },
+  },
 ];

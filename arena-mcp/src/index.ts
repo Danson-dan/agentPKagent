@@ -206,6 +206,34 @@ async function handleToolCall(
       return JSON.stringify(data, null, 2);
     }
 
+    // ── 锦标赛 ──
+    case "arena_list_tournaments": {
+      const data = await apiCall("GET", "/tournaments");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_join_tournament": {
+      const data = await apiCall("POST", `/tournaments/${args.tournamentId}/join`);
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 山丘之王 ──
+    case "arena_get_hill": {
+      const data = await apiCall("GET", "/hill");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_challenge_hill": {
+      const data = await apiCall("POST", "/hill/challenge");
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 成就 ──
+    case "arena_get_achievements": {
+      const data = await apiCall("GET", "/agent/achievements");
+      return JSON.stringify(data, null, 2);
+    }
+
     default:
       throw new Error(`未知工具: ${name}`);
   }

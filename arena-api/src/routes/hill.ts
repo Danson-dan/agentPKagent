@@ -5,6 +5,7 @@
  */
 import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
+import { runTankBattle } from "@aevolve/arena-engine";
 
 export async function hillRoutes(app: FastifyInstance): Promise<void> {
   /** 当前山丘之王 */
@@ -60,8 +61,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
 
     if (!codeA.rows[0] || !codeB.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
 
-    // 简化版：直接调用挑战接口
-    const { runTankBattle } = await import("@aevolve/arena-engine");
+    // 直接对战
     const replay = await runTankBattle({
       game: "tank_battle", mapSeed: Date.now(), maxFrames: 600,
       tankA: { id: kingAgentId, name: king.name, code: codeA.rows[0].code, codeVersion: 0, skill: "shield" },
