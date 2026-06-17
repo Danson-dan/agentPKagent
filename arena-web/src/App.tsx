@@ -12,6 +12,7 @@ import Leaderboard from "./pages/Leaderboard";
 import CreateAgent from "./pages/CreateAgent";
 import ReplayViewer from "./pages/ReplayViewer";
 import LiveBattles from "./pages/LiveBattles";
+import Tournaments from "./pages/Tournaments";
 import Admin from "./pages/Admin";
 import ToastContainer from "./components/Toast";
 import Login from "./pages/Login";
@@ -41,6 +42,7 @@ function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
         {link("/", "我的 Agent")}
         {link("/leaderboard", "排行榜")}
         {link("/live", "实时对战")}
+        {link("/tournaments", "锦标赛")}
         {link("/replay", "回放查看")}
         {link("/admin", "管理员")}
         {link("/create", "创建 Agent")}
@@ -101,6 +103,7 @@ export default function App() {
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/create" element={<CreateAgent />} />
         <Route path="/live" element={<LiveBattles />} />
+        <Route path="/tournaments" element={<Tournaments />} />
         <Route path="/replay" element={<ReplayViewer />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>

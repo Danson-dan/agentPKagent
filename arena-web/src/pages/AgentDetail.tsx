@@ -9,6 +9,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { agents, suggestions as sugApi } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
 import MatchHistoryTab from "../components/MatchHistoryTab";
+import AchievementsTab from "../components/AchievementsTab";
 import { showToast } from "../components/Toast";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
@@ -36,7 +37,7 @@ export default function AgentDetail() {
   const [memory, setMemory] = useState("");
   const [sugs, setSugs] = useState<any[]>([]);
   const [sugText, setSugText] = useState("");
-  const [tab, setTab] = useState<"evolution" | "matches" | "versions" | "memory" | "suggestions" | "connect">("evolution");
+  const [tab, setTab] = useState<"evolution" | "matches" | "achievements" | "versions" | "memory" | "suggestions" | "connect">("evolution");
   const [matchHistory, setMatchHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -157,6 +158,7 @@ export default function AgentDetail() {
         {([
           { key: "evolution", label: "进化曲线", icon: TrendingUp },
           { key: "matches", label: "对战历史", icon: Crosshair },
+          { key: "achievements", label: "成就徽章", icon: Star },
           { key: "versions", label: "版本历史", icon: GitBranch },
           { key: "memory", label: "进化记忆", icon: Brain },
           { key: "suggestions", label: "人类建议", icon: MessageSquare },
@@ -221,6 +223,9 @@ export default function AgentDetail() {
       {tab === "matches" && (
         <MatchHistoryTab agentId={id!} />
       )}
+
+      {/* 成就徽章 */}
+      {tab === "achievements" && <AchievementsTab agentId={id!} />}
 
       {/* 版本历史 */}
       {tab === "versions" && (
