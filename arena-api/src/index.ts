@@ -28,6 +28,7 @@ import { evolutionRoutes } from "./routes/evolution";
 import { suggestionRoutes } from "./routes/suggestions";
 import { analysisRoutes } from "./routes/analysis";
 import { adminRoutes } from "./routes/admin";
+import { tournamentRoutes } from "./routes/tournament";
 import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
 import { logger } from "./services/logger";
 
@@ -75,6 +76,7 @@ async function main() {
   await app.register(suggestionRoutes);
   await app.register(analysisRoutes);
   await app.register(adminRoutes);
+  await app.register(tournamentRoutes);
 
   // ============ 健康检查 ============
 
