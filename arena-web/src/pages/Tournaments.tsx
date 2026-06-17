@@ -57,7 +57,7 @@ export default function Tournaments() {
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-bold text-lg">{t.name}</h3>
                 <span className={`text-xs px-2 py-1 rounded ${t.status==="open"?"bg-green-900/50 text-green-400":t.status==="in_progress"?"bg-amber-900/50 text-amber-400":"bg-gray-800 text-gray-400"}`}>
-                  {{open:"报名中",in_progress:"进行中",completed:"已结束"}[t.status]||t.status}
+                  {((): string => { const m: Record<string,string>={open:"报名中",in_progress:"进行中",completed:"已结束"}; return m[t.status]||t.status; })()}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-3 text-center text-sm mb-4">

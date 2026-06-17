@@ -11,6 +11,7 @@ import ConfirmModal from "../components/ConfirmModal";
 import MatchHistoryTab from "../components/MatchHistoryTab";
 import AchievementsTab from "../components/AchievementsTab";
 import { showToast } from "../components/Toast";
+import { Star } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
 } from "recharts";

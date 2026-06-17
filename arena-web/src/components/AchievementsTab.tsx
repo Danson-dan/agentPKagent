@@ -48,7 +48,7 @@ export default function AchievementsTab({ agentId }: { agentId: string }) {
       {categories.map(cat => (
         <div key={cat} className="mb-4">
           <div className="text-sm font-bold text-gray-400 mb-2">
-            {{combat:"⚔️ 战斗",evolution:"🧬 进化",strategy:"🎯 策略",social:"🤝 社交",special:"🏆 特殊",secret:"🔮 隐藏"}[cat]||cat}
+            {((): string => { const m: Record<string,string> = {combat:"⚔️ 战斗",evolution:"🧬 进化",strategy:"🎯 策略",social:"🤝 社交",special:"🏆 特殊",secret:"🔮 隐藏"}; return m[cat]||cat; })()}
           </div>
           <div className="grid grid-cols-3 gap-2">
             {allAch.filter((a:any)=>a.category===cat).map((a:any) => {
