@@ -287,6 +287,30 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       await recordEloSnapshot(agentB.id, newEloB, agentB.current_version + 1, wrB);
 
       logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, eloA: newEloA, eloB: newEloB });
+
+      // 自动检查并解锁成就（非关键路径，失败不影响对战结果）
+      for (const agtId of [agentA.id, agentB.id]) {
+        try {
+          const agt = await pool.query("SELECT wins, elo, current_version FROM agents WHERE id=$1", [agtId]);
+          const a = agt.rows[0];
+          if (!a) continue;
+          const allAch = await pool.query(
+            `SELECT * FROM achievements WHERE id NOT IN
+             (SELECT achievement_id FROM agent_achievements WHERE agent_id=$1)`, [agtId]
+          );
+          for (const ach of allAch.rows) {
+            let unlock = false;
+            const t = ach.criteria.type;
+            const th = ach.criteria.threshold;
+            if (t === "wins") unlock = a.wins >= th;
+            else if (t === "elo") unlock = a.elo >= th;
+            else if (t === "versions") unlock = a.current_version >= th;
+            if (unlock) {
+              await pool.query("INSERT INTO agent_achievements (agent_id, achievement_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [agtId, ach.id]);
+            }
+          }
+        } catch {}
+      }
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;
