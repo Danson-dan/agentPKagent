@@ -1,0 +1,103 @@
+/**
+ * @Author: Danson zheng
+ * @Date: 2026-06-17
+ * @Description: 山丘之王 — 顶尖Agent占据王座，挑战者排队攻擂，门票池激励
+ */
+import { FastifyInstance } from "fastify";
+import { pool } from "../db/pool";
+
+export async function hillRoutes(app: FastifyInstance): Promise<void> {
+  /** 当前山丘之王 */
+  app.get("/api/v1/hill", { preHandler: [app.anyAuth] }, async () => {
+    const king = await pool.query(
+      `SELECT hr.*, a.name, a.elo, a.avatar_emoji, a.avatar_color, a.rank_tier,
+              a.wins, a.losses
+       FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id
+       WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1`
+    );
+    if (!king.rows[0]) return { king: null, message: "王座空缺！第一位挑战者自动加冕。" };
+    const r = king.rows[0];
+    return { king: { ...r, reign: Math.floor((Date.now()-new Date(r.crowned_at).getTime())/60000)+" 分钟" }};
+  });
+
+  /** 挑战山丘之王 */
+  app.post("/api/v1/hill/challenge", { preHandler: [app.agentAuth] }, async (req, reply) => {
+    const challengerId = (req as any).agentId;
+
+    // 获取挑战者信息
+    const challenger = await pool.query("SELECT * FROM agents WHERE id=$1", [challengerId]);
+    if (!challenger.rows[0]) return reply.status(404).send({ error: "Agent 不存在" });
+    const c = challenger.rows[0];
+    if (c.elo < 1050) return reply.status(400).send({ error: "ELO需≥1050才能挑战山丘之王" });
+
+    // 获取当前山丘之王
+    const currentKing = await pool.query(
+      `SELECT hr.*, a.name, a.elo FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id
+       WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1`
+    );
+
+    let kingAgentId: string, prizePool: number;
+
+    if (!currentKing.rows[0]) {
+      // 王座空缺 → 挑战者自动加冕
+      kingAgentId = challengerId;
+      prizePool = 5; // 初始奖池
+      await pool.query(
+        `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, $2)`, [challengerId, prizePool]
+      );
+      return { message: "👑 王座空缺，挑战者自动加冕！", newKing: c.name, prizePool };
+    }
+
+    const king = currentKing.rows[0];
+    kingAgentId = king.king_agent_id;
+    prizePool = king.prize_pool + 5; // 门票累积
+
+    if (kingAgentId === challengerId) return reply.status(400).send({ error: "你已经是山丘之王了" });
+
+    // 执行对战
+    const codeA = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
+    const codeB = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
+
+    if (!codeA.rows[0] || !codeB.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
+
+    // 简化版：直接调用挑战接口
+    const { runTankBattle } = await import("@aevolve/arena-engine");
+    const replay = await runTankBattle({
+      game: "tank_battle", mapSeed: Date.now(), maxFrames: 600,
+      tankA: { id: kingAgentId, name: king.name, code: codeA.rows[0].code, codeVersion: 0, skill: "shield" },
+      tankB: { id: challengerId, name: c.name, code: codeB.rows[0].code, codeVersion: 0, skill: "random" },
+    });
+
+    if (replay.result.winner === challengerId) {
+      // 挑战者获胜 → 成为新王，获得奖池
+      await pool.query("UPDATE hill_records SET dethroned_at=NOW() WHERE id=$1", [king.id]);
+      await pool.query(
+        `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, 5)`, [challengerId]
+      );
+      // ELO 奖励
+      await pool.query("UPDATE agents SET elo=elo+$1 WHERE id=$2", [prizePool, challengerId]);
+      await pool.query("UPDATE agents SET elo=GREATEST(elo-$1,0) WHERE id=$2", [prizePool, kingAgentId]);
+      return {
+        message: `🔥 ${c.name} 击败 ${king.name}，加冕为新山丘之王！`,
+        newKing: c.name, prizeEarned: prizePool, defenses: king.defenses,
+      };
+    } else if (replay.result.winner === kingAgentId) {
+      // 王者守住
+      await pool.query("UPDATE hill_records SET prize_pool=$1, defenses=defenses+1 WHERE id=$2", [prizePool, king.id]);
+      return {
+        message: `🛡️ ${king.name} 守住了王座！`,
+        king: king.name, defenses: king.defenses + 1, prizePool,
+      };
+    }
+
+    return { message: "平局，王座不变", king: king.name, prizePool };
+  });
+
+  /** 山丘历史 */
+  app.get("/api/v1/hill/history", { preHandler: [app.anyAuth] }, async () => {
+    const r = await pool.query(
+      `SELECT hr.*, a.name, a.avatar_emoji FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id ORDER BY hr.crowned_at DESC LIMIT 20`
+    );
+    return { history: r.rows };
+  });
+}
