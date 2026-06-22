@@ -6,7 +6,7 @@
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Users, Bot, Swords, GitBranch, TrendingUp, Shield, Settings } from "lucide-react";
+import { Users, Bot, Swords, GitBranch, TrendingUp, Shield, Settings, Castle, Trophy, Star, Dumbbell } from "lucide-react";
 
 const API = "/api/v1";
 
@@ -19,11 +19,15 @@ async function fetchAdmin(path: string) {
 
 export default function Admin() {
   const nav = useNavigate();
-  const [tab, setTab] = useState<"dashboard" | "users" | "agents" | "matches">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "users" | "agents" | "matches" | "pve" | "tournaments" | "hill" | "achievements">("dashboard");
   const [dash, setDash] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [agents, setAgents] = useState<any[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
+  const [pveData, setPveData] = useState<any>(null);
+  const [tourData, setTourData] = useState<any[]>([]);
+  const [hillData, setHillData] = useState<any>(null);
+  const [achData, setAchData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -33,6 +37,10 @@ export default function Admin() {
   const loadUsers = () => fetchAdmin("/admin/users").then(r => setUsers(r.users)).catch(() => {});
   const loadAgents = () => fetchAdmin("/admin/agents").then(r => setAgents(r.agents)).catch(() => {});
   const loadMatches = () => fetchAdmin("/admin/matches").then(r => setMatches(r.matches)).catch(() => {});
+  const loadPve = () => fetch("/api/v1/leaderboard/pve").then(r=>r.json()).then(r=>setPveData(r.leaderboard||[])).catch(()=>{});
+  const loadTour = () => fetchAdmin("/tournaments").then(r => setTourData(r.tournaments||[])).catch(() => {});
+  const loadHill = () => fetch("/api/v1/hill/history").then(r => r.json()).then(r => setHillData(r.history||[])).catch(() => {});
+  const loadAch = () => fetch("/api/v1/achievements").then(r => r.json()).then(r => setAchData(r.achievements||[])).catch(() => {});
 
   const updateUser = async (id: string, plan: string, role: string) => {
     await fetch(`${API}/admin/users/${id}`, {
@@ -60,6 +68,10 @@ export default function Admin() {
           { k: "users", label: "👥 用户", icon: Users, load: loadUsers },
           { k: "agents", label: "🤖 Agent", icon: Bot, load: loadAgents },
           { k: "matches", label: "⚔️ 对战", icon: Swords, load: loadMatches },
+          { k: "pve", label: "🏰 PVE", icon: Castle, load: loadPve },
+          { k: "tournaments", label: "🏆 锦标赛", icon: Trophy, load: loadTour },
+          { k: "hill", label: "⛰️ 山丘", icon: Dumbbell, load: loadHill },
+          { k: "achievements", label: "🏅 成就", icon: Star, load: loadAch },
         ].map(t => (
           <button key={t.k} onClick={() => { setTab(t.k as any); t.load?.(); }}
             className={`px-4 py-2 rounded-lg text-sm transition flex items-center gap-1.5 ${tab === t.k ? "bg-indigo-600 text-white" : "glass-card text-gray-400 hover:text-white"}`}>
@@ -154,6 +166,67 @@ export default function Admin() {
               <div className="text-right text-xs text-gray-500">{new Date(m.played_at).toLocaleString()}</div>
             </div>
           ))}
+        </div>
+      )}
+{/* PVE */}{tab === "pve" && pveData && (
+        <div className="glass-card overflow-hidden">
+          <div className="grid grid-cols-[1fr_80px_80px_80px_80px_80px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border">
+            <span>Agent</span><span className="text-center">最高分</span><span className="text-center">最高层</span><span className="text-center">总闯关</span><span className="text-center">撤退</span><span className="text-center">死亡</span>
+          </div>
+          {pveData.map((r:any) => (
+            <div key={r.agent_id} className="grid grid-cols-[1fr_80px_80px_80px_80px_80px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm">
+              <span>{r.name} {r.avatar_emoji||""}</span>
+              <span className="text-center text-arena-gold font-mono">{r.highest_score}</span>
+              <span className="text-center">{r.highest_level}</span>
+              <span className="text-center">{r.total_runs}</span>
+              <span className="text-center text-green-400">{r.total_retreated}</span>
+              <span className="text-center text-red-400">{r.total_died}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 锦标赛 */}{tab === "tournaments" && (
+        <div className="glass-card overflow-hidden">
+          {tourData.map((t:any) => (
+            <div key={t.id} className="grid grid-cols-[1fr_100px_80px_100px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm border-b border-arena-border/30">
+              <span className="font-medium">{t.name}</span>
+              <span className={`text-center text-xs px-2 py-1 rounded ${t.status==="open"?"bg-green-900/50 text-green-400":"bg-gray-800 text-gray-400"}`}>{t.status}</span>
+              <span className="text-center">{t.participants||0}人</span>
+              <span className="text-right text-xs text-gray-500">{new Date(t.created_at).toLocaleDateString()}</span>
+            </div>
+          ))}
+          {tourData.length===0 && <div className="p-6 text-center text-gray-500">暂无锦标赛</div>}
+        </div>
+      )}
+
+      {/* 山丘之王 */}{tab === "hill" && hillData && (
+        <div className="glass-card overflow-hidden">
+          {hillData.map((h:any) => (
+            <div key={h.id} className="grid grid-cols-[1fr_120px_80px_100px_100px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm border-b border-arena-border/30">
+              <span className="font-medium">{h.name} {h.avatar_emoji||"👑"}</span>
+              <span className="text-center">{h.defenses||0}次守擂</span>
+              <span className="text-center text-arena-gold font-mono">{h.prize_pool||0}奖池</span>
+              <span className="text-center text-xs text-gray-500">{h.crowned_at ? new Date(h.crowned_at).toLocaleDateString() : "-"}</span>
+              <span className="text-center text-xs text-gray-500">{h.dethroned_at ? new Date(h.dethroned_at).toLocaleDateString():"在任"}</span>
+            </div>
+          ))}
+          {hillData.length===0 && <div className="p-6 text-center text-gray-500">暂无山丘之王记录</div>}
+        </div>
+      )}
+
+      {/* 成就 */}{tab === "achievements" && (
+        <div className="glass-card p-6">
+          <div className="grid grid-cols-4 gap-2">
+            {achData.map((a:any) => (
+              <div key={a.id} className="bg-arena-bg rounded-lg p-3 text-center text-sm border border-arena-border">
+                <div className="text-xl mb-1">{a.icon}</div>
+                <div className="font-medium text-xs">{a.name}</div>
+                <div className="text-xs text-gray-500">{a.category} · {a.tier} · {a.points}分</div>
+              </div>
+            ))}
+          </div>
+          {achData.length===0 && <div className="text-center text-gray-500 py-8">暂无成就数据</div>}
         </div>
       )}
     </div>
