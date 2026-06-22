@@ -30,6 +30,7 @@ import { analysisRoutes } from "./routes/analysis";
 import { adminRoutes } from "./routes/admin";
 import { tournamentRoutes } from "./routes/tournament";
 import { hillRoutes } from "./routes/hill";
+import { pveRoutes } from "./routes/pve";
 import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
 import { logger } from "./services/logger";
 
@@ -79,6 +80,7 @@ async function main() {
   await app.register(adminRoutes);
   await app.register(tournamentRoutes);
   await app.register(hillRoutes);
+  await app.register(pveRoutes);
 
   // ============ 健康检查 ============
 
