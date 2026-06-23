@@ -19,7 +19,7 @@ async function fetchAdmin(path: string) {
 
 export default function Admin() {
   const nav = useNavigate();
-  const [tab, setTab] = useState<"dashboard" | "users" | "agents" | "matches" | "pve" | "tournaments" | "hill" | "achievements">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "users" | "agents" | "matches" | "pve" | "tournaments" | "hill" | "achievements" | "maps" | "announce" | "logs">("dashboard");
   const [dash, setDash] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [agents, setAgents] = useState<any[]>([]);
@@ -41,6 +41,12 @@ export default function Admin() {
   const loadTour = () => fetchAdmin("/tournaments").then(r => setTourData(r.tournaments||[])).catch(() => {});
   const loadHill = () => fetch("/api/v1/hill/history").then(r => r.json()).then(r => setHillData(r.history||[])).catch(() => {});
   const loadAch = () => fetch("/api/v1/achievements").then(r => r.json()).then(r => setAchData(r.achievements||[])).catch(() => {});
+  const [maps, setMaps] = useState<any[]>([]);
+  const [announceData, setAnnData] = useState<any[]>([]);
+  const [logsData, setLogsData] = useState<any[]>([]);
+  const loadMaps = () => fetchAdmin("/admin/maps").then(r => setMaps(r.maps||[])).catch(() => {});
+  const loadAnnounce = () => fetchAdmin("/admin/announcements").then(r => setAnnData(r.announcements||[])).catch(() => {});
+  const loadLogs = () => fetchAdmin("/admin/logs").then(r => setLogsData(r.logs||[])).catch(() => {});
 
   const updateUser = async (id: string, plan: string, role: string) => {
     await fetch(`${API}/admin/users/${id}`, {
@@ -72,6 +78,9 @@ export default function Admin() {
           { k: "tournaments", label: "🏆 锦标赛", icon: Trophy, load: loadTour },
           { k: "hill", label: "⛰️ 山丘", icon: Dumbbell, load: loadHill },
           { k: "achievements", label: "🏅 成就", icon: Star, load: loadAch },
+          { k: "maps", label: "🗺️ 地图", icon: GitBranch, load: loadMaps },
+          { k: "announce", label: "📢 公告", icon: Settings, load: loadAnnounce },
+          { k: "logs", label: "📝 日志", icon: Settings, load: loadLogs },
         ].map(t => (
           <button key={t.k} onClick={() => { setTab(t.k as any); t.load?.(); }}
             className={`px-4 py-2 rounded-lg text-sm transition flex items-center gap-1.5 ${tab === t.k ? "bg-indigo-600 text-white" : "glass-card text-gray-400 hover:text-white"}`}>
@@ -227,6 +236,54 @@ export default function Admin() {
             ))}
           </div>
           {achData.length===0 && <div className="text-center text-gray-500 py-8">暂无成就数据</div>}
+        </div>
+      )}
+
+      {/* 地图管理 */}{tab === "maps" && (
+        <div className="glass-card overflow-hidden">
+          {maps.map((m:any) => (
+            <div key={m.id} className="grid grid-cols-[1fr_80px_80px_120px_80px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm border-b border-arena-border/30">
+              <span className="font-medium">{m.name}</span>
+              <span className="text-center">{m.width}×{m.height}</span>
+              <span className="text-center text-xs">{m.difficulty}</span>
+              <span className="text-center text-xs text-gray-500">{m.creator_name}</span>
+              <button onClick={() => fetchAdmin("/admin/maps/"+m.id).then(()=>loadMaps())} className="text-red-400 text-xs">删除</button>
+            </div>
+          ))}
+          {maps.length===0 && <div className="p-6 text-center text-gray-500">暂无自定义地图</div>}
+        </div>
+      )}
+
+      {/* 公告 */}{tab === "announce" && (
+        <div className="glass-card p-6">
+          <form onSubmit={async e=>{e.preventDefault();const t=(e.target as any).title.value;const c=(e.target as any).content.value;if(!t||!c)return;await fetch('/api/v1/admin/announcements',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.getItem('token')},body:JSON.stringify({title:t,content:c})});loadAnnounce()}} className="flex gap-3 mb-4">
+            <input name="title" placeholder="公告标题" className="flex-1 bg-arena-bg border border-arena-border rounded px-3 py-2 text-sm text-white"/>
+            <input name="content" placeholder="公告内容" className="flex-1 bg-arena-bg border border-arena-border rounded px-3 py-2 text-sm text-white"/>
+            <button type="submit" className="btn-primary text-sm">发布</button>
+          </form>
+          {announceData.map((a:any) => (
+            <div key={a.id} className="bg-arena-bg rounded-lg p-3 mb-2 text-sm">
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-bold">{a.title}</span>
+                <span className={`text-xs px-2 py-0.5 rounded ${a.priority==="high"?"bg-red-900/50 text-red-400":"bg-gray-800 text-gray-400"}`}>{a.priority}</span>
+              </div>
+              <p className="text-gray-400 text-xs">{a.content}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 操作日志 */}{tab === "logs" && (
+        <div className="glass-card overflow-hidden">
+          {logsData.map((l:any) => (
+            <div key={l.id} className="grid grid-cols-[120px_150px_1fr_120px] gap-4 px-6 py-2 hover:bg-white/5 items-center text-xs border-b border-arena-border/30">
+              <span className="text-gray-500">{new Date(l.created_at).toLocaleString()}</span>
+              <span className="font-medium">{l.username}</span>
+              <span>{l.action}</span>
+              <span className="text-gray-500 truncate">{l.detail?.slice(0,30)||""}</span>
+            </div>
+          ))}
+          {logsData.length===0 && <div className="p-6 text-center text-gray-500">暂无操作日志</div>}
         </div>
       )}
     </div>
