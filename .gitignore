@@ -11,3 +11,5 @@ arena-web/node_modules/
 arena-engine/node_modules/
 arena-api/node_modules/
 arena-mcp/node_modules/
+.claude/settings.local.json
+.mcp.json

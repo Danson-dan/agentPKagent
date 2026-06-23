@@ -272,7 +272,8 @@ export class TankBattleMatch {
       { cloak: enemy.status.cloak }
     );
 
-    const meRuntime: any = {
+    // 🔒 使用 Object.create(null) 切断原型链，防止 __proto__/constructor 逃逸
+    const meRuntime: any = Object.assign(Object.create(null), {
       tank: {
         position: [...tank.position],
         direction: tank.direction,
@@ -317,7 +318,7 @@ export class TankBattleMatch {
       speak: (msg: string) => {
         tank.actionQueue.push({ type: "speak", params: [msg] });
       },
-    };
+    });
 
     const enemyRuntime: any = enemyVisible ? {
       tank: {

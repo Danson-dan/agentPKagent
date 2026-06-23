@@ -10,8 +10,15 @@
 
 import { Pool } from "pg";
 
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error("❌ 致命错误: 未设置 DATABASE_URL 环境变量");
+  console.error("   格式: postgresql://user:password@host:port/database");
+  process.exit(1);
+}
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || "postgresql://aevolve:aevolve_dev@localhost:5433/aevolve",
+  connectionString: DATABASE_URL,
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,

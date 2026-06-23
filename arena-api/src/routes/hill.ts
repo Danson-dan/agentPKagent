@@ -68,29 +68,43 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
       tankB: { id: challengerId, name: c.name, code: codeB.rows[0].code, codeVersion: 0, skill: "random" },
     });
 
-    if (replay.result.winner === challengerId) {
-      // 挑战者获胜 → 成为新王，获得奖池
-      await pool.query("UPDATE hill_records SET dethroned_at=NOW() WHERE id=$1", [king.id]);
-      await pool.query(
-        `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, 5)`, [challengerId]
-      );
-      // ELO 奖励
-      await pool.query("UPDATE agents SET elo=elo+$1 WHERE id=$2", [prizePool, challengerId]);
-      await pool.query("UPDATE agents SET elo=GREATEST(elo-$1,0) WHERE id=$2", [prizePool, kingAgentId]);
-      return {
-        message: `🔥 ${c.name} 击败 ${king.name}，加冕为新山丘之王！`,
-        newKing: c.name, prizeEarned: prizePool, defenses: king.defenses,
-      };
-    } else if (replay.result.winner === kingAgentId) {
-      // 王者守住
-      await pool.query("UPDATE hill_records SET prize_pool=$1, defenses=defenses+1 WHERE id=$2", [prizePool, king.id]);
-      return {
-        message: `🛡️ ${king.name} 守住了王座！`,
-        king: king.name, defenses: king.defenses + 1, prizePool,
-      };
-    }
+    // 🔒 事务包裹：保证王座更新 + ELO 变更的原子性
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
 
-    return { message: "平局，王座不变", king: king.name, prizePool };
+      if (replay.result.winner === challengerId) {
+        // 挑战者获胜 → 成为新王，获得奖池
+        await client.query("UPDATE hill_records SET dethroned_at=NOW() WHERE id=$1", [king.id]);
+        await client.query(
+          `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, 5)`, [challengerId]
+        );
+        // 原子 ELO 变更
+        await client.query("UPDATE agents SET elo=GREATEST(elo+$1,0) WHERE id=$2", [prizePool, challengerId]);
+        await client.query("UPDATE agents SET elo=GREATEST(elo-$1,0) WHERE id=$2", [prizePool, kingAgentId]);
+        await client.query("COMMIT");
+        return {
+          message: `🔥 ${c.name} 击败 ${king.name}，加冕为新山丘之王！`,
+          newKing: c.name, prizeEarned: prizePool, defenses: king.defenses,
+        };
+      } else if (replay.result.winner === kingAgentId) {
+        // 王者守住
+        await client.query("UPDATE hill_records SET prize_pool=$1, defenses=defenses+1 WHERE id=$2", [prizePool, king.id]);
+        await client.query("COMMIT");
+        return {
+          message: `🛡️ ${king.name} 守住了王座！`,
+          king: king.name, defenses: king.defenses + 1, prizePool,
+        };
+      }
+
+      await client.query("COMMIT");
+      return { message: "平局，王座不变", king: king.name, prizePool };
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
   });
 
   /** 山丘历史 */

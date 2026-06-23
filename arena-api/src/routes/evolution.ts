@@ -148,31 +148,46 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     const agentId = (request as any).agentId;
     const { code, notes, submittedBy, branch } = body.data;
 
-    // 获取当前版本号
-    const agentResult = await pool.query(
-      "SELECT current_version, elo FROM agents WHERE id = $1", [agentId]
-    );
-    const newVersion = (agentResult.rows[0]?.current_version || 0) + 1;
-    const currentElo = agentResult.rows[0]?.elo || 1000;
+    // 🔒 使用 SELECT FOR UPDATE 锁行，原子递增版本号（防并发竞争）
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const agentResult = await client.query(
+        "SELECT current_version, elo FROM agents WHERE id = $1 FOR UPDATE", [agentId]
+      );
+      const newVersion = (agentResult.rows[0]?.current_version || 0) + 1;
+      const currentElo = agentResult.rows[0]?.elo || 1000;
 
-    // 插入新版本
-    await pool.query(
-      `INSERT INTO versions (agent_id, version_number, code, notes, submitted_by, branch, elo_at_submit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [agentId, newVersion, code, notes, submittedBy, branch, currentElo]
-    );
+      // 插入新版本
+      await client.query(
+        `INSERT INTO versions (agent_id, version_number, code, notes, submitted_by, branch, elo_at_submit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [agentId, newVersion, code, notes, submittedBy, branch, currentElo]
+      );
 
-    // 更新 Agent 当前版本
-    await pool.query(
-      "UPDATE agents SET current_version = $1, status = CASE WHEN status IN ('created','initializing') THEN 'active' ELSE status END, updated_at = NOW() WHERE id = $2",
-      [newVersion, agentId]
-    );
+      // 原子更新 Agent 当前版本
+      await client.query(
+        "UPDATE agents SET current_version = $1, status = CASE WHEN status IN ('created','initializing') THEN 'active' ELSE status END, updated_at = NOW() WHERE id = $2",
+        [newVersion, agentId]
+      );
 
-    return {
-      version: newVersion,
-      branch,
-      message: `版本 v${newVersion} 已发布`,
-    };
+      await client.query("COMMIT");
+
+      return {
+        version: newVersion,
+        branch,
+        message: `版本 v${newVersion} 已发布`,
+      };
+    } catch (e: any) {
+      await client.query("ROLLBACK");
+      // 唯一键冲突 → 版本号重复（极罕见的并发竞争残余）
+      if (e.message?.includes("duplicate key") || e.code === "23505") {
+        return reply.status(409).send({ error: "Conflict", message: "版本号冲突，请重试" });
+      }
+      throw e;
+    } finally {
+      client.release();
+    }
   });
 
   /**

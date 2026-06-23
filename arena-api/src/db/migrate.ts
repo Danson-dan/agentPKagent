@@ -13,7 +13,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { Pool } from "pg";
 
-const DATABASE_URL = process.env.DATABASE_URL || "postgresql://aevolve:aevolve_dev@localhost:5433/aevolve";
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error("❌ 致命错误: 未设置 DATABASE_URL 环境变量");
+  process.exit(1);
+}
 
 async function migrate() {
   const pool = new Pool({ connectionString: DATABASE_URL });

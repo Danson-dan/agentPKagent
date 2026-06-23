@@ -11,27 +11,42 @@
  */
 
 import { FastifyRequest, FastifyReply } from "fastify";
-import { createHash, createCipheriv, createDecipheriv, randomBytes } from "crypto";
+import { createHash, createCipheriv, createDecipheriv, randomBytes, randomInt } from "crypto";
 
-const ENC_KEY = process.env.JWT_SECRET || "aevolve-dev-key-32chr!!";
-// 用 SHA-256 派生 32字节 AES-256 密钥
-function getEncKey(): Buffer { return createHash("sha256").update(ENC_KEY).digest(); }
+// AES 加密密钥 — 从环境变量派生，无硬编码回落
+const AGENT_KEY_SECRET = process.env.AGENT_KEY_SECRET || process.env.JWT_SECRET;
+function getEncKey(): Buffer {
+  if (!AGENT_KEY_SECRET) throw new Error("未设置 AGENT_KEY_SECRET 或 JWT_SECRET 环境变量");
+  return createHash("sha256").update(AGENT_KEY_SECRET).digest();
+}
 
-/** 加密 Agent Key（用于存储，可解密找回） */
+/** 加密 Agent Key — AES-256-GCM（带认证标签） */
 export function encryptKey(plaintext: string): string {
   const key = getEncKey();
   const iv = randomBytes(16);
-  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  return iv.toString("hex") + ":" + encrypted.toString("hex");
+  const authTag = cipher.getAuthTag();
+  // 格式: iv:authTag:encrypted (hex) — GCM格式含认证标签
+  return iv.toString("hex") + ":" + authTag.toString("hex") + ":" + encrypted.toString("hex");
 }
 
-/** 解密 Agent Key */
+/** 解密 Agent Key — 兼容 CBC(旧) 和 GCM(新) */
 export function decryptKey(ciphertext: string): string {
   const key = getEncKey();
-  const [ivHex, encHex] = ciphertext.split(":");
-  const iv = Buffer.from(ivHex, "hex");
-  const encrypted = Buffer.from(encHex, "hex");
+  const parts = ciphertext.split(":");
+  if (parts.length === 3) {
+    // GCM 格式: iv:authTag:encrypted
+    const iv = Buffer.from(parts[0], "hex");
+    const authTag = Buffer.from(parts[1], "hex");
+    const encrypted = Buffer.from(parts[2], "hex");
+    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+  }
+  // 旧 CBC 格式: iv:encrypted (向后兼容)
+  const iv = Buffer.from(parts[0], "hex");
+  const encrypted = Buffer.from(parts[1], "hex");
   const decipher = createDecipheriv("aes-256-cbc", key, iv);
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
 }
@@ -139,11 +154,8 @@ export async function anyAuth(
  */
 export function generateAgentKey(agentId: string): string {
   const prefix = "atk_v1_";
-  const random = Array.from({ length: 32 }, () =>
-    "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"[
-      Math.floor(Math.random() * 62)
-    ]
-  ).join("");
+  const chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const random = Array.from({ length: 32 }, () => chars[randomInt(0, 62)]).join("");
   return prefix + random;
 }
 

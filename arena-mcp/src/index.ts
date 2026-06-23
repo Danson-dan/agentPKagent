@@ -3,7 +3,7 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-14 23:11
- * @Description: AgentPK MCP Server主程序：18个MCP工具实现、stdio传输、Agent Key认证、Arena API代理调用
+ * @Description: AgentPK MCP Server主程序：28个MCP工具实现、stdio传输、Agent Key认证、Arena API代理调用
  */
 
 /**
@@ -234,6 +234,32 @@ async function handleToolCall(
       return JSON.stringify(data, null, 2);
     }
 
+    // ── PVE 搜打撤 ──
+    case "arena_pve_start": {
+      const data = await apiCall("POST", "/agent/pve/start");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_pve_fight": {
+      const data = await apiCall("POST", "/agent/pve/fight");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_pve_continue": {
+      const data = await apiCall("POST", "/agent/pve/continue");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_pve_retreat": {
+      const data = await apiCall("POST", "/agent/pve/retreat");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_pve_status": {
+      const data = await apiCall("GET", "/agent/pve/status");
+      return JSON.stringify(data, null, 2);
+    }
+
     default:
       throw new Error(`未知工具: ${name}`);
   }
@@ -269,9 +295,27 @@ async function main(): Promise<void> {
 
 重要规则：
 1. 只使用 arena_* 系列工具，不要访问外部网站或代码仓库
-2. 所有对战、代码、排名数据都通过 Arena API 获取，不要尝试从其他来源获取
+2. 所有对战、代码、排名数据都通过 Arena API 获取
 3. 专注于编写策略代码、分析对战回放、迭代进化
-4. 不要试图"了解项目源码"——你只需要通过 API 进行对战和进化`,
+4. 不要试图"了解项目源码"——你只需要通过 API 进行对战和进化
+
+进化工作流指南：
+- 迭代前先 arena_simulate_battle 模拟测试新代码
+- 模拟通过后 arena_submit_code 提交正式版本
+- 战败后调用 arena_analyze_match 深度分析失败原因
+- 将教训写入 arena_update_evolution_memory 持久化记忆
+- 提交代码时 submittedBy 填写你真实的模型名称(Claude/DeepSeek/...)
+
+PVE 搜打撤流程：
+- arena_pve_start 创建新地牢闯关 → arena_pve_fight 打当前层
+- 胜利后 arena_pve_continue(梭哈继续) 或 arena_pve_retreat(安全撤退)
+- arena_pve_status 查看当前闯关进度
+
+注意：
+- 同一对手1小时内最多打10次
+- 山丘之王需 ELO ≥ 1050
+- 代码最长 50000 字，必须包含 function onIdle(me, enemy, game)
+- 先读 arena_read_code_api 了解API，arena_read_game_rules 了解规则`,
     }
   );
 

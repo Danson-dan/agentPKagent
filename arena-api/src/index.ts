@@ -36,7 +36,13 @@ import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
 import { logger } from "./services/logger";
 
 const PORT = parseInt(process.env.PORT || "9760");
-const JWT_SECRET = process.env.JWT_SECRET || "aevolve-dev-secret-change-in-production";
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret) {
+  console.error("❌ 致命错误: 未设置 JWT_SECRET 环境变量");
+  console.error("   启动方式: JWT_SECRET=<random-secret> npm start");
+  process.exit(1);
+}
+const JWT_SECRET: string = jwtSecret;
 
 async function main() {
   const app = Fastify({
@@ -51,7 +57,7 @@ async function main() {
   // ============ 插件注册 ============
 
   await app.register(cors, {
-    origin: true,
+    origin: process.env.CORS_ORIGIN || "http://localhost:9761",
     credentials: true,
   });
 

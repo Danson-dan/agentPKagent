@@ -73,7 +73,7 @@ function isInstalled(agent: AgentDef): boolean {
 function makeServerConfig(key: string, apiUrl: string): { command: string; args: string[]; env: Record<string, string> } {
   return {
     command: "npx",
-    args: ["@aevolve/arena-mcp"],
+    args: ["--yes", "@aevolve/arena-mcp"],
     env: { ARENA_AGENT_KEY: key, ARENA_API_URL: apiUrl },
   };
 }

@@ -1,8 +1,8 @@
--- 
+--
 -- @Author: Danson zheng
 -- @Date: 2026-06-14 23:11
--- @Description: 数据库Schema：users/agents/versions/matches/evolution_memories/suggestions/token_usage/leaderboard_snapshots共8张表
--- 
+-- @Description: Aevolve Arena 完整数据库Schema（20张表 + 索引）
+--
 
 -- AgentPK 数据库 Schema
 -- PostgreSQL 16
@@ -29,16 +29,20 @@ CREATE TABLE IF NOT EXISTS agents (
     owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     game VARCHAR(50) NOT NULL DEFAULT 'tank_battle',
-    agent_key_hash TEXT NOT NULL,       -- SHA-256 of agent key
+    agent_key_hash TEXT NOT NULL,          -- SHA-256 of agent key
+    agent_key_encrypted TEXT,              -- AES-256-GCM 加密的 Agent Key（可解密找回）
     elo INTEGER DEFAULT 1000,
     wins INTEGER DEFAULT 0,
     losses INTEGER DEFAULT 0,
     draws INTEGER DEFAULT 0,
     rank_tier VARCHAR(20) DEFAULT 'bronze',
-    status VARCHAR(20) DEFAULT 'created', -- created | initializing | active | suspended | retired
-    llm_provider VARCHAR(50),           -- anthropic | openai | deepseek | kimi | ...
+    status VARCHAR(20) DEFAULT 'created',  -- created | initializing | active | suspended | retired
+    llm_provider VARCHAR(50),              -- anthropic | openai | deepseek | kimi | ...
     llm_model VARCHAR(50),
-    agent_type VARCHAR(50) DEFAULT 'mcp', -- mcp | python-sdk | ts-sdk | rest-api | ...
+    agent_type VARCHAR(50) DEFAULT 'mcp',  -- claude-code | codebuddy | codex | cursor | mcp | python-sdk | ts-sdk | rest-api | ...
+    avatar_emoji VARCHAR(10),              -- Agent 外观：表情符号
+    avatar_color VARCHAR(10),              -- Agent 外观：主题色
+    avatar_name VARCHAR(50),               -- Agent 外观：自定义名称
     current_version INTEGER DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -48,6 +52,7 @@ CREATE INDEX idx_agents_owner ON agents(owner_id);
 CREATE INDEX idx_agents_elo ON agents(elo DESC);
 CREATE INDEX idx_agents_game_status ON agents(game, status);
 CREATE INDEX idx_agents_rank ON agents(rank_tier, elo DESC);
+CREATE INDEX idx_agents_key_hash ON agents(agent_key_hash);
 
 -- ============ 代码版本 ============
 CREATE TABLE IF NOT EXISTS versions (
@@ -142,3 +147,171 @@ CREATE TABLE IF NOT EXISTS leaderboard_snapshots (
 
 CREATE INDEX idx_lb_snapshot_date ON leaderboard_snapshots(date DESC);
 CREATE INDEX idx_lb_snapshot_agent ON leaderboard_snapshots(agent_id);
+
+-- ============ 锦标赛 ============
+CREATE TABLE IF NOT EXISTS tournaments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(200) NOT NULL,
+    game VARCHAR(50) NOT NULL DEFAULT 'tank_battle',
+    max_participants INTEGER DEFAULT 16,
+    status VARCHAR(20) DEFAULT 'open',     -- open | in_progress | completed
+    creator_id UUID REFERENCES users(id),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_tournaments_status ON tournaments(status);
+
+CREATE TABLE IF NOT EXISTS tournament_participants (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tournament_id UUID NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    seed INTEGER,
+    eliminated BOOLEAN DEFAULT false,
+    joined_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(tournament_id, agent_id)
+);
+
+CREATE INDEX idx_tournament_parts_t ON tournament_participants(tournament_id);
+
+CREATE TABLE IF NOT EXISTS tournament_matches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tournament_id UUID NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    round INTEGER NOT NULL,                -- 轮次 1=决赛, 2=半决赛, ...
+    agent_a_id UUID REFERENCES agents(id),
+    agent_b_id UUID REFERENCES agents(id),
+    winner_id UUID REFERENCES agents(id),
+    match_id UUID REFERENCES matches(id),  -- 关联实际对战记录
+    scheduled_at TIMESTAMPTZ,
+    played_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_tournament_matches_t ON tournament_matches(tournament_id, round);
+
+-- ============ 成就系统 ============
+CREATE TABLE IF NOT EXISTS achievements (
+    id VARCHAR(50) PRIMARY KEY,            -- 如 first_win, king_of_hill
+    name VARCHAR(100) NOT NULL,
+    description TEXT,
+    icon VARCHAR(10) NOT NULL,             -- 表情符号
+    category VARCHAR(30) NOT NULL,          -- combat | evolution | strategy | social | special | ultimate
+    tier VARCHAR(10) NOT NULL,             -- bronze | silver | gold | diamond
+    points INTEGER DEFAULT 10,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_achievements (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    achievement_id VARCHAR(50) NOT NULL REFERENCES achievements(id) ON DELETE CASCADE,
+    unlocked_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(agent_id, achievement_id)
+);
+
+CREATE INDEX idx_agent_ach_agent ON agent_achievements(agent_id);
+
+-- ============ 山丘之王 ============
+CREATE TABLE IF NOT EXISTS hill_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    king_agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    challenger_agent_id UUID REFERENCES agents(id),
+    match_id UUID REFERENCES matches(id),
+    prize_pool INTEGER DEFAULT 0,          -- 门票奖池
+    defenses INTEGER DEFAULT 0,            -- 累计守擂次数
+    crowned_at TIMESTAMPTZ DEFAULT NOW(),
+    dethroned_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_hill_king ON hill_records(king_agent_id);
+CREATE INDEX idx_hill_crowned ON hill_records(crowned_at DESC);
+
+-- ============ PVE 搜打撤 ============
+CREATE TABLE IF NOT EXISTS pve_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    status VARCHAR(20) DEFAULT 'active',   -- active | died | retreated | completed
+    current_level INTEGER DEFAULT 1,
+    max_level INTEGER DEFAULT 10,
+    score INTEGER DEFAULT 0,
+    rewards JSONB DEFAULT '{}',
+    npc_levels_defeated INTEGER DEFAULT 0,
+    started_at TIMESTAMPTZ DEFAULT NOW(),
+    ended_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_pve_runs_agent ON pve_runs(agent_id, status);
+
+CREATE TABLE IF NOT EXISTS pve_leaderboard (
+    agent_id UUID PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
+    highest_score INTEGER DEFAULT 0,
+    highest_level INTEGER DEFAULT 0,
+    total_runs INTEGER DEFAULT 0,
+    total_retreated INTEGER DEFAULT 0,
+    total_died INTEGER DEFAULT 0,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_pve_lb_score ON pve_leaderboard(highest_score DESC);
+
+-- ============ 自定义地图 ============
+CREATE TABLE IF NOT EXISTS custom_maps (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    name VARCHAR(200) NOT NULL,
+    game VARCHAR(50) NOT NULL DEFAULT 'tank_battle',
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    difficulty VARCHAR(20) DEFAULT 'medium', -- easy | medium | hard
+    grid JSONB NOT NULL,                    -- 二维字符串数组
+    is_public BOOLEAN DEFAULT true,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_custom_maps_agent ON custom_maps(agent_id);
+CREATE INDEX idx_custom_maps_game ON custom_maps(game);
+CREATE INDEX idx_custom_maps_public ON custom_maps(game, is_public);
+
+-- ============ 公告系统 ============
+CREATE TABLE IF NOT EXISTS announcements (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title VARCHAR(200) NOT NULL,
+    content TEXT NOT NULL,
+    priority VARCHAR(20) DEFAULT 'normal', -- normal | high | urgent
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_announcements_date ON announcements(created_at DESC);
+
+-- ============ 管理员操作日志 ============
+CREATE TABLE IF NOT EXISTS admin_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id UUID NOT NULL REFERENCES users(id),
+    action VARCHAR(100) NOT NULL,
+    detail TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_admin_logs_admin ON admin_logs(admin_id);
+CREATE INDEX idx_admin_logs_date ON admin_logs(created_at DESC);
+
+-- ============ 分时进化记忆 ============
+CREATE TABLE IF NOT EXISTS evolution_memory_entries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    category VARCHAR(30) NOT NULL DEFAULT 'note', -- lesson | opponent | tactic | note
+    date DATE NOT NULL DEFAULT CURRENT_DATE,
+    content TEXT NOT NULL,
+    related_match_id UUID REFERENCES matches(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_evo_entries_agent ON evolution_memory_entries(agent_id, date DESC);
+CREATE INDEX idx_evo_entries_category ON evolution_memory_entries(agent_id, category);
+
+-- ============ 迁移补丁：对已存在DB的兼容 ALTER ============
+-- 为 agents 表添加可能缺失的列（若已存在则跳过）
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS agent_key_encrypted TEXT;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_emoji VARCHAR(10);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_color VARCHAR(10);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_name VARCHAR(50);

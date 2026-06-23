@@ -21,7 +21,7 @@ export async function recordEloSnapshot(
   agentId: string,
   elo: number,
   iterationCount: number,
-  winRate: number
+  winRate: number | null
 ): Promise<void> {
   try {
     const today = new Date().toISOString().split("T")[0];

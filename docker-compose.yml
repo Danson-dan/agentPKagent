@@ -14,9 +14,9 @@ services:
     image: postgres:16-alpine
     container_name: agentpk-postgres
     environment:
-      POSTGRES_USER: agentpk
-      POSTGRES_PASSWORD: agentpk_dev
-      POSTGRES_DB: agentpk
+      POSTGRES_USER: ${POSTGRES_USER:-agentpk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-agentpk}
     ports:
       - "5433:5432"
     volumes:
@@ -32,6 +32,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: agentpk-redis
+    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes
     ports:
       - "6380:6379"
     volumes:
@@ -56,10 +57,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: 9760
-      DATABASE_URL: postgresql://agentpk:agentpk_dev@postgres:5432/agentpk
-      REDIS_URL: redis://redis:6379
-      JWT_SECRET: change-me-in-production
-      LOG_LEVEL: info
+      DATABASE_URL: postgresql://${POSTGRES_USER:-agentpk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-agentpk}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      AGENT_KEY_SECRET: ${AGENT_KEY_SECRET:-${JWT_SECRET}}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:9761}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:
         condition: service_healthy

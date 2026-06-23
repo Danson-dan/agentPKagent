@@ -1,17 +1,19 @@
 /**
  * @Author: Danson zheng
- * @Date: 2026-06-14 23:11
- * @Description: JS沙盒执行器：安全编译Agent代码、禁用危险全局对象、100ms超时保护、new Function隔离
- */
-
-/**
- * JS 沙盒执行器
- * 安全地执行 Agent 提交的坦克控制代码
+ * @Date: 2026-06-23
+ * @Description: JS沙盒执行器：vm.compileFunction隔离 + 全面危险全局封禁 + 100ms超时保护
  *
- * 注：生产环境应使用 isolated-vm，MVP 阶段先用 VM2 兼容方案。
- * 这里实现一个受控的 eval-based 沙盒，限制执行时间和内存。
+ * 安全层级：
+ *   1. 字符串黑名单 — 阻止明显的危险符号
+ *   2. vm.compileFunction + sandboxed context — 隔绝 process/require/global
+ *   3. codeGeneration: { strings: false } — 禁用 eval/Function 二次编译
+ *   4. "use strict" — this === undefined，阻止全局对象泄露
+ *
+ * 已知限制：同步死循环(while(1){})会阻塞事件循环。
+ * 生产环境彻底解决方案：isolated-vm 或 worker_threads + 进程隔离。
  */
 
+import * as vm from "node:vm";
 import { OnIdleFunction, TankRuntime, EnemyInfo, GameState } from "./types";
 
 /** 沙盒执行结果 */
@@ -23,8 +25,8 @@ export interface SandboxResult {
 
 /** 沙盒配置 */
 export interface SandboxConfig {
-  timeoutMs: number;     // 单次 onIdle 调用最大执行时间
-  maxCodeLength: number; // 代码最大长度
+  timeoutMs: number;
+  maxCodeLength: number;
 }
 
 const DEFAULT_CONFIG: SandboxConfig = {
@@ -32,9 +34,58 @@ const DEFAULT_CONFIG: SandboxConfig = {
   maxCodeLength: 50000,
 };
 
+/** 创建沙盒化 VM 上下文 — 仅包含安全的全局对象 */
+function createSandboxContext() {
+  const sandbox: Record<string, unknown> = {
+    // 安全的内置对象（无 process/require/global/console/fetch 等）
+    Math: Object.freeze({ ...Math }),
+    JSON,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    Map,
+    Set,
+    WeakMap,
+    WeakSet,
+    Date,
+    RegExp,
+    Error,
+    Symbol,
+    BigInt,
+    Int8Array,
+    Uint8Array,
+    Uint8ClampedArray,
+    Int16Array,
+    Uint16Array,
+    Int32Array,
+    Uint32Array,
+    Float32Array,
+    Float64Array,
+    ArrayBuffer,
+    DataView,
+    NaN,
+    Infinity,
+    undefined,
+    // speak/print 缓冲区由 compileAgentCode 注入
+  };
+  return vm.createContext(sandbox, {
+    name: "agent sandbox",
+    codeGeneration: {
+      strings: false,  // 禁止 eval()
+      wasm: false,     // 禁止 WebAssembly
+    },
+  });
+}
+
 /**
  * 编译 Agent 代码
- * 返回编译后的 onIdle 函数，或错误信息
+ * vm.compileFunction 在沙盒上下文中编译，隔绝 Node.js 危险全局对象
  */
 export function compileAgentCode(
   code: string,
@@ -60,37 +111,76 @@ export function compileAgentCode(
     };
   }
 
-  // 禁用危险的全局对象
-  const dangerousGlobals = [
-    "require", "import", "fetch", "XMLHttpRequest",
-    "setTimeout", "setInterval", "process", "global",
-    "globalThis", "window", "document", "console",
-    "WebSocket", "EventSource",
+  // 🔥 全面危险符号黑名单（含原型链逃逸路径）
+  const dangerousPatterns = [
+    // Node.js / 浏览器危险全局
+    "require", "import(", "fetch", "XMLHttpRequest",
+    "setTimeout", "setInterval", "setImmediate",
+    "process", "globalThis", "global",
+    "window", "document", "self",
+    "console",
+    "WebSocket", "EventSource", "Worker",
+
+    // 逃逸路径
+    "__proto__", "prototype.",
+    "constructor.", "constructor[",
+    ".constructor(", ".constructor=",
+
+    // 二次编译
+    "Function(", "eval(",
+    "Proxy(", "Reflect",
+
+    // 文件/网络
+    "fs.", "child_process", "require.resolve",
+    "importScripts", "postMessage",
   ];
 
-  for (const global of dangerousGlobals) {
-    if (code.includes(global)) {
+  for (const pattern of dangerousPatterns) {
+    if (code.includes(pattern)) {
       return {
         success: false,
-        error: `代码包含禁用的全局对象: ${global}`,
+        error: `代码包含禁用的符号: ${pattern}`,
+        errorType: "parse",
+      };
+    }
+  }
+
+  // 🔥 死循环检测（常见模式）
+  const infiniteLoopPatterns = [
+    /\bwhile\s*\(\s*true\s*\)/,
+    /\bwhile\s*\(\s*1\s*\)/,
+    /\bfor\s*\(\s*;\s*;\s*\)/,
+    /\bfor\s*\(\s*;\s*;\s*;\s*\)/,
+  ];
+  for (const re of infiniteLoopPatterns) {
+    if (re.test(code)) {
+      return {
+        success: false,
+        error: "代码包含明显的死循环模式（while(true)/for(;;)），请使用有限循环",
         errorType: "parse",
       };
     }
   }
 
   try {
-    // 编译代码，注入允许的辅助函数，通过 return 导出
+    // 构建包裹代码 — 注入 speak/print 辅助函数
     const wrappedCode = `
+      "use strict";
       var __speakBuffer = [];
-      function speak(msg) { __speakBuffer.push(msg); }
-      function print(msg) { __speakBuffer.push(msg); }
+      var speak = function(msg) { __speakBuffer.push(msg); };
+      var print = function(msg) { __speakBuffer.push(msg); };
 
       ${code}
 
       return { onIdle: onIdle, getSpeakBuffer: function() { return __speakBuffer; } };
     `;
 
-    const compiled = new Function(wrappedCode);
+    // 🔥 使用 vm.compileFunction 在沙盒上下文中编译
+    const ctx = createSandboxContext();
+    const compiled = vm.compileFunction(wrappedCode, [], {
+      parsingContext: ctx,
+    });
+
     const result = compiled();
 
     if (typeof result?.onIdle !== "function") {
@@ -116,8 +206,10 @@ export function compileAgentCode(
 }
 
 /**
- * 安全执行 onIdle 函数
- * 带超时保护
+ * 安全执行 onIdle 函数（带超时保护）
+ *
+ * 注：setTimeout 无法终止同步死循环。
+ * 彻底防护需 isolated-vm 或 worker_threads 进程隔离。
  */
 export async function executeOnIdle(
   fn: OnIdleFunction,

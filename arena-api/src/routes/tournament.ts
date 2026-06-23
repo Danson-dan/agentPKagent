@@ -36,6 +36,17 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as any;
     const agentId = (req as any).agentId;
     try {
+      // 🔒 检查锦标赛状态（仅 open 状态可报名）
+      const t = await pool.query("SELECT status, max_participants FROM tournaments WHERE id=$1", [id]);
+      if (!t.rows[0]) return reply.status(404).send({ error: "Not Found", message: "锦标赛不存在" });
+      if (t.rows[0].status !== "open") return reply.status(400).send({ error: "锦标赛已开始或已结束，无法报名" });
+
+      // 检查人数上限
+      const count = await pool.query("SELECT COUNT(*) as c FROM tournament_participants WHERE tournament_id=$1", [id]);
+      if (parseInt(count.rows[0].c) >= t.rows[0].max_participants) {
+        return reply.status(400).send({ error: "锦标赛已满员" });
+      }
+
       await pool.query(
         "INSERT INTO tournament_participants (tournament_id, agent_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
         [id, agentId]

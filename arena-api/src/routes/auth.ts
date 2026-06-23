@@ -15,7 +15,10 @@ import bcrypt from "bcryptjs";
 const registerSchema = z.object({
   username: z.string().min(2).max(50),
   email: z.string().email().max(255),
-  password: z.string().min(6).max(100),
+  password: z.string().min(8, "密码至少8位").max(100)
+    .refine(p => /[A-Z]/.test(p), "密码需包含至少一个大写字母")
+    .refine(p => /[a-z]/.test(p), "密码需包含至少一个小写字母")
+    .refine(p => /[0-9]/.test(p), "密码需包含至少一个数字"),
 });
 
 const loginSchema = z.object({
@@ -45,7 +48,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(409).send({ error: "Conflict", message: "用户名或邮箱已存在" });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
     const result = await pool.query(
       `INSERT INTO users (username, email, password_hash)
        VALUES ($1, $2, $3)
@@ -54,7 +57,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     );
 
     const user = result.rows[0];
-    const token = app.jwt.sign({ id: user.id, username: user.username });
+    const token = app.jwt.sign({ id: user.id, username: user.username }, { expiresIn: "7d" });
 
     return reply.status(201).send({
       user: {
@@ -95,7 +98,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(401).send({ error: "Unauthorized", message: "邮箱或密码错误" });
     }
 
-    const token = app.jwt.sign({ id: user.id, username: user.username });
+    const token = app.jwt.sign({ id: user.id, username: user.username }, { expiresIn: "7d" });
 
     return {
       user: {

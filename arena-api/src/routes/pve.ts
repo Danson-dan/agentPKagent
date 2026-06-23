@@ -21,6 +21,12 @@ function getNPCForLevel(level: number) { const keys = Object.keys(NPC_CODES).map
 /** 随机道具 */
 const ITEMS = ["⭐ 星星x3","❤️ 回血","⚡ 速度加成","💥 子弹强化","🛡️ 临时护盾","🎯 技能刷新","💰 双倍积分","🎁 神秘宝箱"];
 
+/** 🔒 PVE 操作加锁 — 防止同一Agent并发闯关 */
+async function acquirePveLock(client: any, agentId: string): Promise<boolean> {
+  const r = await client.query("SELECT pg_try_advisory_lock(hashtext($1))", ["pve_" + agentId]);
+  return r.rows[0].pg_try_advisory_lock;
+}
+
 export async function pveRoutes(app: FastifyInstance): Promise<void> {
   /** 开始 PVE 闯关 */
   app.post("/api/v1/agent/pve/start", { preHandler: [app.agentAuth] }, async (req, reply) => {
@@ -38,44 +44,54 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   /** 挑战当前层 */
   app.post("/api/v1/agent/pve/fight", { preHandler: [app.agentAuth] }, async (req, reply) => {
     const agentId = (req as any).agentId;
-    const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
-    if (!run.rows[0]) return reply.status(400).send({ error: "没有进行中的PVE闯关，请先 POST /agent/pve/start" });
 
-    const r = run.rows[0];
-    if (r.current_level > r.max_level) return reply.status(400).send({ error: "你已通关全部10层！" });
+    // 🔒 获取 PVE 锁（防止并发刷关）
+    const client = await pool.connect();
+    try {
+      const locked = await acquirePveLock(client, agentId);
+      if (!locked) return reply.status(429).send({ error: "你有一个PVE操作正在进行中，请稍后再试" });
 
-    const npc = getNPCForLevel(r.current_level);
-    const agent = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
-    if (!agent.rows[0]) return reply.status(400).send({ error: "请先提交代码" });
+      const run = await client.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
+      if (!run.rows[0]) return reply.status(400).send({ error: "没有进行中的PVE闯关，请先 POST /agent/pve/start" });
 
-    const replay = await runTankBattle({
-      game: "tank_battle", mapSeed: Date.now(), maxFrames: 400,
-      tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: "shield" },
-      tankB: { id: "npc", name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
-    });
+      const r = run.rows[0];
+      if (r.current_level > r.max_level) return reply.status(400).send({ error: "你已通关全部10层！" });
 
-    if (replay.result.winner === agentId) {
-      // 获胜 → 获得奖励
-      const stars = (r.current_level * 2) + Math.floor(Math.random() * 3);
-      const item = ITEMS[Math.floor(Math.random() * ITEMS.length)];
-      const score = stars * r.current_level;
+      const npc = getNPCForLevel(r.current_level);
+      const agent = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
+      if (!agent.rows[0]) return reply.status(400).send({ error: "请先提交代码" });
 
-      await pool.query(
-        `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3 WHERE id=$4`,
-        [stars, JSON.stringify([item]), score, r.id]
-      );
+      const replay = await runTankBattle({
+        game: "tank_battle", mapSeed: Date.now(), maxFrames: 400,
+        tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: "shield" },
+        tankB: { id: "npc", name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
+      });
 
-      return {
-        result: "win", level: r.current_level, npc: npc.name,
-        reward: { stars, item },
-        score, totalScore: r.total_score + score,
-        next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
-      };
-    } else {
-      // 失败 → 全部丢失
-      await pool.query(`UPDATE pve_runs SET status='died', ended_at=NOW() WHERE id=$1`, [r.id]);
-      await pool.query(`INSERT INTO pve_leaderboard (agent_id, total_runs, total_died) VALUES ($1,1,1) ON CONFLICT (agent_id) DO UPDATE SET total_runs=pve_leaderboard.total_runs+1, total_died=pve_leaderboard.total_died+1`, [agentId]);
-      return { result: "loss", died: true, message: `💀 在第${r.current_level}层阵亡！所有物资遗失。`, lostStars: r.stars_collected };
+      if (replay.result.winner === agentId) {
+        // 获胜 → 获得奖励
+        const stars = (r.current_level * 2) + Math.floor(Math.random() * 3);
+        const item = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+        const score = stars * r.current_level;
+
+        await client.query(
+          `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3 WHERE id=$4`,
+          [stars, JSON.stringify([item]), score, r.id]
+        );
+
+        return {
+          result: "win", level: r.current_level, npc: npc.name,
+          reward: { stars, item },
+          score, totalScore: r.total_score + score,
+          next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
+        };
+      } else {
+        // 失败 → 全部丢失
+        await client.query(`UPDATE pve_runs SET status='died', ended_at=NOW() WHERE id=$1`, [r.id]);
+        await client.query(`INSERT INTO pve_leaderboard (agent_id, total_runs, total_died) VALUES ($1,1,1) ON CONFLICT (agent_id) DO UPDATE SET total_runs=pve_leaderboard.total_runs+1, total_died=pve_leaderboard.total_died+1`, [agentId]);
+        return { result: "loss", died: true, message: `💀 在第${r.current_level}层阵亡！所有物资遗失。`, lostStars: r.stars_collected };
+      }
+    } finally {
+      client.release();
     }
   });
 

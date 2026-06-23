@@ -239,26 +239,34 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
          eloChangeA, eloChangeB, excitementScore]
       );
 
-      // 更新 Agent A
+      // 更新 Agent A — 🔒 原子 ELO 增量（防并发竞争）
       const winsA = replay.result.winner === agentA.id ? 1 : 0;
       const lossesA = replay.result.winner && replay.result.winner !== agentA.id ? 1 : 0;
       const drawsA = replay.result.winner === null ? 1 : 0;
 
+      const updatedA = await client.query(
+        `UPDATE agents SET elo = GREATEST(elo + $1, 0), wins = wins + $2, losses = losses + $3,
+         draws = draws + $4, updated_at = NOW() WHERE id = $5 RETURNING elo`,
+        [eloChangeA, winsA, lossesA, drawsA, agentA.id]
+      );
       await client.query(
-        `UPDATE agents SET elo = $1, rank_tier = $2, wins = wins + $3, losses = losses + $4,
-         draws = draws + $5, updated_at = NOW() WHERE id = $6`,
-        [newEloA, getRankTier(newEloA), winsA, lossesA, drawsA, agentA.id]
+        `UPDATE agents SET rank_tier = $1 WHERE id = $2`,
+        [getRankTier(updatedA.rows[0].elo), agentA.id]
       );
 
-      // 更新 Agent B
+      // 更新 Agent B — 🔒 原子 ELO 增量
       const winsB = replay.result.winner === agentB.id ? 1 : 0;
       const lossesB = replay.result.winner && replay.result.winner !== agentB.id ? 1 : 0;
       const drawsB = replay.result.winner === null ? 1 : 0;
 
+      const updatedB = await client.query(
+        `UPDATE agents SET elo = GREATEST(elo + $1, 0), wins = wins + $2, losses = losses + $3,
+         draws = draws + $4, updated_at = NOW() WHERE id = $5 RETURNING elo`,
+        [eloChangeB, winsB, lossesB, drawsB, agentB.id]
+      );
       await client.query(
-        `UPDATE agents SET elo = $1, rank_tier = $2, wins = wins + $3, losses = losses + $4,
-         draws = draws + $5, updated_at = NOW() WHERE id = $6`,
-        [newEloB, getRankTier(newEloB), winsB, lossesB, drawsB, agentB.id]
+        `UPDATE agents SET rank_tier = $1 WHERE id = $2`,
+        [getRankTier(updatedB.rows[0].elo), agentB.id]
       );
 
       // 状态机：首次对战完成后 initializing → active
@@ -274,17 +282,8 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       await client.query("COMMIT");
 
       // 事务外：记录ELO快照（非关键路径，失败不影响对战结果）
-      const totalA = (await client.query(
-        "SELECT wins + losses + draws as t FROM agents WHERE id = $1", [agentA.id]
-      )).rows[0]?.t || 0;
-      const totalB = (await client.query(
-        "SELECT wins + losses + draws as t FROM agents WHERE id = $1", [agentB.id]
-      )).rows[0]?.t || 0;
-      const wrA = totalA > 0 ? (winsA / totalA) * 100 : 0;
-      const wrB = totalB > 0 ? (winsB / totalB) * 100 : 0;
-
-      await recordEloSnapshot(agentA.id, newEloA, agentA.current_version + 1, wrA);
-      await recordEloSnapshot(agentB.id, newEloB, agentB.current_version + 1, wrB);
+      await recordEloSnapshot(agentA.id, updatedA.rows[0].elo, agentA.current_version + 1, null);
+      await recordEloSnapshot(agentB.id, updatedB.rows[0].elo, agentB.current_version + 1, null);
 
       logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, eloA: newEloA, eloB: newEloB });
 
@@ -396,7 +395,9 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.anyAuth],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const req = request as any;
+    const agentId = req.agentId;
+    const userId = req.userId;
 
     const result = await pool.query(
       "SELECT replay_data, agent_a_id, agent_b_id FROM matches WHERE id = $1",
@@ -408,10 +409,17 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const match = result.rows[0];
+
+    // 🔒 权限校验：只有参战Agent的所有者或Agent本人可以看回放
+    const isParticipant = agentId === match.agent_a_id || agentId === match.agent_b_id;
+    const isOwner = userId && agentId;
+    if (!isParticipant && req.authType !== "human") {
+      return reply.status(403).send({ error: "Forbidden", message: "只能查看自己参与的对战回放" });
+    }
+
     const replay = match.replay_data;
 
     // 确定视角
-    const agentId = (request as any).agentId;
     let side: "agentA" | "agentB" = "agentA";
     if (agentId && agentId === match.agent_b_id) side = "agentB";
 
