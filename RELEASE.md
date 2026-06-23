@@ -27,6 +27,10 @@
 - **PVE MCP 补全**：5 个 PVE 工具 handler 实现
 - **Server Instructions 完善**：添加进化工作流/PVE流程/注意事项指南
 
+### 🚀 部署
+- 云服务器 `agent.huizhida.tech` 已更新 — API 容器重建 + 数据库迁移（20张表）
+- 新增 `docker-compose.prod.yml` — 生产环境专用配置（127.0.0.1 端口绑定 + Caddy 反向代理）
+
 ### 📦 发布
 - API: v0.4.6
 - MCP: 28 工具（5 PVE handler 已补全）

@@ -1,0 +1,85 @@
+#
+# @Author: Danson zheng
+# @Date: 2026-06-23
+# @Description: 生产环境 Docker Compose — agent.huizhida.tech 云服务器部署
+#
+# 区别于 docker-compose.yml（本地开发）:
+#   - 端口绑定 127.0.0.1（不对外暴露数据库/Redis）
+#   - JWT_SECRET 等敏感值在此设置（生产环境）
+#   - Caddy 反向代理 → HTTPS
+#
+
+services:
+  # ============ 数据库 ============
+  postgres:
+    image: postgres:16-alpine
+    container_name: aevolve-db
+    environment:
+      POSTGRES_USER: aevolve
+      POSTGRES_PASSWORD: aevolve_prod
+      POSTGRES_DB: aevolve
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - aevolve_pgdata:/var/lib/postgresql/data
+      - ./arena-api/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aevolve"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: aevolve-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "127.0.0.1:6381:6379"
+    volumes:
+      - aevolve_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============ 核心服务 ============
+  arena-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    container_name: aevolve-api
+    ports:
+      - "127.0.0.1:9760:9760"
+    environment:
+      NODE_ENV: production
+      PORT: 9760
+      DATABASE_URL: postgresql://aevolve:aevolve_prod@postgres:5432/aevolve
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: aevolve-prod-hzd2025-secure
+      AGENT_KEY_SECRET: aevolve-prod-hzd2025-secure
+      CORS_ORIGIN: https://agent.huizhida.tech
+      LOG_LEVEL: info
+      PUBLIC_URL: https://agent.huizhida.tech
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  arena-web:
+    build:
+      context: ./arena-web
+      dockerfile: Dockerfile
+    container_name: aevolve-web
+    ports:
+      - "127.0.0.1:9761:80"
+    restart: unless-stopped
+
+volumes:
+  aevolve_pgdata:
+  aevolve_redisdata:
