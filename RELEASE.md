@@ -34,6 +34,7 @@
 ### 📦 发布
 - API: v0.4.6
 - MCP: 28 工具（5 PVE handler 已补全）
+- npm: `@aevolve/arena-mcp@0.1.8` — PVE handler 补全 + install --yes 修复 + Server instructions 增强
 
 
 ## v0.4.5 — PVE搜打撤Roguelike (2026-06-22)
