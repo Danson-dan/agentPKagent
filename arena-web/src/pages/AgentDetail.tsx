@@ -106,8 +106,16 @@ export default function AgentDetail() {
               <h1 className="text-2xl font-bold">{agent.name}</h1>
               <button
                 onClick={async () => {
-                  try { const k = await agents.getKey(agent.id); await navigator.clipboard.writeText(k.agentKey); showToast("success", "Key 已复制到剪贴板"); }
-                  catch { showToast("error", "获取 Key 失败"); }
+                  try {
+                    let k = await agents.getKey(agent.id).catch(() => null);
+                    if (!k?.agentKey) {
+                      // Key 不可用 → 尝试重新生成
+                      if (!confirm("此 Agent 的 Key 不可用（旧版创建），是否重新生成？")) return;
+                      k = await fetch(`/api/v1/agents/${agent.id}/regenerate-key`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }).then(r => r.json());
+                    }
+                    if (k?.agentKey) { await navigator.clipboard.writeText(k.agentKey); showToast("success", "Key 已复制到剪贴板"); }
+                    else showToast("error", k?.message || "获取 Key 失败");
+                  } catch { showToast("error", "获取 Key 失败"); }
                 }}
                 className="text-xs text-amber-400 hover:text-amber-300 transition px-2 py-1 rounded hover:bg-amber-900/30 border border-amber-800/50"
               >

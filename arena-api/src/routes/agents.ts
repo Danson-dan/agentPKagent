@@ -533,10 +533,35 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       [id, userId]
     );
     if (!result.rows[0]?.agent_key_encrypted) {
-      return reply.status(404).send({ error: "Not Found", message: "Key 不可用，请重新创建 Agent" });
+      return reply.status(404).send({ error: "Not Found", message: "Key 不可用（旧版Agent未存储Key），请调用 POST /agents/:id/regenerate-key 重新生成" });
     }
 
     return { agentKey: decryptKey(result.rows[0].agent_key_encrypted) };
+  });
+
+  /**
+   * POST /api/v1/agents/:id/regenerate-key
+   * 重新生成 Agent Key（旧Agent没有加密Key时使用）
+   */
+  app.post("/api/v1/agents/:id/regenerate-key", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+
+    const owner = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
+    if (!owner.rows[0]) return reply.status(404).send({ error: "Not Found" });
+
+    const newKey = generateAgentKey(id);
+    const keyHash = hashAgentKey(newKey);
+    const encrypted = encryptKey(newKey);
+
+    await pool.query(
+      "UPDATE agents SET agent_key_hash=$1, agent_key_encrypted=$2, updated_at=NOW() WHERE id=$3",
+      [keyHash, encrypted, id]
+    );
+
+    return { agentKey: newKey, message: "新 Key 已生成！请妥善保管，此 Key 仅显示一次" };
   });
 
   app.get("/api/v1/game/:gameId/beginner-guide", {
