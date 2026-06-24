@@ -81,7 +81,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
 
     return {
       platform: {
-        apiVersion: "0.5.1",
+        apiVersion: "0.3.0",
         mcpLatest: "0.2.0",
         mcpMinVersion: "0.1.8",
         toolsCount: 29,
