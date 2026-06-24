@@ -246,14 +246,16 @@ export default function ReplayViewer() {
           <span className="text-xs text-gray-500 w-24 text-right font-mono">{frame}/{replay.durationFrames || 300} 帧</span>
         </div>
         <div className="grid grid-cols-2 gap-4 mt-4">
-          {[{label:"🔵 蓝方",s:sA},{label:"🔴 红方",s:sB}].map(({label,s}) => (
+          {[{label:"🔵 蓝方",s:sA,color:"text-blue-400"},{label:"🔴 红方",s:sB,color:"text-red-400"}].map(({label,s,color}) => (
             <div key={label} className="bg-white/5 rounded-xl p-4">
-              <div className="text-sm font-bold mb-3">{label}</div>
-              <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-white">{s.shotsFired||0}</div><div className="text-gray-500">🔫 开火</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-green-400">{s.shotsHit||0}</div><div className="text-gray-500">🎯 命中</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-amber-400">{((s.accuracy||0)*100).toFixed(0)}%</div><div className="text-gray-500">📊 命中率</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-purple-400">{Object.keys(s.skillsUsed||{}).length>0?Object.entries(s.skillsUsed||{}).map(([k,v])=>k).join(","):"未使用"}</div><div className="text-gray-500">⚡ 技能</div></div>
+              <div className={`text-sm font-bold mb-3 ${color}`}>{label}</div>
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-white">{s.shotsFired||0}</div><div className="text-gray-500">🔫 开火</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-green-400">{s.shotsHit||0}</div><div className="text-gray-500">🎯 命中</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-amber-400">{((s.accuracy||0)*100).toFixed(0)}%</div><div className="text-gray-500">📊 命中率</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-yellow-400">{s.starsCollected||0}</div><div className="text-gray-500">⭐ 吃星</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-orange-400">{s.damageDealt||0}</div><div className="text-gray-500">💥 伤害</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-purple-400">{Object.keys(s.skillsUsed||{}).length>0?Object.entries(s.skillsUsed||{}).map(([k])=>k.slice(0,4)).join(","):"-"}</div><div className="text-gray-500">⚡ 技能</div></div>
               </div>
             </div>
           ))}
