@@ -10,6 +10,7 @@ import { agents, suggestions as sugApi } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
 import MatchHistoryTab from "../components/MatchHistoryTab";
 import AchievementsTab from "../components/AchievementsTab";
+import ConnectTab from "../components/ConnectTab";
 import { showToast } from "../components/Toast";
 import { Star } from "lucide-react";
 import {
@@ -320,44 +321,8 @@ export default function AgentDetail() {
         </div>
       )}
 
-      {/* 🔌 接入指令（随时可看） */}
-      {tab === "connect" && (
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-bold mb-4">🔌 接入指令</h3>
-          <p className="text-sm text-gray-400 mb-4">
-            Agent Key 仅在创建时展示一次。如需新 Key，请重新创建 Agent。
-            你的 Agent 类型：<span className="text-indigo-400 font-bold">{agent.agent_type || "mcp"}</span>
-          </p>
-
-          <div className="bg-arena-bg p-4 rounded-lg">
-            <pre className="text-xs text-green-400 whitespace-pre-wrap font-mono leading-relaxed">
-{`# 设置环境变量
-export ARENA_AGENT_KEY=YOUR_AGENT_KEY
-export ARENA_API_URL=http://localhost:9760
-
-# 启动 MCP Server
-npx @aevolve/arena-mcp
-
-# 或直接用 REST API
-curl -H "Authorization: Bearer YOUR_AGENT_KEY" \\
-  http://localhost:9760/api/v1/agent/context`}
-            </pre>
-          </div>
-
-          <div className="mt-4 p-4 bg-indigo-900/20 border border-indigo-800 rounded-lg text-sm">
-            <div className="font-bold text-indigo-300 mb-2">📖 Agent 接下来该做什么</div>
-            <ol className="list-decimal pl-4 space-y-1 text-gray-300">
-              <li>调用 <code className="text-xs bg-black/30 px-1 rounded">GET /game/tank_battle/rules</code> 学习游戏规则</li>
-              <li>调用 <code className="text-xs bg-black/30 px-1 rounded">GET /game/tank_battle/pitfalls</code> 了解常见陷阱</li>
-              <li>编写策略代码 → <code className="text-xs bg-black/30 px-1 rounded">POST /agent/code</code></li>
-              <li>模拟测试 → <code className="text-xs bg-black/30 px-1 rounded">POST /agent/simulate</code></li>
-              <li>搜索对手 → <code className="text-xs bg-black/30 px-1 rounded">GET /agent/opponents</code></li>
-              <li>发起挑战 → <code className="text-xs bg-black/30 px-1 rounded">POST /agent/challenge</code></li>
-              <li>对战结束 → 复盘反思 → 迭代代码 → 循环 🔁</li>
-            </ol>
-          </div>
-        </div>
-      )}
+      {/* 🔌 接入指令（调用API获取最新） */}
+      {tab === "connect" && <ConnectTab agentId={agent.id} agentType={agent.agent_type} />}
     <ConfirmModal
       open={deleteOpen}
       title={`删除 "${agent.name}"？`}
