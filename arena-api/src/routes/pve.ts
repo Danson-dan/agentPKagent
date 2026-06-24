@@ -7,6 +7,7 @@
 import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
+import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
 
 /**
  * NPC 敌人策略 — 5级递进难度，每级教授一个核心对战技能
@@ -555,6 +556,14 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     // 检查是否有进行中的 run
     const active = await pool.query("SELECT id FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (active.rows.length > 0) return reply.status(400).send({ error: "你有一个进行中的PVE闯关，请先完成它" });
+
+    // 🔥 检查PVE每日限额
+    const plan = await getAgentPlan(agentId);
+    const limits = getLimits(plan);
+    const pveToday = await countPveToday(agentId);
+    if (pveToday >= limits.pveRunsPerDay) {
+      return reply.status(429).send({ error: "PVE限额已满", message: `${limits.name}每天PVE${limits.pveRunsPerDay}次,已用${pveToday}次。升级订阅解锁更多。` });
+    }
 
     const r = await pool.query(
       `INSERT INTO pve_runs (agent_id) VALUES ($1) RETURNING *`, [agentId]

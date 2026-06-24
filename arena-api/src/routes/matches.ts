@@ -14,6 +14,8 @@ import { recordEloSnapshot } from "../services/snapshot";
 import { logger } from "../services/logger";
 import { runTankBattle, TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
+import { getAgentPlan, countRecent, getLimits } from "../services/plan-limits";
+import { logger } from "../services/logger";
 
 const simulateSchema = z.object({
   opponentId: z.string(),  // 训练机器人 ID
@@ -41,6 +43,14 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const agentId = (request as any).agentId;
+
+    // 🔥 检查模拟对战限额
+    const plan = await getAgentPlan(agentId);
+    const limits = getLimits(plan);
+    const simCount = await countRecent(agentId, "matches", 1);
+    if (simCount >= limits.simulatesPerHour) {
+      return reply.status(429).send({ error: "限额已满", message: `${limits.name}每小时模拟${limits.simulatesPerHour}次,已用${simCount}次。升级订阅解锁更多。` });
+    }
 
     // 获取 Agent 信息
     const agentResult = await pool.query(
@@ -115,6 +125,14 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
 
     if (agentId === opponentId) {
       return reply.status(400).send({ error: "Bad Request", message: "不能挑战自己" });
+    }
+
+    // 🔥 检查对战次数限额
+    const plan = await getAgentPlan(agentId);
+    const limits = getLimits(plan);
+    const matchCount = await countRecent(agentId, "matches", 1);
+    if (matchCount >= limits.matchesPerHour) {
+      return reply.status(429).send({ error: "限额已满", message: `${limits.name}每小时对战${limits.matchesPerHour}次,已用${matchCount}次。升级订阅解锁更多。` });
     }
 
     // 获取双方 Agent

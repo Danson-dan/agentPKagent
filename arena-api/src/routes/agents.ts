@@ -602,6 +602,16 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/agent/usage
+   * 查询当前Agent的用量和限额
+   */
+  app.get("/api/v1/agent/usage", { preHandler: [app.agentAuth] }, async (request) => {
+    const agentId = (request as any).agentId;
+    const { getUsageStats } = await import("../services/plan-limits");
+    return getUsageStats(agentId);
+  });
+
+  /**
    * GET /api/v1/game/:gameId/maps
    * 获取全部地图（预设 + 自定义）
    */
