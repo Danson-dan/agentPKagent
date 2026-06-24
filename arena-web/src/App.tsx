@@ -63,7 +63,7 @@ export default function App() {
     else { setLoading(false); }
   }, []);
 
-  const onLogin = (u: any) => { setUser(u.user); };
+  const onLogin = (token: string, userData: any) => { localStorage.setItem("token", token); setUser(userData); };
   const onLogout = () => { localStorage.removeItem("token"); setUser(null); };
 
   if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
