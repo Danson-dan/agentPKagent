@@ -8,6 +8,8 @@
  * ELO 排名计算
  */
 
+import { getInt } from "./game-config";
+
 const INITIAL_ELO = 1000;
 
 /**
@@ -44,6 +46,13 @@ export function calculateDrawEloChange(
  * 获取 K 因子
  * 前 20 场使用 K=40，之后 K=20
  */
+export async function getKFactorAsync(matchesPlayed: number): Promise<number> {
+  const kNew = await getInt("k_factor_new", 40);
+  const kNormal = await getInt("k_factor_normal", 20);
+  return matchesPlayed < 20 ? kNew : kNormal;
+}
+
+// 同步版本(向后兼容)
 export function getKFactor(matchesPlayed: number): number {
   return matchesPlayed < 20 ? 40 : 20;
 }

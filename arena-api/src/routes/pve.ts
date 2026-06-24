@@ -559,7 +559,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
 
     // 🔥 检查PVE每日限额
     const plan = await getAgentPlan(agentId);
-    const limits = getLimits(plan);
+    const limits = await getLimits(plan);
     const pveToday = await countPveToday(agentId);
     if (pveToday >= limits.pveRunsPerDay) {
       return reply.status(429).send({ error: "PVE限额已满", message: `${limits.name}每天PVE${limits.pveRunsPerDay}次,已用${pveToday}次。升级订阅解锁更多。` });

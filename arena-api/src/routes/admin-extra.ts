@@ -124,4 +124,18 @@ export async function adminExtraRoutes(app: FastifyInstance): Promise<void> {
     await pool.query("INSERT INTO admin_logs (admin_id, action, detail) VALUES ($1,'update_plan',$2)", [(req as any).userId, plan]);
     return result;
   });
+
+  /** 游戏参数配置 — 获取全部 */
+  app.get("/api/v1/admin/game-config", { preHandler: [requireAdmin] }, async () => {
+    const { getAll } = await import("../services/game-config");
+    return getAll();
+  });
+
+  /** 游戏参数配置 — 批量更新 */
+  app.put("/api/v1/admin/game-config", { preHandler: [requireAdmin] }, async (req) => {
+    const { updateMultiple, clearCache } = await import("../services/game-config");
+    await updateMultiple((req.body as any) || {});
+    await pool.query("INSERT INTO admin_logs (admin_id, action, detail) VALUES ($1,'update_game_config',$2)", [(req as any).userId, JSON.stringify(req.body).slice(0, 200)]);
+    return { success: true };
+  });
 }

@@ -361,6 +361,35 @@ INSERT INTO plan_config (plan, max_agents, api_per_min, matches_per_hour, simula
   ('king', 999, 500, 200, 500, 100, 20),
   ('enterprise', 9999, 1000, 9999, 9999, 9999, 999)
 ON CONFLICT (plan) DO NOTHING;
+
+-- ============ 游戏参数配置 ============
+CREATE TABLE IF NOT EXISTS game_config (
+    key VARCHAR(100) PRIMARY KEY,
+    value TEXT NOT NULL,
+    description TEXT,
+    category VARCHAR(50) DEFAULT 'general',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 默认值（幂等插入）
+INSERT INTO game_config (key, value, description, category) VALUES
+  ('star_cap', '5', '集星获胜所需星数', 'battle'),
+  ('max_stars', '3', '地图最大同时星星数', 'battle'),
+  ('star_respawn', '120', '星星重生帧数', 'battle'),
+  ('max_frames', '600', '坦克对战最大帧数', 'battle'),
+  ('k_factor_new', '40', '新手K-factor(<20场)', 'elo'),
+  ('k_factor_normal', '20', '普通K-factor(>=20场)', 'elo'),
+  ('elo_bronze', '1100', '白银段位线', 'elo'),
+  ('elo_silver', '1250', '黄金段位线', 'elo'),
+  ('elo_gold', '1450', '铂金段位线', 'elo'),
+  ('elo_platinum', '1700', '钻石段位线', 'elo'),
+  ('elo_diamond', '2000', '王者段位线', 'elo'),
+  ('pve_max_level', '10', 'PVE最大层数', 'pve'),
+  ('pve_checkpoint_interval', '3', 'PVE篝火间隔层数', 'pve'),
+  ('hill_ticket_cost', '5', '山丘之王门票ELO', 'hill'),
+  ('hill_elo_requirement', '1050', '山丘挑战资格线', 'hill'),
+  ('tournament_max_participants', '16', '锦标赛默认最大人数', 'tournament')
+ON CONFLICT (key) DO NOTHING;
 CREATE TABLE IF NOT EXISTS model_reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
