@@ -369,12 +369,12 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
    */
   app.get("/api/v1/agents/:id/matches", {
     preHandler: [app.authenticate],
-  }, async (request) => {
+  }, async (request, reply) => {
     const { id } = request.params as any;
     const userId = (request as any).userId;
     // 验证所有权
     const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [id, userId]);
-    if (!owner.rows[0]) return (reply as any).status(404).send({ error: "Not Found" });
+    if (!owner.rows[0]) return reply.status(404).send({ error: "Not Found" });
 
     const query = request.query as any;
     const limit = Math.min(parseInt(query.limit) || 50, 100);
