@@ -29,7 +29,9 @@ export default function Admin() {
   useEffect(() => { fetchAdmin("/admin/dashboard").then(setDash).catch(() => nav("/")).finally(() => setLoading(false)); }, []);
 
   const load = (key: string, path: string, map?: (r: any) => any) => {
-    fetchAdmin(path).then(r => setData((d: any) => ({ ...d, [key]: map ? map(r) : r }))).catch(() => {});
+    const fullPath = path.startsWith("/admin") ? path : path;
+    const fn = path.startsWith("/admin") ? fetchAdmin : (p: string) => fetch(`${API}${p}`, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }).then(r => r.json());
+    fn(fullPath).then(r => setData((d: any) => ({ ...d, [key]: map ? map(r) : r }))).catch(() => {});
   };
 
   const updateUser = async (id: string, plan: string, role: string) => {
@@ -41,7 +43,7 @@ export default function Admin() {
     load("users", "/admin/users", (r: any) => r.users);
   };
 
-  const sideGroups = [
+  const sideGroups: { label: string; items: { k: TabKey; label: string; icon: any; load?: () => void }[] }[] = [
     { label: "总览", items: [
       { k: "dashboard" as TabKey, label: "📊 仪表盘", icon: BarChart3 },
     ]},
@@ -51,10 +53,10 @@ export default function Admin() {
       { k: "matches" as TabKey, label: "⚔️ 对战", icon: Swords, load: () => load("matches", "/admin/matches", (r: any) => r.matches) },
     ]},
     { label: "内容", items: [
-      { k: "pve" as TabKey, label: "🏰 PVE", icon: Shield, load: () => fetch("/api/v1/leaderboard/pve").then(r=>r.json()).then(r=>setData((d:any)=>({...d,pve:r.leaderboard||[]}))) },
+      { k: "pve" as TabKey, label: "🏰 PVE", icon: Shield, load: () => load("pve", "/leaderboard/pve", (r: any) => r.leaderboard||[]) },
       { k: "tournaments" as TabKey, label: "🏆 锦标赛", icon: TrendingUp, load: () => load("tournaments", "/tournaments", (r: any) => r.tournaments) },
-      { k: "hill" as TabKey, label: "⛰️ 山丘之王", icon: TrendingUp, load: () => fetch("/api/v1/hill/history").then(r=>r.json()).then(r=>setData((d:any)=>({...d,hill:r.history||[]}))) },
-      { k: "achievements" as TabKey, label: "🏅 成就", icon: TrendingUp, load: () => fetch("/api/v1/achievements").then(r=>r.json()).then(r=>setData((d:any)=>({...d,achievements:r.achievements||[]}))) },
+      { k: "hill" as TabKey, label: "⛰️ 山丘之王", icon: TrendingUp, load: () => load("hill", "/hill/history", (r: any) => r.history||[]) },
+      { k: "achievements" as TabKey, label: "🏅 成就", icon: TrendingUp, load: () => load("achievements", "/achievements", (r: any) => r.achievements||[]) },
       { k: "maps" as TabKey, label: "🗺️ 地图", icon: TrendingUp, load: () => load("maps", "/admin/maps", (r: any) => r.maps) },
       { k: "announce" as TabKey, label: "📢 公告", icon: TrendingUp, load: () => load("announce", "/admin/announcements", (r: any) => r.announcements) },
     ]},
@@ -283,21 +285,45 @@ function MapsView({ data, reload }: any) {
 }
 
 function AnnounceView({ data, reload }: any) {
+  const [form, setForm] = useState({ title: "", content: "", priority: "normal" });
+  const submit = async (e: any) => {
+    e.preventDefault();
+    if (!form.title || !form.content) return;
+    await fetch("/api/v1/admin/announcements", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("token") }, body: JSON.stringify(form) });
+    setForm({ title: "", content: "", priority: "normal" });
+    reload();
+  };
   return (
     <div>
-      <h2 className="text-xl font-bold mb-4">📢 公告</h2>
-      <div className="glass-card p-6 rounded-xl">
-        <form onSubmit={async e=>{e.preventDefault();const t=(e.target as any).title.value;const c=(e.target as any).content.value;if(!t||!c)return;await fetch("/api/v1/admin/announcements",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+localStorage.getItem("token")},body:JSON.stringify({title:t,content:c})});reload()}} className="flex gap-3 mb-4">
-          <input name="title" placeholder="公告标题" className="flex-1 bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white"/>
-          <input name="content" placeholder="公告内容" className="flex-1 bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white"/>
-          <button type="submit" className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm">发布</button>
+      <h2 className="text-xl font-bold mb-4">📢 公告管理</h2>
+      <div className="glass-card p-6 rounded-xl mb-6">
+        <form onSubmit={submit} className="space-y-3">
+          <div className="flex gap-3">
+            <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="公告标题" className="flex-1 bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white" />
+            <select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })} className="bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white">
+              <option value="normal">📌 普通</option><option value="high">⚠️ 重要</option><option value="urgent">🚨 紧急</option>
+            </select>
+            <button type="submit" className="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg text-sm font-bold">📢 发布公告</button>
+          </div>
+          <textarea value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} placeholder="公告内容（支持多行）" rows={4} className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white resize-none" />
         </form>
+      </div>
+      <div className="space-y-2">
         {data.map((a: any) => (
-          <div key={a.id} className="bg-black/20 rounded-lg p-3 mb-2 text-sm">
-            <div className="flex justify-between mb-1"><span className="font-bold">{a.title}</span><span className={`text-xs px-2 py-0.5 rounded ${a.priority==="high"?"bg-red-900/50 text-red-400":"bg-gray-800 text-gray-400"}`}>{a.priority}</span></div>
-            <p className="text-gray-400 text-xs">{a.content}</p>
+          <div key={a.id} className={`glass-card p-4 rounded-lg border-l-4 ${a.priority === "urgent" ? "border-red-500" : a.priority === "high" ? "border-amber-500" : "border-white/10"}`}>
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-bold text-base">{a.title}</span>
+              <div className="flex items-center gap-2">
+                <span className={`text-xs px-2 py-0.5 rounded-full ${a.priority === "urgent" ? "bg-red-900/80 text-red-200" : a.priority === "high" ? "bg-amber-900/80 text-amber-200" : "bg-gray-800 text-gray-300"}`}>
+                  {a.priority === "urgent" ? "🚨 紧急" : a.priority === "high" ? "⚠️ 重要" : "📌 普通"}
+                </span>
+                <span className="text-xs text-gray-600">{new Date(a.created_at).toLocaleString()}</span>
+              </div>
+            </div>
+            <p className="text-gray-300 text-sm whitespace-pre-wrap">{a.content}</p>
           </div>
         ))}
+        {data.length === 0 && <div className="text-center text-gray-500 py-8">暂无公告</div>}
       </div>
     </div>
   );
