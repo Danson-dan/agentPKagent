@@ -1,7 +1,7 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-24
- * @Description: 前端路由与导航 — 12个页面路由
+ * @Description: 前端路由+侧边栏导航 — 16页面路由
  */
 
 import { Routes, Route, Link, useLocation } from "react-router-dom";
@@ -18,53 +18,38 @@ import PvePage from "./pages/PvePage";
 import HillPage from "./pages/HillPage";
 import AchievementGallery from "./pages/AchievementGallery";
 import Admin from "./pages/Admin";
-import ToastContainer from "./components/Toast";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
-import { Trophy, PlusCircle, User, LogOut, Swords, Castle, Dumbbell } from "lucide-react";
+import { Home, BarChart3, Activity, Play, Castle, Trophy, Star, PlusCircle, Shield, User, LogOut, Swords, Crown } from "lucide-react";
 
-function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
+function Sidebar({ user, onLogout }: { user: any; onLogout: () => void }) {
   const loc = useLocation();
-  const link = (to: string, label: string) => (
-    <Link
-      to={to}
-      className={`px-4 py-2 rounded-lg transition ${
-        loc.pathname === to ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-white"
-      }`}
-    >
-      {label}
-    </Link>
+  const link = (to: string, label: string, icon: any) => (
+    <Link to={to} className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition ${loc.pathname === to ? "bg-indigo-600/30 text-white font-bold" : "text-gray-400 hover:text-white hover:bg-white/5"}`}>{icon} {label}</Link>
   );
-
   return (
-    <nav className="glass-card px-6 py-3 flex items-center justify-between mb-6">
-      <div className="flex items-center gap-6">
-        <Link to="/" className="flex items-center gap-2 text-xl font-bold text-white">
-          <Swords className="w-6 h-6 text-arena-gold" />
-          AgentPK
-        </Link>
-        {link("/", "我的 Agent")}
-        {link("/pve", "🏰 PVE")}
-        {link("/hill", "⛰️ 山丘")}
-        {link("/leaderboard", "排行榜")}
-        {link("/live", "实时对战")}
-        {link("/tournaments", "锦标赛")}
-        {link("/achievements", "🏅 成就")}
-        {link("/replay", "回放")}
-        {link("/admin", "管理")}
-        {link("/create", "创建")}
+    <div className="w-44 shrink-0 glass-card p-2.5 flex flex-col h-[calc(100vh-2rem)]">
+      <Link to="/" className="flex items-center gap-2 px-2.5 py-2.5 mb-3 text-base font-bold text-white border-b border-white/10"><Swords className="w-5 h-5 text-amber-400"/>Aevolve</Link>
+      <nav className="flex-1 space-y-0.5 overflow-y-auto">
+        <div className="text-[10px] uppercase text-gray-600 px-2.5 mb-0.5 mt-1">主菜单</div>
+        {link("/", "我的Agent", <Home className="w-3.5 h-3.5"/>)}
+        {link("/leaderboard", "排行榜", <BarChart3 className="w-3.5 h-3.5"/>)}
+        {link("/live", "实时对战", <Activity className="w-3.5 h-3.5"/>)}
+        {link("/replay", "对战回放", <Play className="w-3.5 h-3.5"/>)}
+        <div className="text-[10px] uppercase text-gray-600 px-2.5 mb-0.5 mt-3">竞技</div>
+        {link("/pve", "PVE地牢", <Castle className="w-3.5 h-3.5"/>)}
+        {link("/hill", "山丘之王", <Crown className="w-3.5 h-3.5"/>)}
+        {link("/tournaments", "锦标赛", <Trophy className="w-3.5 h-3.5"/>)}
+        {link("/achievements", "成就馆", <Star className="w-3.5 h-3.5"/>)}
+        <div className="text-[10px] uppercase text-gray-600 px-2.5 mb-0.5 mt-3">管理</div>
+        {link("/create", "创建Agent", <PlusCircle className="w-3.5 h-3.5"/>)}
+        {user?.role === "admin" && link("/admin", "管理员", <Shield className="w-3.5 h-3.5"/>)}
+      </nav>
+      <div className="border-t border-white/10 pt-2.5 px-2.5">
+        <div className="flex items-center justify-between"><span className="text-sm text-gray-400 flex items-center gap-1"><User className="w-3.5 h-3.5"/>{user?.username}</span><button onClick={onLogout} className="text-gray-500 hover:text-red-400"><LogOut className="w-3 h-3"/></button></div>
+        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-gray-400 mt-1 inline-block">{user?.plan||"free"}</span>
       </div>
-      <div className="flex items-center gap-4">
-        <span className="text-gray-400 text-sm">
-          <User className="w-4 h-4 inline mr-1" />
-          {user?.username}
-          <span className="ml-2 px-2 py-0.5 rounded bg-arena-border text-xs">{user?.plan}</span>
-        </span>
-        <button onClick={onLogout} className="btn-secondary text-sm py-1.5">
-          <LogOut className="w-4 h-4" />
-        </button>
-      </div>
-    </nav>
+    </div>
   );
 }
 
@@ -74,51 +59,35 @@ export default function App() {
 
   useEffect(() => {
     const token = localStorage.getItem("token");
-    if (token) {
-      auth.me().then(setUser).catch(() => localStorage.removeItem("token")).finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
+    if (token) { auth.me().then(setUser).catch(() => localStorage.removeItem("token")).finally(() => setLoading(false)); }
+    else { setLoading(false); }
   }, []);
 
-  const onLogin = (token: string, u: any) => {
-    localStorage.setItem("token", token);
-    setUser(u);
-  };
+  const onLogin = (u: any) => { setUser(u.user); };
+  const onLogout = () => { localStorage.removeItem("token"); setUser(null); };
 
-  const onLogout = () => {
-    localStorage.removeItem("token");
-    setUser(null);
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full" />
-      </div>
-    );
-  }
-
+  if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
   if (!user) return <Login onLogin={onLogin} />;
 
   return (
-    <div className="min-h-screen p-4 max-w-7xl mx-auto">
-      <NavBar user={user} onLogout={onLogout} />
-      <Routes>
-        <Route path="/" element={<Dashboard user={user} />} />
-        <Route path="/agent/:id" element={<AgentDetail />} />
-        <Route path="/leaderboard" element={<Leaderboard />} />
-        <Route path="/create" element={<CreateAgent />} />
-        <Route path="/live" element={<LiveBattles />} />
-        <Route path="/tournaments" element={<Tournaments />} />
-        <Route path="/tournament/:id" element={<TournamentBracket />} />
-        <Route path="/pve" element={<PvePage />} />
-        <Route path="/hill" element={<HillPage />} />
-        <Route path="/achievements" element={<AchievementGallery />} />
-        <Route path="/replay" element={<ReplayViewer />} />
-        <Route path="/admin" element={<Admin />} />
-      </Routes>
-      <ToastContainer />
+    <div className="flex gap-4 p-4 min-h-screen">
+      <Sidebar user={user} onLogout={onLogout} />
+      <div className="flex-1 overflow-y-auto">
+        <Routes>
+          <Route path="/" element={<Dashboard user={user} />} />
+          <Route path="/agent/:id" element={<AgentDetail />} />
+          <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/create" element={<CreateAgent />} />
+          <Route path="/live" element={<LiveBattles />} />
+          <Route path="/tournaments" element={<Tournaments />} />
+          <Route path="/tournament/:id" element={<TournamentBracket />} />
+          <Route path="/pve" element={<PvePage />} />
+          <Route path="/hill" element={<HillPage />} />
+          <Route path="/achievements" element={<AchievementGallery />} />
+          <Route path="/replay" element={<ReplayViewer />} />
+          <Route path="/admin" element={<Admin />} />
+        </Routes>
+      </div>
     </div>
   );
 }

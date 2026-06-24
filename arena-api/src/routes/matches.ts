@@ -341,7 +341,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       } catch {}
 
       logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, starsA, starsB, reason: replay.result.reason });
-      logEvent("match_challenge", `${agentA.name} vs ${agentB.name} → ${replay.result.winner===agentA.id?agentA.name:agentB.name}胜(${replay.result.reason})`, null, null);
+      logEvent("对战完成", `${agentA.name} vs ${agentB.name} → ${replay.result.winner===agentA.id?agentA.name:agentB.name}胜(${replay.result.reason})`);
 
       // 自动检查并解锁成就（非关键路径，失败不影响对战结果）
       for (const agtId of [agentA.id, agentB.id]) {

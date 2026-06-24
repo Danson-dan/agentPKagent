@@ -59,7 +59,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const user = result.rows[0];
     const token = app.jwt.sign({ id: user.id, username: user.username }, { expiresIn: "7d" });
-    logEvent("用户注册", `新用户注册: ${username} (${email})`, null, user.id);
+    logEvent("用户注册", `新用户注册: ${username} (${email})`, undefined, user.id);
 
     return reply.status(201).send({
       user: {
@@ -101,7 +101,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const token = app.jwt.sign({ id: user.id, username: user.username }, { expiresIn: "7d" });
-    logEvent("用户登录", `用户登录: ${user.username}`, null, user.id);
+    logEvent("用户登录", `用户登录: ${user.username}`, undefined, user.id);
 
     return {
       user: {

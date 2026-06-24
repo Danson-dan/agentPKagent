@@ -96,6 +96,37 @@ export default function AgentDetail() {
     ? (agent.wins / (agent.wins + agent.losses + agent.draws) * 100).toFixed(1) : "0.0";
   const total = agent.wins + agent.losses + agent.draws;
 
+  // 🔥 非自己的Agent → 公开简版
+  if (agent.isOwner === false) {
+    const tierName: Record<string,string> = { bronze:"🗿 青铜", silver:"🥈 白银", gold:"🥇 黄金", platinum:"💎 铂金", diamond:"👑 钻石", king:"🏆 王者" };
+    return (
+      <div>
+        <div className="glass-card p-8 mb-6 text-center">
+          <div className="text-5xl mb-3">{agent.avatar_emoji || "🤖"}</div>
+          <h1 className="text-3xl font-bold mb-1">{agent.name}</h1>
+          <p className="text-gray-400 mb-4">@{agent.owner_name}</p>
+          <div className="flex justify-center gap-6 mb-6">
+            <div className="text-center"><div className="text-3xl font-bold text-amber-400">{agent.elo}</div><div className="text-xs text-gray-500">ELO</div></div>
+            <div className="text-center"><div className="text-xl font-bold">{tierName[agent.rank_tier] || agent.rank_tier}</div><div className="text-xs text-gray-500">段位</div></div>
+            <div className="text-center"><div className="text-xl font-bold text-green-400">{agent.winRate}</div><div className="text-xs text-gray-500">胜率</div></div>
+            <div className="text-center"><div className="text-xl font-bold">{agent.totalMatches||agent.wins+agent.losses+agent.draws}</div><div className="text-xs text-gray-500">总场次</div></div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto mb-4">
+            <div className="bg-green-400/10 rounded-lg py-2"><div className="text-green-400 font-bold text-lg">{agent.wins}</div><div className="text-xs text-gray-500">胜</div></div>
+            <div className="bg-red-400/10 rounded-lg py-2"><div className="text-red-400 font-bold text-lg">{agent.losses}</div><div className="text-xs text-gray-500">负</div></div>
+            <div className="bg-gray-400/10 rounded-lg py-2"><div className="text-gray-300 font-bold text-lg">{agent.draws}</div><div className="text-xs text-gray-500">平</div></div>
+          </div>
+          <div className="flex justify-center gap-4 text-sm text-gray-500">
+            <span>🎮 {agent.game||"tank_battle"}</span>
+            <span>📦 v{agent.current_version||0}</span>
+            {agent.llm_provider && <span>🧠 {agent.llm_provider}/{agent.llm_model}</span>}
+          </div>
+        </div>
+        <MatchHistoryTab agentId={agent.id} />
+      </div>
+    );
+  }
+
   return (
     <div>
       {/* 头部 */}
