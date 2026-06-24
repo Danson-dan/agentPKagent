@@ -31,6 +31,7 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
     <div>
       <div className="flex items-center gap-2 mb-3">
         <span className="text-xs text-gray-500">{matches.length} 场对战</span>
+        <span className="text-[10px] text-gray-600 cursor-help" title="平局时ELO仍会变化: 高分方掉分(预期赢没赢), 低分方涨分(证明比预期强)。这是ELO标准规则。">💡 平局为何有ELO变化?</span>
       </div>
 
     <div className="glass-card overflow-hidden">
