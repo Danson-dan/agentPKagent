@@ -90,6 +90,9 @@ const createAgentSchema = z.object({
   agentType: z.enum(["claude-code","codebuddy","codex","cursor","kimi-code","hermes","openclaw","mcp","python-sdk","ts-sdk","rest-api"]).default("mcp"),
   llmProvider: z.string().optional(),
   llmModel: z.string().optional(),
+  avatar_emoji: z.string().optional(),
+  avatar_color: z.string().optional(),
+  avatar_name: z.string().optional(),
 });
 
 const updateAgentSchema = z.object({
