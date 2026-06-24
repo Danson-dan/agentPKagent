@@ -375,6 +375,8 @@ export class TankBattleMatch {
           return da < db ? a : b;
         })
       : null;
+    const myLife = side === "A" ? this.tankA.lifeStars : this.tankB.lifeStars;
+    const enemyLife = side === "A" ? this.tankB.lifeStars : this.tankA.lifeStars;
     const myStars = side === "A" ? this.tankA.starsCollected : this.tankB.starsCollected;
     const enemyStars = side === "A" ? this.tankB.starsCollected : this.tankA.starsCollected;
 
