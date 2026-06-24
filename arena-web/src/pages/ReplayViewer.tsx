@@ -69,23 +69,58 @@ export default function ReplayViewer() {
       for (let y = 0; y < map.height; y++) {
         const t = map.grid[x]?.[y] || ".";
         const cx = x * CELL, cy = y * CELL;
-        const s = CELL, s2 = s/2, s4 = s/4, s8 = s/8;
-        if (t === "x") {
-          ctx.fillStyle = "#3a2a1a"; ctx.fillRect(cx, cy, s, s);
-          ctx.fillStyle = "#5a4030"; ctx.fillRect(cx+s8, cy+s8, s-s4, s-s4);
-          ctx.fillStyle = "#2a1a10"; ctx.fillRect(cx+s8, cy+s8, s-s4, 1); ctx.fillRect(cx+s8, cy+s-s8-1, s-s4, 1);
+        const s = CELL, s2 = s/2, s4 = s/4, s8 = s/8, s16 = s/16;
+        if (t === ".") {
+          // 空地 — 淡灰格点
+          ctx.fillStyle = "#1a1a2e"; ctx.fillRect(cx, cy, s, s);
+        } else if (t === "x") {
+          // 🧱 石墙 — 砖块纹理+边框
+          ctx.fillStyle = "#3d2b1a"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#5c4230"; ctx.fillRect(cx+2, cy+2, s-4, s-4);
+          ctx.fillStyle = "#7a5c40"; ctx.fillRect(cx+3, cy+3, s-6, s-6);
+          // 砖缝
+          ctx.fillStyle = "#2e1f0f"; ctx.fillRect(cx+3, cy+s2-1, s-6, 2);
+          ctx.fillRect(cx+s2-1, cy+3, 2, s-6);
+          ctx.strokeStyle = "#1a0f08"; ctx.lineWidth = 1;
+          ctx.strokeRect(cx+1, cy+1, s-2, s-2);
         } else if (t === "o") {
-          ctx.fillStyle = "#0d2810"; ctx.fillRect(cx, cy, s, s);
-          ctx.fillStyle = "#1a5a1a"; ctx.fillRect(cx+s4, cy+s4, s4, s-s2); ctx.fillRect(cx+s-s2, cy+s8, s4, s2);
+          // 🌿 草丛 — 绿色带纹理
+          ctx.fillStyle = "#163316"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#265a22"; ctx.fillRect(cx+1, cy+1, s-2, s-2);
+          ctx.fillStyle = "#3d8b30"; ctx.fillRect(cx+s4, cy+s8, s4, s4);
+          ctx.fillStyle = "#2e7028"; ctx.fillRect(cx+s2+s8, cy+s4, s8, s2);
+          ctx.fillStyle = "#4a9e3a"; ctx.fillRect(cx+s8, cy+s-s4, s8, s4);
+          ctx.strokeStyle = "#0d260d"; ctx.lineWidth = 0.5;
+          ctx.strokeRect(cx+1, cy+1, s-2, s-2);
         } else if (t === "m") {
-          ctx.fillStyle = "#3a2810"; ctx.fillRect(cx, cy, s, s);
-          ctx.fillStyle = "#5a4020"; ctx.fillRect(cx+s8, cy+s4, s-s4, s2);
+          // 🟤 泥沼 — 棕色波点
+          ctx.fillStyle = "#3d2b15"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#5c4225"; ctx.fillRect(cx+1, cy+1, s-2, s-2);
+          ctx.fillStyle = "#7a5c35"; ctx.fillRect(cx+s4, cy+s4, s8, s8);
+          ctx.fillRect(cx+s-s4-s8, cy+s-s4-s8, s8, s8);
+          ctx.fillStyle = "#4a3520"; ctx.fillRect(cx+s-s4, cy+s8, s8, s8);
+          ctx.strokeStyle = "#2a1a08"; ctx.lineWidth = 0.5;
+          ctx.strokeRect(cx+1, cy+1, s-2, s-2);
         } else if (t === "~") {
-          ctx.fillStyle = "#0a1a3a"; ctx.fillRect(cx, cy, s, s);
-          ctx.fillStyle = "#1a3a6a"; ctx.fillRect(cx+s4, cy+s8, s2, s4);
+          // 🌊 水域 — 蓝色渐变+波纹
+          ctx.fillStyle = "#0c1a3a"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#14305a"; ctx.fillRect(cx+1, cy+1, s-2, s-2);
+          ctx.fillStyle = "#1c4a8a"; ctx.fillRect(cx+2, cy+2, s-4, s-4);
+          ctx.fillStyle = "rgba(100,180,255,0.3)"; ctx.fillRect(cx+s4, cy+s8, s-s2, 1);
+          ctx.fillStyle = "rgba(100,180,255,0.2)"; ctx.fillRect(cx+s8, cy+s-s4-s8, s-s4, 1);
+          ctx.fillStyle = "rgba(200,220,255,0.15)"; ctx.fillRect(cx+s4, cy+s2, s-s2, 1);
+          ctx.strokeStyle = "#0a1030"; ctx.lineWidth = 1;
+          ctx.strokeRect(cx, cy, s, s);
         } else if (t === "t") {
-          ctx.fillStyle = "#2a0808"; ctx.fillRect(cx, cy, s, s);
-          ctx.fillStyle = "#801010"; ctx.fillRect(cx+s2-2, cy+s8, 4, s-s4); ctx.fillRect(cx+s8, cy+s2-2, s-s4, 4);
+          // ⚠️ 陷阱 — 暗红+十字标记
+          ctx.fillStyle = "#2a0c0c"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#4a1818"; ctx.fillRect(cx+1, cy+1, s-2, s-2);
+          ctx.fillStyle = "#c02020"; ctx.fillRect(cx+s2-3, cy+s8, 6, s-s4);
+          ctx.fillRect(cx+s8, cy+s2-3, s-s4, 6);
+          ctx.fillStyle = "#ff3030"; ctx.fillRect(cx+s2-1, cy+s8+2, 2, s-s2-s8);
+          ctx.fillRect(cx+s8+2, cy+s2-1, s-s2-s8, 2);
+          ctx.strokeStyle = "#600"; ctx.lineWidth = 1;
+          ctx.strokeRect(cx, cy, s, s);
         }
       }
     }
