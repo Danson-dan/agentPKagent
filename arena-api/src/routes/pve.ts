@@ -1,25 +1,546 @@
 /**
  * @Author: Danson zheng
- * @Date: 2026-06-22
- * @Description: PVE搜打撤Roguelike模式 — 10层地牢闯关/NPC敌人/随机道具/梭哈vs撤退博弈/虚拟货币
+ * @Date: 2026-06-24
+ * @Description: PVE搜打撤Roguelike模式 v2 — 5级递进NPC/真实道具效果/篝火检查点/流派教学
  */
+
 import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
 
-/** NPC 敌人策略 — 逐层变强 */
+/**
+ * NPC 敌人策略 — 5级递进难度，每级教授一个核心对战技能
+ *
+ * L1-2 新兵守卫(boost)   — 教"先瞄准再开枪"（基础）
+ * L3-4 精英卫士(shield)  — 教"躲子弹+利用草丛"（闪避）
+ * L5-6 骷髅将军(overload) — 教"技能时机+连招"（进攻）
+ * L7-8 暗影领主(cloak)   — 教"地形利用+控场"（空间）
+ * L9   深渊将军(poison)   — 教"学习Agent模式+反制"（适应）
+ * L10  终极BOSS(teleport) — 教"多阶段战斗"（综合）
+ */
+
 const NPC_CODES: Record<number, { name: string; code: string; skill: string }> = {
-  1: { name: "新兵守卫", skill: "boost", code: 'function onIdle(m,e,g){if(e.tank){m.fire()}else if(g.star){var sx=g.star[0];if(sx>m.tank.position[0])m.turn("right");else m.turn("left");m.go(1)}else{m.go(1)}}' },
-  3: { name: "精英卫士", skill: "shield", code: 'function onIdle(m,e,g){if(m.skill&&m.skill.remainingCooldownFrames===0&&e.tank){m.shield()}if(e.tank){m.fire()}else if(g.star){var sx=g.star[0];if(sx>m.tank.position[0])m.turn("right");else m.turn("left");m.go(1)}else{m.go(1)}}' },
-  5: { name: "骷髅将军", skill: "overload", code: 'function onIdle(m,e,g){if(m.skill&&m.skill.remainingCooldownFrames===0&&e.tank){m.overload()}if(e.tank){if(m.status.overloaded){m.fire()}else{m.fire()}}else if(g.star){var sx=g.star[0];if(sx>m.tank.position[0])m.turn("right");else m.turn("left");m.go(1)}else{m.go(1)}}' },
-  7: { name: "暗影领主", skill: "cloak", code: 'function onIdle(m,e,g){if(m.skill&&m.skill.remainingCooldownFrames===0&&e.tank){m.cloak()}if(e.tank){m.fire()}else{g.star?m.go(1):m.go(1)}}' },
-  10:{ name: "终极BOSS", skill: "teleport", code: 'function onIdle(m,e,g){if(e.tank){if(m.skill&&m.skill.remainingCooldownFrames===0){m.teleport(m.tank.position[0]+(Math.random()>0.5?1:-1),m.tank.position[1])}m.fire()}else{g.star?m.go(2):m.go(1)}}' },
+  // ─── Tier 1: 新兵守卫 L1-2 — 基础：瞄准开枪+追星 ───
+  1: {
+    name: "新兵守卫",
+    skill: "boost",
+    code: `function onIdle(me, enemy, game) {
+  var mx = me.tank.position[0], my = me.tank.position[1];
+  // 看到敌人 → 先瞄准再开枪（教基础瞄准）
+  if (enemy.tank) {
+    var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
+    var dx = ex - mx, dy = ey - my;
+    var facing = me.tank.direction;
+    // 轴对齐：先对齐差值大的轴
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0 && facing !== "right") { me.turn("right"); return; }
+      if (dx < 0 && facing !== "left")  { me.turn("left"); return; }
+    } else {
+      if (dy > 0 && facing !== "down")  { me.turn("down"); return; }
+      if (dy < 0 && facing !== "up")    { me.turn("up"); return; }
+    }
+    // 已经对准 → 开火
+    if ((dx > 0 && facing === "right") || (dx < 0 && facing === "left") ||
+        (dy > 0 && facing === "down")  || (dy < 0 && facing === "up")) {
+      me.fire();
+    }
+    return;
+  }
+  // 追星
+  if (game.star) {
+    var sx = game.star[0], sy = game.star[1];
+    if (Math.abs(sx - mx) > Math.abs(sy - my)) {
+      if (sx > mx && me.tank.direction !== "right") me.turn("right");
+      else if (sx < mx && me.tank.direction !== "left") me.turn("left");
+    } else {
+      if (sy > my && me.tank.direction !== "down") me.turn("down");
+      else if (sy < my && me.tank.direction !== "up") me.turn("up");
+    }
+    me.go();
+    return;
+  }
+  // 探索
+  if (mx < 5) { if (me.tank.direction !== "right") me.turn("right"); }
+  else { if (me.tank.direction !== "left") me.turn("left"); }
+  me.go();
+}`,
+  },
+
+  // ─── Tier 2: 精英卫士 L3-4 — 闪避：躲子弹+利用草丛+护盾时机 ───
+  3: {
+    name: "精英卫士",
+    skill: "shield",
+    code: `function onIdle(me, enemy, game) {
+  var mx = me.tank.position[0], my = me.tank.position[1];
+  // 🔥 护盾时机：敌人子弹靠近时开盾
+  if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.bullet) {
+    var bx = enemy.bullet.position[0], by = enemy.bullet.position[1];
+    if (Math.abs(bx - mx) + Math.abs(by - my) <= 3) { me.shield(); return; }
+  }
+  // 🔥 紧急闪避：敌人子弹2格内 → 垂直方向躲
+  if (enemy.bullet) {
+    var bx2 = enemy.bullet.position[0], by2 = enemy.bullet.position[1];
+    if (Math.abs(bx2 - mx) + Math.abs(by2 - my) <= 2) {
+      if (me.tank.direction === "up" || me.tank.direction === "down") {
+        me.turn("right");
+      } else { me.turn("up"); }
+      me.go();
+      return;
+    }
+  }
+  // 🔥 利用草丛隐蔽：不在草丛中时向最近的草丛移动
+  if (game.map[mx][my] !== "o") {
+    for (var x = 0; x < game.map.length; x++) {
+      for (var y = 0; y < game.map[0].length; y++) {
+        if (game.map[x][y] === "o" && Math.abs(x - mx) + Math.abs(y - my) <= 5) {
+          if (x > mx && me.tank.direction !== "right") me.turn("right");
+          else if (x < mx && me.tank.direction !== "left") me.turn("left");
+          else if (y > my && me.tank.direction !== "down") me.turn("down");
+          else if (y < my && me.tank.direction !== "up") me.turn("up");
+          me.go();
+          return;
+        }
+      }
+    }
+  }
+  // 敌人可见 → 瞄准开枪
+  if (enemy.tank) {
+    var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
+    var dx = ex - mx, dy = ey - my, f = me.tank.direction;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0 && f !== "right") { me.turn("right"); return; }
+      if (dx < 0 && f !== "left")  { me.turn("left"); return; }
+    } else {
+      if (dy > 0 && f !== "down")  { me.turn("down"); return; }
+      if (dy < 0 && f !== "up")    { me.turn("up"); return; }
+    }
+    if ((dx > 0 && f === "right") || (dx < 0 && f === "left") ||
+        (dy > 0 && f === "down")  || (dy < 0 && f === "up")) {
+      me.fire();
+    }
+    return;
+  }
+  // 追星
+  if (game.star) {
+    var sx = game.star[0], sy = game.star[1];
+    if (Math.abs(sx - mx) > Math.abs(sy - my)) {
+      if (sx > mx && me.tank.direction !== "right") me.turn("right");
+      else if (sx < mx && me.tank.direction !== "left") me.turn("left");
+    } else {
+      if (sy > my && me.tank.direction !== "down") me.turn("down");
+      else if (sy < my && me.tank.direction !== "up") me.turn("up");
+    }
+    me.go();
+    return;
+  }
+  me.go();
+}`,
+  },
+
+  // ─── Tier 3: 骷髅将军 L5-6 — 进攻：技能连招+追踪击杀 ───
+  5: {
+    name: "骷髅将军",
+    skill: "overload",
+    code: `function onIdle(me, enemy, game) {
+  var mx = me.tank.position[0], my = me.tank.position[1];
+  // 🔥 进攻型：看到敌人就压上
+  if (enemy.tank) {
+    var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
+    var dx = ex - mx, dy = ey - my;
+    var dist = Math.abs(dx) + Math.abs(dy);
+    var f = me.tank.direction;
+    // overload 技能连招：先开过载，再双发
+    if (me.skill && me.skill.remainingCooldownFrames === 0 && dist <= 5) {
+      me.overload();
+      return;
+    }
+    // 躲子弹（保留一定生存能力）
+    if (enemy.bullet) {
+      var bx = enemy.bullet.position[0], by = enemy.bullet.position[1];
+      if (Math.abs(bx - mx) + Math.abs(by - my) <= 2) {
+        if (f === "up" || f === "down") me.turn("right");
+        else me.turn("up");
+        me.go();
+        return;
+      }
+    }
+    // 轴对齐瞄准
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0 && f !== "right") { me.turn("right"); return; }
+      if (dx < 0 && f !== "left")  { me.turn("left"); return; }
+    } else {
+      if (dy > 0 && f !== "down")  { me.turn("down"); return; }
+      if (dy < 0 && f !== "up")    { me.turn("up"); return; }
+    }
+    // 对准后：过载状态下双发
+    if ((dx > 0 && f === "right") || (dx < 0 && f === "left") ||
+        (dy > 0 && f === "down")  || (dy < 0 && f === "up")) {
+      me.fire();
+      // 靠近敌人施压
+      if (dist > 3) { me.go(); }
+    }
+    return;
+  }
+  // 追星+开火（边吃星边清场）
+  if (game.star) {
+    var sx = game.star[0], sy = game.star[1];
+    if (Math.abs(sx - mx) > Math.abs(sy - my)) {
+      if (sx > mx && me.tank.direction !== "right") me.turn("right");
+      else if (sx < mx && me.tank.direction !== "left") me.turn("left");
+    } else {
+      if (sy > my && me.tank.direction !== "down") me.turn("down");
+      else if (sy < my && me.tank.direction !== "up") me.turn("up");
+    }
+    me.go();
+    return;
+  }
+  me.go();
+}`,
+  },
+
+  // ─── Tier 4: 暗影领主 L7-8 — 空间：地形利用+隐身战术+炸弹控场 ───
+  7: {
+    name: "暗影领主",
+    skill: "cloak",
+    code: `function onIdle(me, enemy, game) {
+  var mx = me.tank.position[0], my = me.tank.position[1];
+  // 🔥 地形感知：躲避陷阱和水域
+  var safeTiles = [];
+  if (mx > 0 && game.map[mx-1][my] !== "x" && game.map[mx-1][my] !== "~" && game.map[mx-1][my] !== "t")
+    safeTiles.push("left");
+  if (mx < game.map.length-1 && game.map[mx+1][my] !== "x" && game.map[mx+1][my] !== "~" && game.map[mx+1][my] !== "t")
+    safeTiles.push("right");
+  if (my > 0 && game.map[mx][my-1] !== "x" && game.map[mx][my-1] !== "~" && game.map[mx][my-1] !== "t")
+    safeTiles.push("up");
+  if (my < game.map[0].length-1 && game.map[mx][my+1] !== "x" && game.map[mx][my+1] !== "~" && game.map[mx][my+1] !== "t")
+    safeTiles.push("down");
+  // 🔥 隐身战术：隐身时绕后
+  if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.tank && me.status && !me.status.cloaked) {
+    me.cloak();
+    return;
+  }
+  if (enemy.tank) {
+    var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
+    var dx = ex - mx, dy = ey - my;
+    var dist = Math.abs(dx) + Math.abs(dy);
+    var f = me.tank.direction;
+    // 隐身时尝试绕到敌人背后
+    if (me.status && me.status.cloaked) {
+      if (safeTiles.length > 0) {
+        var behind = safeTiles[Math.floor(Math.random() * safeTiles.length)];
+        if (behind === "right" && f !== "right") me.turn("right");
+        else if (behind === "left" && f !== "left") me.turn("left");
+        else if (behind === "down" && f !== "down") me.turn("down");
+        else if (behind === "up" && f !== "up") me.turn("up");
+        me.go();
+        return;
+      }
+    }
+    // 躲子弹
+    if (enemy.bullet) {
+      var bx = enemy.bullet.position[0], by = enemy.bullet.position[1];
+      if (Math.abs(bx - mx) + Math.abs(by - my) <= 3 && safeTiles.length > 0) {
+        if (f === "right" && safeTiles.indexOf("up") >= 0) me.turn("up");
+        else if (f === "up" && safeTiles.indexOf("left") >= 0) me.turn("left");
+        else me.turn(safeTiles[0] === "left" || safeTiles[0] === "right" ? "right" : "down");
+        me.go();
+        return;
+      }
+    }
+    // 瞄准开枪
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0 && f !== "right") { me.turn("right"); return; }
+      if (dx < 0 && f !== "left")  { me.turn("left"); return; }
+    } else {
+      if (dy > 0 && f !== "down")  { me.turn("down"); return; }
+      if (dy < 0 && f !== "up")    { me.turn("up"); return; }
+    }
+    if ((dx > 0 && f === "right") || (dx < 0 && f === "left") ||
+        (dy > 0 && f === "down")  || (dy < 0 && f === "up")) {
+      me.fire();
+      // 远距离用炸弹控场
+      if (dist > 4 && Math.random() > 0.7) { me.throwBomb(); }
+    }
+    return;
+  }
+  // 控星
+  if (game.star) {
+    var sx = game.star[0], sy = game.star[1];
+    if (Math.abs(sx - mx) > Math.abs(sy - my)) {
+      if (sx > mx && me.tank.direction !== "right") me.turn("right");
+      else if (sx < mx && me.tank.direction !== "left") me.turn("left");
+    } else {
+      if (sy > my && me.tank.direction !== "down") me.turn("down");
+      else if (sy < my && me.tank.direction !== "up") me.turn("up");
+    }
+    me.go();
+    return;
+  }
+  if (safeTiles.length > 0) {
+    if (me.tank.direction === "right" && safeTiles.indexOf("right") < 0) me.turn("left");
+    me.go();
+  }
+}`,
+  },
+
+  // ─── Tier 5: 深渊将军 L9 — 适应：学习Agent模式+动态反制 ───
+  9: {
+    name: "深渊将军",
+    skill: "poison",
+    code: `function onIdle(me, enemy, game) {
+  // 🔥 状态记忆（利用闭包跨帧持久化）—— 学习Agent行为模式
+  if (!me._mem) { me._mem = { agentShots: 0, agentStars: 0, agentMoves: 0, phase: "observe", lastStar: null }; }
+  var mem = me._mem;
+  var mx = me.tank.position[0], my = me.tank.position[1];
+  // 观察阶段：前50帧收集Agent行为数据
+  if (game.frame < 50) {
+    if (enemy.tank && enemy.bullet) mem.agentShots++;
+    if (game.star && game.star[0] !== (mem.lastStar ? mem.lastStar[0] : -1)) {
+      mem.agentStars++;
+      mem.lastStar = [game.star[0], game.star[1]];
+    }
+    if (enemy.tank && (enemy.tank.position[0] !== mx || enemy.tank.position[1] !== my)) mem.agentMoves++;
+  } else if (mem.phase === "observe") {
+    // 分析阶段：根据数据选择反制策略
+    if (mem.agentShots > 15) mem.phase = "dodge";        // 高火力 → 闪避流
+    else if (mem.agentStars > 8) mem.phase = "camp";     // 高吃星 → 蹲星流
+    else if (mem.agentMoves > 30) mem.phase = "chase";   // 高移动 → 拉扯流
+    else mem.phase = "rush";                              // 均衡 → 突进流
+  }
+  // 🔥 毒技能：近距离施压
+  if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.tank) {
+    var dist = Math.abs(enemy.tank.position[0] - mx) + Math.abs(enemy.tank.position[1] - my);
+    if (dist <= 4) { me.poison(); return; }
+  }
+  // 闪避流：主动躲子弹+保持距离
+  if (mem.phase === "dodge" && enemy.tank) {
+    if (enemy.bullet) {
+      var bx = enemy.bullet.position[0], by = enemy.bullet.position[1];
+      if (Math.abs(bx - mx) + Math.abs(by - my) <= 3) {
+        if (me.tank.direction === "up" || me.tank.direction === "down") me.turn("right");
+        else me.turn("up");
+        me.go(); return;
+      }
+    }
+    // 保持中距离
+    var d = Math.abs(enemy.tank.position[0] - mx) + Math.abs(enemy.tank.position[1] - my);
+    if (d < 4) { me.turn("left"); me.go(); return; }
+  }
+  // 蹲星流：守星点伏击
+  if (mem.phase === "camp" && game.star) {
+    var sx = game.star[0], sy = game.star[1];
+    if (Math.abs(sx - mx) + Math.abs(sy - my) > 2) {
+      if (sx > mx && me.tank.direction !== "right") me.turn("right");
+      else if (sx < mx && me.tank.direction !== "left") me.turn("left");
+      me.go(); return;
+    }
+    // 到了星点 → 等待伏击
+    if (enemy.tank) {
+      var ed = Math.abs(enemy.tank.position[0] - mx) + Math.abs(enemy.tank.position[1] - my);
+      if (ed <= 3) { me.fire(); }
+    }
+    return;
+  }
+  // 拉扯流：利用地形绕圈
+  if (mem.phase === "chase" && enemy.tank) {
+    me.turn("right"); me.go(); return;
+  }
+  // 通用瞄准+开枪
+  if (enemy.tank) {
+    var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
+    var dx = ex - mx, dy = ey - my, f = me.tank.direction;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0 && f !== "right") { me.turn("right"); return; }
+      if (dx < 0 && f !== "left")  { me.turn("left"); return; }
+    } else {
+      if (dy > 0 && f !== "down")  { me.turn("down"); return; }
+      if (dy < 0 && f !== "up")    { me.turn("up"); return; }
+    }
+    if ((dx > 0 && f === "right") || (dx < 0 && f === "left") ||
+        (dy > 0 && f === "down")  || (dy < 0 && f === "up")) {
+      me.fire();
+    }
+    return;
+  }
+  if (game.star) {
+    var gsx = game.star[0], gsy = game.star[1];
+    if (gsx > mx && me.tank.direction !== "right") me.turn("right");
+    else if (gsx < mx && me.tank.direction !== "left") me.turn("left");
+    me.go();
+  }
+}`,
+  },
+
+  // ─── Tier 6: 终极BOSS L10 — 综合：三阶段战斗 ───
+  10: {
+    name: "终极BOSS·混沌之主",
+    skill: "teleport",
+    code: `function onIdle(me, enemy, game) {
+  var mx = me.tank.position[0], my = me.tank.position[1];
+  // 🔥 三阶段战斗
+  var phase = game.frame < 150 ? 1 : game.frame < 300 ? 2 : 3;
+  // === 阶段1 (0-150): 狂暴进攻 — 技能全开+追击 ===
+  if (phase === 1) {
+    if (enemy.tank) {
+      var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
+      var dx = ex - mx, dy = ey - my;
+      var dist = Math.abs(dx) + Math.abs(dy);
+      var f = me.tank.direction;
+      // 传送追击：贴脸后给fireLocked(不能开火)，但阶段1主要用传送压迫
+      if (me.skill && me.skill.remainingCooldownFrames === 0 && dist > 4) {
+        var tx = ex + (ex > mx ? -1 : 1);
+        var ty = ey;
+        if (tx >= 0 && tx < game.map.length && game.map[tx][ty] !== "x" && game.map[tx][ty] !== "~") {
+          me.teleport(tx, ty); return;
+        }
+      }
+      // 瞄准连射
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 0 && f !== "right") { me.turn("right"); return; }
+        if (dx < 0 && f !== "left")  { me.turn("left"); return; }
+      } else {
+        if (dy > 0 && f !== "down")  { me.turn("down"); return; }
+        if (dy < 0 && f !== "up")    { me.turn("up"); return; }
+      }
+      if ((dx > 0 && f === "right") || (dx < 0 && f === "left") ||
+          (dy > 0 && f === "down")  || (dy < 0 && f === "up")) {
+        me.fire();
+        if (dist > 2) me.go(); // 逼近
+      }
+      return;
+    }
+  }
+  // === 阶段2 (150-300): 防守反击 — 控星+炸弹+撤退 ===
+  if (phase === 2) {
+    // 优先吃星压制分数
+    if (game.star) {
+      var sx = game.star[0], sy = game.star[1];
+      var sdx = sx - mx, sdy = sy - my;
+      if (Math.abs(sdx) > Math.abs(sdy)) {
+        if (sdx > 0 && me.tank.direction !== "right") me.turn("right");
+        else if (sdx < 0 && me.tank.direction !== "left") me.turn("left");
+      } else {
+        if (sdy > 0 && me.tank.direction !== "down") me.turn("down");
+        else if (sdy < 0 && me.tank.direction !== "up") me.turn("up");
+      }
+      me.go();
+      // 炸弹封路：在身后丢炸弹阻止追击
+      if (Math.random() > 0.6) me.throwBomb();
+      return;
+    }
+    // 敌人靠近 → 传送撤退到远处
+    if (enemy.tank && me.skill && me.skill.remainingCooldownFrames === 0) {
+      var ed = Math.abs(enemy.tank.position[0] - mx) + Math.abs(enemy.tank.position[1] - my);
+      if (ed <= 3) {
+        var rx = Math.floor(Math.random() * (game.map.length - 2)) + 1;
+        var ry = Math.floor(Math.random() * (game.map[0].length - 2)) + 1;
+        if (game.map[rx][ry] !== "x" && game.map[rx][ry] !== "~") {
+          me.teleport(rx, ry); return;
+        }
+      }
+    }
+  }
+  // === 阶段3 (300+): 均衡决战 — 综合所有能力 ===
+  if (phase === 3) {
+    if (enemy.tank) {
+      var ex3 = enemy.tank.position[0], ey3 = enemy.tank.position[1];
+      var dx3 = ex3 - mx, dy3 = ey3 - my;
+      var dist3 = Math.abs(dx3) + Math.abs(dy3);
+      var f3 = me.tank.direction;
+      // 躲子弹
+      if (enemy.bullet) {
+        var bx3 = enemy.bullet.position[0], by3 = enemy.bullet.position[1];
+        if (Math.abs(bx3 - mx) + Math.abs(by3 - my) <= 2) {
+          if (f3 === "up" || f3 === "down") me.turn("right");
+          else me.turn("up");
+          me.go(); return;
+        }
+      }
+      // 传送绕后
+      if (me.skill && me.skill.remainingCooldownFrames === 0 && dist3 > 3) {
+        var behindX = ex3 + (ex3 > mx ? 2 : -2);
+        var behindY = ey3;
+        if (behindX >= 0 && behindX < game.map.length &&
+            game.map[behindX] && game.map[behindX][behindY] !== "x") {
+          me.teleport(behindX, behindY); return;
+        }
+      }
+      // 瞄准+开枪+炸弹
+      if (Math.abs(dx3) > Math.abs(dy3)) {
+        if (dx3 > 0 && f3 !== "right") { me.turn("right"); return; }
+        if (dx3 < 0 && f3 !== "left")  { me.turn("left"); return; }
+      } else {
+        if (dy3 > 0 && f3 !== "down")  { me.turn("down"); return; }
+        if (dy3 < 0 && f3 !== "up")    { me.turn("up"); return; }
+      }
+      if ((dx3 > 0 && f3 === "right") || (dx3 < 0 && f3 === "left") ||
+          (dy3 > 0 && f3 === "down")  || (dy3 < 0 && f3 === "up")) {
+        me.fire();
+        if (dist3 > 2) me.go();
+      }
+      // 随机炸弹封路
+      if (Math.random() > 0.8) me.throwBomb();
+      return;
+    }
+  }
+  // 没敌人时追星
+  if (game.star) {
+    var gx = game.star[0], gy = game.star[1];
+    if (gx > mx && me.tank.direction !== "right") me.turn("right");
+    else if (gx < mx && me.tank.direction !== "left") me.turn("left");
+    me.go();
+    return;
+  }
+  me.go();
+}`,
+  },
 };
 
 function getNPCForLevel(level: number) { const keys = Object.keys(NPC_CODES).map(Number).sort((a,b)=>a-b); let best=1; for(const k of keys){if(level>=k)best=k;} return NPC_CODES[best]; }
 
-/** 随机道具 */
-const ITEMS = ["⭐ 星星x3","❤️ 回血","⚡ 速度加成","💥 子弹强化","🛡️ 临时护盾","🎯 技能刷新","💰 双倍积分","🎁 神秘宝箱"];
+/** 随机道具 — 带实际战斗效果 */
+const ITEM_DEFS: Record<string, { name: string; desc: string; skill?: string; stars?: number }> = {
+  stars3:    { name: "⭐ 星星x3",  desc: "开局额外获得3颗星", stars: 3 },
+  shield:    { name: "🛡️ 临时护盾", desc: "本场技能变为护盾", skill: "shield" },
+  boost:     { name: "⚡ 速度加成", desc: "本场技能变为加速", skill: "boost" },
+  overload:  { name: "💥 子弹强化", desc: "本场技能变为过载", skill: "overload" },
+  poison:    { name: "☠️ 毒药涂装", desc: "本场技能变为毒药", skill: "poison" },
+  cloak:     { name: "🫥 隐身斗篷", desc: "本场技能变为隐身", skill: "cloak" },
+  stun:      { name: "⚡ 眩晕手雷", desc: "本场技能变为眩晕", skill: "stun" },
+  teleport:  { name: "🌀 传送信标", desc: "本场技能变为传送", skill: "teleport" },
+  freeze:    { name: "❄️ 冰冻射线", desc: "本场技能变为冰冻", skill: "freeze" },
+  double:    { name: "💰 双倍积分", desc: "本层得分翻倍", stars: 0 },
+  mystery:   { name: "🎁 神秘宝箱", desc: "随机获得一个强力道具", skill: "random" },
+};
+const ITEM_KEYS = Object.keys(ITEM_DEFS);
+const RARE_ITEM_KEYS = ["overload","poison","stun","teleport","freeze","mystery"]; // 稀有道具池
+const COMMON_ITEM_KEYS = ["stars3","shield","boost","cloak","double"];
+
+/** 按层数掉落道具：高层更大概率出稀有 */
+function rollItem(level: number): { key: string; name: string; desc: string; skill?: string; stars?: number } {
+  const rareChance = Math.min(0.15 + level * 0.08, 0.75); // L1:23% → L10:95%
+  const pool = Math.random() < rareChance ? RARE_ITEM_KEYS : COMMON_ITEM_KEYS;
+  const key = pool[Math.floor(Math.random() * pool.length)];
+  if (key === "mystery") {
+    const allExceptMystery = ITEM_KEYS.filter(k => k !== "mystery");
+    const realKey = allExceptMystery[Math.floor(Math.random() * allExceptMystery.length)];
+    return { key, ...ITEM_DEFS[realKey], name: "🎁 神秘宝箱→" + ITEM_DEFS[realKey].name };
+  }
+  return { key, ...ITEM_DEFS[key] };
+}
+
+/** 应用道具效果到战斗配置 */
+function applyItemBuffs(agentSkill: string, items: any[]): { skill: string; starBonus: number } {
+  let skill = agentSkill;
+  let starBonus = 0;
+  // 使用最后一个有效的技能道具
+  for (const item of (items || [])) {
+    if (typeof item === "string") continue; // 跳过旧版本纯字符串道具
+    if (item.skill && item.skill !== "random") skill = item.skill;
+    if (item.stars) starBonus += item.stars;
+  }
+  return { skill, starBonus };
+}
 
 /** 🔒 PVE 操作加锁 — 防止同一Agent并发闯关 */
 async function acquirePveLock(client: any, agentId: string): Promise<boolean> {
@@ -61,26 +582,35 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       const agent = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
       if (!agent.rows[0]) return reply.status(400).send({ error: "请先提交代码" });
 
+      // 🔥 应用道具效果：选择技能
+      const items = (r.items_collected || []) as any[];
+      const buffs = applyItemBuffs(npc.skill, items);
+
+      // 🔥 高层数增加战斗时长
+      const maxFrames = r.current_level <= 3 ? 400 : r.current_level <= 7 ? 500 : 600;
+
       const replay = await runTankBattle({
-        game: "tank_battle", mapSeed: Date.now(), maxFrames: 400,
-        tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: "shield" },
+        game: "tank_battle", mapSeed: Date.now(), maxFrames,
+        tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: buffs.skill || "shield" },
         tankB: { id: "npc", name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
       });
 
       if (replay.result.winner === agentId) {
-        // 获胜 → 获得奖励
-        const stars = (r.current_level * 2) + Math.floor(Math.random() * 3);
-        const item = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+        // 获胜 → 获得奖励（高层高回报）
+        const stars = (r.current_level * 3) + Math.floor(Math.random() * 5);
+        const rolled = rollItem(r.current_level);
         const score = stars * r.current_level;
 
+        // 存储道具（结构化对象，非纯文本）
+        const itemObj = { key: rolled.key, name: rolled.name, desc: rolled.desc, skill: rolled.skill, stars: rolled.stars };
         await client.query(
           `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3 WHERE id=$4`,
-          [stars, JSON.stringify([item]), score, r.id]
+          [stars, JSON.stringify([itemObj]), score, r.id]
         );
 
         return {
           result: "win", level: r.current_level, npc: npc.name,
-          reward: { stars, item },
+          reward: { stars, item: rolled.name, effect: rolled.desc },
           score, totalScore: r.total_score + score,
           next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
         };
