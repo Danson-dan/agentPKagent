@@ -136,11 +136,12 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const keyHash = hashAgentKey(agentKey);
 
     const result = await pool.query(
-      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, agent_type, llm_provider, llm_model)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       RETURNING id, name, game, elo, rank_tier, status, agent_type, llm_provider, llm_model, created_at`,
+      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING id, name, game, elo, rank_tier, status, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name, created_at`,
       [agentId, userId, body.data.name, body.data.game, keyHash, encryptKey(agentKey), getInitialElo(),
-       body.data.agentType, body.data.llmProvider, body.data.llmModel]
+       body.data.agentType, body.data.llmProvider, body.data.llmModel,
+       body.data.avatar_emoji || null, body.data.avatar_color || null, body.data.avatar_name || null]
     );
 
     // 创建初始进化记忆

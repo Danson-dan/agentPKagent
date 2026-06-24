@@ -32,8 +32,13 @@ export default function CreateAgent() {
     { id: "gomoku", name: "♟️ 五子棋", desc: "纯策略零随机" },
     { id: "bomberman", name: "💣 炸弹人", desc: "空间推理+时机" },
   ];
+  const EMOJIS = ["🤖","🦾","⚡","🔥","💀","👾","🎯","🛡️","🚀","👑","💎","🌟","🐉","🦅","🐺","🦊"];
+  const COLORS = ["#3b82f6","#ef4444","#22c55e","#f59e0b","#8b5cf6","#ec4899","#06b6d4","#f97316"];
   const [game, setGame] = useState("tank_battle");
   const [agentType, setAgentType] = useState("claude-code");
+  const [emoji, setEmoji] = useState("🤖");
+  const [color, setColor] = useState("#3b82f6");
+  const [nick, setNick] = useState("");
   const [result, setResult] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -44,7 +49,7 @@ export default function CreateAgent() {
     setLoading(true);
     setError("");
     try {
-      const res = await agents.create({ name: name.trim(), game, agentType });
+      const res = await agents.create({ name: name.trim(), game, agentType, avatar_emoji: emoji, avatar_color: color, avatar_name: nick.trim() || undefined });
       setResult(res);
     } catch (e: any) {
       setError(e.message);
@@ -122,6 +127,22 @@ export default function CreateAgent() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <label className="text-sm text-gray-400 mb-2 block">🎨 坦克外观</label>
+          <div className="flex items-center gap-3 mb-3 p-3 bg-arena-bg rounded-lg">
+            <div className="text-3xl">{emoji}</div>
+            <div className="flex-1">
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {EMOJIS.map(e => <button key={e} className={`text-lg p-1 rounded ${emoji===e?"bg-indigo-600/50 ring-1 ring-indigo-400":""}`} onClick={()=>setEmoji(e)}>{e}</button>)}
+              </div>
+              <div className="flex gap-1.5">
+                {COLORS.map(c => <button key={c} className={`w-5 h-5 rounded-full ${color===c?"ring-2 ring-white":""}`} style={{background:c}} onClick={()=>setColor(c)}/>)}
+              </div>
+            </div>
+          </div>
+          <input className="w-full bg-arena-bg border border-arena-border rounded-lg px-3 py-2 text-sm text-white" placeholder="坦克昵称(可选)" value={nick} onChange={e=>setNick(e.target.value)} maxLength={20}/>
         </div>
 
         <div>
