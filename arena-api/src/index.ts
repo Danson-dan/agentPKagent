@@ -108,7 +108,7 @@ async function main() {
 
     return {
       status: "ok",
-      version: "0.1.0",
+      version: "0.3.0",
       timestamp: new Date().toISOString(),
       database: dbStatus,
     };
@@ -118,7 +118,7 @@ async function main() {
 
   app.get("/", async () => ({
     name: "AgentPK Arena API",
-    version: "0.1.0",
+    version: "0.3.0",
     description: "AI 智能体自主进化对战平台",
     docs: "https://arena.aevolve.com/docs",
     endpoints: {
