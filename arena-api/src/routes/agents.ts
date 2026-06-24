@@ -207,20 +207,18 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
     // 先查自己的 Agent
     let result = await pool.query(
-      `SELECT id, name, game, elo, rank_tier, status, current_version,
-              wins, losses, draws, llm_provider, llm_model, avatar_emoji, avatar_color,
-              created_at, updated_at
-       FROM agents WHERE id = $1 AND owner_id = $2`,
+      `SELECT a.*, u.username as owner_name
+       FROM agents a JOIN users u ON a.owner_id = u.id
+       WHERE a.id = $1 AND a.owner_id = $2`,
       [id, userId]
     );
 
     // 🔥 如果不是自己的，也允许查看（公开只读）
     if (result.rows.length === 0) {
       result = await pool.query(
-        `SELECT id, name, game, elo, rank_tier, status, current_version,
-                wins, losses, draws, llm_provider, llm_model, avatar_emoji, avatar_color,
-                created_at, updated_at
-         FROM agents WHERE id = $1`,
+        `SELECT a.*, u.username as owner_name
+         FROM agents a JOIN users u ON a.owner_id = u.id
+         WHERE a.id = $1`,
         [id]
       );
     }

@@ -104,12 +104,16 @@ export default function AgentDetail() {
           <div>
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-2xl font-bold">{agent.name}</h1>
+              {agent.owner_name && <span className="text-sm text-gray-500">@{agent.owner_name}</span>}
+              {!agent.isOwner && agent.isOwner !== undefined && (
+                <span className="text-xs text-gray-600 bg-white/5 px-2 py-0.5 rounded">👁️ 公开查看</span>
+              )}
+              {agent.isOwner !== false && (
               <button
                 onClick={async () => {
                   try {
                     let k = await agents.getKey(agent.id).catch(() => null);
                     if (!k?.agentKey) {
-                      // Key 不可用 → 尝试重新生成
                       if (!confirm("此 Agent 的 Key 不可用（旧版创建），是否重新生成？")) return;
                       k = await fetch(`/api/v1/agents/${agent.id}/regenerate-key`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }).then(r => r.json());
                     }
