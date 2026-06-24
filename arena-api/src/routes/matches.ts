@@ -364,8 +364,42 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/agents/:id/matches
+   * 🔥 JWT认证 — 前端直接查Agent历史，无需Agent Key
+   */
+  app.get("/api/v1/agents/:id/matches", {
+    preHandler: [app.authenticate],
+  }, async (request) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+    // 验证所有权
+    const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [id, userId]);
+    if (!owner.rows[0]) return (reply as any).status(404).send({ error: "Not Found" });
+
+    const query = request.query as any;
+    const limit = Math.min(parseInt(query.limit) || 50, 100);
+    const offset = parseInt(query.offset) || 0;
+
+    const result = await pool.query(
+      `SELECT m.*, a1.name as agent_a_name, a2.name as agent_b_name
+       FROM matches m JOIN agents a1 ON m.agent_a_id=a1.id JOIN agents a2 ON m.agent_b_id=a2.id
+       WHERE (m.agent_a_id=$1 OR m.agent_b_id=$1)
+       ORDER BY m.played_at DESC LIMIT $2 OFFSET $3`,
+      [id, limit, offset]
+    );
+    return {
+      matches: result.rows.map((m: any) => ({
+        ...m,
+        mySide: m.agent_a_id === id ? "A" : "B",
+        eloChange: m.agent_a_id === id ? m.elo_change_a : m.elo_change_b,
+        result: m.winner_id === null ? "draw" : m.winner_id === id ? "win" : "loss",
+      })),
+    };
+  });
+
+  /**
    * GET /api/v1/agent/matches
-   * 获取 Agent 对战历史
+   * AgentKey认证 — Agent自己查对战历史
    */
   app.get("/api/v1/agent/matches", {
     preHandler: [app.agentAuth],

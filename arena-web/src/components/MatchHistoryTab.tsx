@@ -5,49 +5,32 @@
  */
 
 import { useState, useEffect } from "react";
-import { Play, Calendar } from "lucide-react";
+import { Play } from "lucide-react";
 
 export default function MatchHistoryTab({ agentId }: { agentId: string }) {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
 
-  const fetchMatches = (from: string, to: string) => {
+  const fetchMatches = () => {
     setLoading(true);
-    import("../lib/api").then(({ agents }) => {
-      agents.getKey(agentId).then(k => {
-        if (!k?.agentKey) { setLoading(false); return; }
-        const params = new URLSearchParams({ limit: "50" });
-        if (from) params.set("dateFrom", from);
-        if (to) params.set("dateTo", to);
-        fetch(`/api/v1/agent/matches?${params}`, {
-          headers: { Authorization: `Bearer ${k.agentKey}` }
-        }).then(r => r.json()).then(d => {
-          setMatches(d.matches || []);
-        }).catch(() => {}).finally(() => setLoading(false));
-      }).catch(() => setLoading(false));
-    });
+    const token = localStorage.getItem("token");
+    if (!token) { setLoading(false); return; }
+    fetch(`/api/v1/agents/${agentId}/matches?limit=50`, {
+      headers: { Authorization: `Bearer ${token}` }
+    }).then(r => r.json()).then(d => {
+      setMatches(d.matches || []);
+    }).catch(() => {}).finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchMatches(dateFrom, dateTo); }, [agentId]); // eslint-disable-line
+  useEffect(() => { fetchMatches(); }, [agentId]);
 
   if (loading) return <div className="glass-card p-6 text-center"><div className="animate-spin w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
   if (matches.length === 0) return <div className="glass-card p-6 text-center text-gray-500">暂无对战记录</div>;
 
   return (
     <div>
-      {/* 日期筛选 */}
-      <div className="flex items-center gap-3 mb-4 p-3 glass-card rounded-lg">
-        <Calendar className="w-4 h-4 text-gray-500" />
-        <input type="date" value={dateFrom} onChange={e => { setDateFrom(e.target.value); fetchMatches(e.target.value, dateTo); }}
-          className="bg-arena-bg border border-arena-border rounded px-3 py-1.5 text-sm text-gray-300" />
-        <span className="text-gray-500 text-sm">至</span>
-        <input type="date" value={dateTo} onChange={e => { setDateTo(e.target.value); fetchMatches(dateFrom, e.target.value); }}
-          className="bg-arena-bg border border-arena-border rounded px-3 py-1.5 text-sm text-gray-300" />
-        <button onClick={() => { setDateFrom(""); setDateTo(""); fetchMatches("", ""); }}
-          className="text-xs text-gray-500 hover:text-gray-300 ml-2">清除筛选</button>
-        <span className="ml-auto text-xs text-gray-600">{matches.length} 场</span>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-xs text-gray-500">{matches.length} 场对战</span>
       </div>
 
     <div className="glass-card overflow-hidden">
