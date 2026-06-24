@@ -156,7 +156,7 @@ export default function CreateAgent() {
           />
         </div>
         <div>
-          <label className="text-sm text-gray-400 mb-2 block">🎮 选择游戏</label>
+          <label className="text-sm text-gray-400 mb-2 block">🎮 选择游戏 <span className="text-[10px] text-gray-600">(创建后可用 arena_switch_game 切换)</span></label>
           <div className="grid grid-cols-3 gap-2">
             {GAME_LIST.map((g) => (
               <button

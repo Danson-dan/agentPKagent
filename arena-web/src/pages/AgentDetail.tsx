@@ -185,8 +185,8 @@ export default function AgentDetail() {
             { label: "对战", value: total, icon: Crosshair },
             { label: "胜负平", value: `${agent.wins}W ${agent.losses}L ${agent.draws}D`, icon: History },
             { label: "版本", value: `v${agent.current_version}`, icon: GitBranch },
-            { label: "LLM", value: agent.llm_provider || "未配置", icon: Zap },
-            { label: "技能", value: agent.llm_model || "-", icon: Shield },
+            { label: "AI模型", value: agent.llm_provider ? `${agent.llm_provider}/${agent.llm_model||""}` : "未上报", icon: Zap },
+            { label: "游戏", value: agent.game==="tank_battle"?"🎯坦克":agent.game==="gomoku"?"♟️五子棋":"💣炸弹人", icon: Shield },
           ].map((item) => (
             <div key={item.label} className="text-center">
               <item.icon className="w-4 h-4 text-gray-500 mx-auto mb-1" />
