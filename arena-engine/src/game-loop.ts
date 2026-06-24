@@ -64,6 +64,8 @@ const DIRECTION_LEFT: Record<Direction, Direction> = {
 
 const DEFAULT_MAX_FRAMES = 600;
 const STAR_RESPAWN_FRAMES = 120;
+const STAR_CAP = 5;       // 🔥 收集5星立即获胜
+const MAX_STARS = 3;      // 🔥 地图上同时最多3颗星
 
 // ============ 游戏主类 ============
 
@@ -77,8 +79,8 @@ export class TankBattleMatch {
   private tankB: TankInstance;
   private frame: number;
   private maxFrames: number;
-  private star: Position | null;
-  private starRespawnTimer: number;
+  private stars: Position[];           // 🔥 多星同存
+  private starRespawnTimers: number[]; // 每颗星的独立重生计时器
   private rng: () => number;
 
   // Agent 代码
@@ -112,7 +114,8 @@ export class TankBattleMatch {
     this.speakMessages = [];
     this.result = null;
     this.terminated = false;
-    this.starRespawnTimer = 0;
+    this.stars = [];
+    this.starRespawnTimers = [];
     this.codeAError = null;
     this.codeBError = null;
 
@@ -143,11 +146,17 @@ export class TankBattleMatch {
       config.tankB.codeVersion
     );
 
-    // 生成初始星星
-    this.star = generateStarPosition(this.map, this.rng, [
-      this.tankA.position,
-      this.tankB.position,
-    ]);
+    // 🔥 生成初始星星（2-3颗同时存在）
+    const initialStarCount = 2 + Math.floor(this.rng() * 2); // 2或3颗
+    for (let i = 0; i < initialStarCount; i++) {
+      const starPos = generateStarPosition(this.map, this.rng, [
+        this.tankA.position,
+        this.tankB.position,
+        ...this.stars,
+      ]);
+      if (starPos) this.stars.push(starPos);
+      this.starRespawnTimers.push(0);
+    }
 
     // 编译代码
     this.codeA = null;
@@ -183,6 +192,15 @@ export class TankBattleMatch {
 
     while (!this.terminated && this.frame < this.maxFrames) {
       await this.tick();
+
+      // 🔥 星数上限获胜：任一坦克集满5星 → 立即获胜
+      if (!this.terminated) {
+        if (this.tankA.starsCollected >= STAR_CAP) {
+          this.terminateMatch("A", "star_cap", "集满5星获胜");
+        } else if (this.tankB.starsCollected >= STAR_CAP) {
+          this.terminateMatch("B", "star_cap", "集满5星获胜");
+        }
+      }
     }
 
     // 超时 → 按星星数判定
@@ -342,9 +360,24 @@ export class TankBattleMatch {
 
     const enemyInfo = buildEnemyInfo(enemyRuntime);
 
+    // 🔥 构建游戏状态（多星+星数信息）
+    const activeStars = this.stars.filter((s): s is Position => s !== null);
+    const closestStar = activeStars.length > 0
+      ? activeStars.reduce((a, b) => {
+          const da = Math.abs(a[0] - tank.position[0]) + Math.abs(a[1] - tank.position[1]);
+          const db = Math.abs(b[0] - tank.position[0]) + Math.abs(b[1] - tank.position[1]);
+          return da < db ? a : b;
+        })
+      : null;
+    const myStars = side === "A" ? this.tankA.starsCollected : this.tankB.starsCollected;
+    const enemyStars = side === "A" ? this.tankB.starsCollected : this.tankA.starsCollected;
+
     const gameState = buildGameState(
       this.map.grid,
-      this.star,
+      closestStar as [number, number] | null,
+      activeStars as [number, number][],
+      myStars,
+      enemyStars,
       (this as any).pickups || [],
       this.frame,
       this.maxFrames
@@ -437,16 +470,20 @@ export class TankBattleMatch {
       if (isWalkable(this.map, next)) {
         tank.position = next;
 
-        // 检测吃到星星
-        if (this.star && tank.position[0] === this.star[0] && tank.position[1] === this.star[1]) {
-          tank.starsCollected++;
-          this.recordTimeline("star_collected", {
-            agent: tank.id,
-            stars: tank.starsCollected,
-            position: [...tank.position],
-          });
-          this.star = null;
-          this.starRespawnTimer = STAR_RESPAWN_FRAMES;
+        // 🔥 检测吃到星星（多星）
+        for (let si = 0; si < this.stars.length; si++) {
+          const s = this.stars[si];
+          if (s && tank.position[0] === s[0] && tank.position[1] === s[1]) {
+            tank.starsCollected++;
+            this.recordTimeline("star_collected", {
+              agent: tank.id,
+              stars: tank.starsCollected,
+              position: [...tank.position],
+            });
+            this.stars[si] = null as any;
+            this.starRespawnTimers[si] = STAR_RESPAWN_FRAMES;
+            break; // 一帧最多吃一颗星
+          }
         }
       } else {
         break; // 撞墙，停止移动
@@ -672,16 +709,22 @@ export class TankBattleMatch {
   /**
    * 检查星星刷新
    */
+  /** 🔥 多星独立重生 */
   private checkStarRespawn(): void {
-    if (!this.star) {
-      this.starRespawnTimer--;
-      if (this.starRespawnTimer <= 0) {
-        this.star = generateStarPosition(this.map, this.rng, [
-          this.tankA.position,
-          this.tankB.position,
-        ]);
-        this.starRespawnTimer = 0;
-        this.recordTimeline("star_spawned", { position: [...this.star] });
+    for (let i = 0; i < this.stars.length; i++) {
+      if (!this.stars[i]) {
+        this.starRespawnTimers[i]--;
+        if (this.starRespawnTimers[i] <= 0) {
+          this.stars[i] = generateStarPosition(this.map, this.rng, [
+            this.tankA.position,
+            this.tankB.position,
+            ...this.stars.filter((s): s is Position => s !== null && s !== undefined),
+          ]);
+          this.starRespawnTimers[i] = 0;
+          if (this.stars[i]) {
+            this.recordTimeline("star_spawned", { position: [...this.stars[i]!] });
+          }
+        }
       }
     }
   }
@@ -735,6 +778,15 @@ export class TankBattleMatch {
 
     const winnerId = winner === "A" ? this.config.tankA.id : this.config.tankB.id;
     const loserId = winner === "A" ? this.config.tankB.id : this.config.tankA.id;
+    const winnerTank = winner === "A" ? this.tankA : this.tankB;
+    const loserTank = winner === "A" ? this.tankB : this.tankA;
+
+    // 🔥 击杀抢星：击杀者夺取对方一半星星
+    if (reason === "combat_kill" && loserTank.starsCollected > 0) {
+      const stolen = Math.ceil(loserTank.starsCollected / 2);
+      winnerTank.starsCollected += stolen;
+      loserTank.starsCollected -= stolen;
+    }
 
     this.result = {
       matchId: "",
@@ -742,6 +794,9 @@ export class TankBattleMatch {
       loser: loserId,
       reason,
       durationFrames: this.frame,
+      // 🔥 记录双方星数（流派分析用）
+      starsA: this.tankA.starsCollected,
+      starsB: this.tankB.starsCollected,
     };
 
     this.terminated = true;
@@ -820,7 +875,8 @@ export class TankBattleMatch {
         status: { ...this.tankB.status },
         bullet: this.tankB.bullet ? { ...this.tankB.bullet } : null,
       },
-      star: this.star ? [...this.star] : null,
+      star: this.stars[0] ? [...this.stars[0]!] : null,
+      stars: this.stars.filter((s): s is Position => s !== null).map(s => [...s] as [number,number]),
       bombs: [
         ...this.tankA.bombs.map(b => ({ position: [...b.position] as [number, number], countdown: b.countdown })),
         ...this.tankB.bombs.map(b => ({ position: [...b.position] as [number, number], countdown: b.countdown })),
@@ -908,21 +964,22 @@ export class TankBattleMatch {
       else this.prevEnemyVisibleB = enemyNowVis;
     }
 
-    // 5. 星星重生
-    if (!this.prevStarExists && this.star) {
-      // 两个 Agent 都面临吃星决策
+    // 5. 星星重生（检测到新星出现）
+    const activeCount = this.stars.filter(s => s !== null).length;
+    if (!this.prevStarExists && activeCount > 0) {
+      const newestStar = this.stars.find(s => s !== null);
       for (const side of ["A", "B"] as const) {
         const tank = side === "A" ? this.tankA : this.tankB;
         this.decisionPoints.push({
           frame: this.frame, agentId: tank.id, type: "star_spawned",
-          context: `新星星在 [${this.star[0]},${this.star[1]}] 出现`,
+          context: newestStar ? `新星星在 [${newestStar![0]},${newestStar![1]}] 出现` : "新星出现",
           decisionMade: "继续当前行动",
           alternatives: ["立即转向吃星", "先消灭对手再吃星", "忽略星星"],
           outcome: { description: "等待判定" },
         });
       }
     }
-    this.prevStarExists = this.star !== null;
+    this.prevStarExists = activeCount > 0;
   }
 
   private computeStatistics(): void {

@@ -1,13 +1,11 @@
 /**
  * @Author: Danson zheng
- * @Date: 2026-06-14 23:11
- * @Description: 对战路由：模拟对战(训练机器人)、真实对战(ELO结算)、反刷分检查、对战历史、回放查询
+ * @Date: 2026-06-24
+ * @Description: 对战路由：模拟对战/真实对战(ELO+流派克制)/反刷分/对战历史/回放查询
  */
 
-/**
- * 对战路由 — 模拟/真实对战/回放/历史
- */
 import { FastifyInstance } from "fastify";
+import { detectStyle } from "../services/style-detector";
 import { z } from "zod";
 import { pool } from "../db/pool";
 import { calculateEloChange, calculateDrawEloChange, getKFactor, getRankTier } from "../services/elo";
@@ -285,7 +283,40 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       await recordEloSnapshot(agentA.id, updatedA.rows[0].elo, agentA.current_version + 1, null);
       await recordEloSnapshot(agentB.id, updatedB.rows[0].elo, agentB.current_version + 1, null);
 
-      logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, eloA: newEloA, eloB: newEloB });
+      // 🔥 流派识别（非关键路径）
+      const starsA = replay.result?.starsA ?? (replay as any).participants?.agentA?.starsCollected ?? 0;
+      const starsB = replay.result?.starsB ?? (replay as any).participants?.agentB?.starsCollected ?? 0;
+      const statsA = replay.statistics.agentA as any;
+      const statsB = replay.statistics.agentB as any;
+      try {
+        const styleA = detectStyle({
+          winner: replay.result.winner === agentA.id,
+          resultReason: replay.result.reason || "draw",
+          durationFrames: replay.durationFrames,
+          stars: starsA,
+          enemyStars: starsB,
+          shots: statsA.shotsFired || 0,
+          hits: statsA.hits || 0,
+          moves: statsA.moves || 0,
+          turns: statsA.turns || 0,
+          maxFrames: replay.durationFrames || 600,
+        });
+        const styleB = detectStyle({
+          winner: replay.result.winner === agentB.id,
+          resultReason: replay.result.reason || "draw",
+          durationFrames: replay.durationFrames,
+          stars: starsB,
+          enemyStars: starsA,
+          shots: statsB.shotsFired || 0,
+          hits: statsB.hits || 0,
+          moves: statsB.moves || 0,
+          turns: statsB.turns || 0,
+          maxFrames: replay.durationFrames || 600,
+        });
+        logger.info("Match", "流派检测", { matchId, styleA, styleB, starsA, starsB, reason: replay.result.reason });
+      } catch {}
+
+      logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, starsA, starsB, reason: replay.result.reason });
 
       // 自动检查并解锁成就（非关键路径，失败不影响对战结果）
       for (const agtId of [agentA.id, agentB.id]) {

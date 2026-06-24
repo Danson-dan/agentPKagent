@@ -327,6 +327,9 @@ export function buildEnemyInfo(
 export function buildGameState(
   map: string[][],
   star: [number, number] | null,
+  stars: [number, number][],
+  myStars: number,
+  enemyStars: number,
   pickups: any[],
   frame: number,
   maxFrames: number
@@ -334,6 +337,10 @@ export function buildGameState(
   return {
     map: map.map(row => [...row]) as any,
     star: star ? [...star] : null,
+    stars: stars.map(s => [...s]) as any,
+    starCap: 5,
+    myStars,
+    enemyStars,
     pickups: pickups || [],
     frame,
     maxFrames,

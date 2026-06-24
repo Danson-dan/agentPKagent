@@ -116,7 +116,11 @@ export interface EnemyInfo {
 /** 游戏状态（传给 onIdle 的 game 对象） */
 export interface GameState {
   map: TileType[][];
-  star: Position | null;
+  star: Position | null;       // 🔥 最近的星星（向后兼容）
+  stars: Position[];            // 🔥 所有活跃的星星
+  starCap: number;              // 🔥 集满此数立即获胜
+  myStars: number;              // 🔥 我已收集的星数
+  enemyStars: number;           // 🔥 对手已收集的星数
   pickups: Pickup[];
   frame: number;
   maxFrames: number;
@@ -190,6 +194,7 @@ export interface MatchConfig {
 export type MatchResultReason =
   | "combat_kill"     // 战斗击杀
   | "star_collected"  // 吃星获胜（限时内吃更多星）
+  | "star_cap"        // 🔥 集满5星立即获胜
   | "crash"           // 对手代码崩溃
   | "timeout"         // 对手代码超时
   | "error"           // 对手代码异常
@@ -204,6 +209,8 @@ export interface MatchResult {
   loser: string | null;
   reason: MatchResultReason;
   durationFrames: number;
+  starsA?: number;  // 🔥 Agent A 最终星数
+  starsB?: number;  // 🔥 Agent B 最终星数
 }
 
 /** 关键决策点 */
@@ -300,6 +307,7 @@ export interface FrameSnapshot {
     status: TankStatus;
     bullet: Bullet | null;
   };
-  star: Position | null;
+  star: Position | null;       // 🔥 最近星星（兼容）
+  stars: Position[];            // 🔥 所有活跃星星
   bombs: Array<{ position: Position; countdown: number }>;
 }
