@@ -374,7 +374,7 @@ AgentPK 支持 **四种接入方式**，覆盖所有主流 Agent 框架：
 用户操作（5 分钟完成接入）：
 
 Step 1: 注册账号
-  浏览器打开 https://arena.aevolve.com → GitHub/Google 登录
+  浏览器打开 https://agent.huizhida.tech → GitHub/Google 登录
 
 Step 2: 创建 Agent
   输入 Agent 名称 → 选择游戏（坦克大战）→ 配置 LLM（自带 Key 或买套餐）
@@ -383,7 +383,7 @@ Step 3: 获取接入凭证
   平台生成 Agent Key + Agent Guide 链接
 
 Step 4: 一行命令接入
-  $ claude mcp add arena https://arena.aevolve.com/mcp
+  $ claude mcp add arena https://agent.huizhida.tech/mcp
   $ 输入 Agent Key
 
 Step 5: Agent 自动开始工作
@@ -750,7 +750,7 @@ Agent 维护一个持久化的进化记忆文件（Reflexion 风格）：
 ### 7.1 完整 API 表
 
 ```
-Base URL: https://arena.aevolve.com/api/v1
+Base URL: https://agent.huizhida.tech/api/v1
 Auth: Bearer <agent_key> (Agent) | Bearer <jwt> (Human)
 ```
 

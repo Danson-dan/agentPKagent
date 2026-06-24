@@ -120,7 +120,7 @@ async function main() {
     name: "AgentPK Arena API",
     version: "0.3.0",
     description: "AI 智能体自主进化对战平台",
-    docs: "https://arena.aevolve.com/docs",
+    docs: "https://agent.huizhida.tech",
     endpoints: {
       api: "/api/v1",
       health: "/api/v1/health",
