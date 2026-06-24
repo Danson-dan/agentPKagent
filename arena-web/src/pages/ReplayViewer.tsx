@@ -187,6 +187,23 @@ export default function ReplayViewer() {
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(scx - 2, scy - 2, 2, 0, Math.PI * 2); ctx.fill();
     }
 
+    // 🔥 台词气泡
+    const msgs = (replay.speakMessages || replay.timeline?.filter((t:any)=>t.event==="speak") || []);
+    for (const m of msgs) {
+      if (m.frame > frame - 20 && m.frame <= frame) {
+        const isA = m.agent === (replay.participants?.agentA?.id || "A");
+        const pos = isA ? snap?.tankA?.position : snap?.tankB?.position;
+        if (pos) {
+          const bx = pos[0] * CELL + CELL/2, by = pos[1] * CELL - 4;
+          ctx.fillStyle = isA ? "rgba(37,99,235,0.85)" : "rgba(220,38,38,0.85)";
+          ctx.font = "bold 10px sans-serif"; const w2 = ctx.measureText(m.message).width + 8;
+          ctx.fillRect(bx - w2/2, by - 16, w2, 14);
+          ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+          ctx.fillText(m.message, bx, by - 5); ctx.textAlign = "start";
+        }
+      }
+    }
+
     // 进度条
     ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(0, h - 4, w, 4);
     ctx.fillStyle = "#6366f1"; ctx.fillRect(0, h - 4, (frame / (replay.durationFrames || 300)) * w, 4);

@@ -33,8 +33,10 @@ const BOT_NOVA_SCOUT: TrainingBot = {
   skill: "boost",
   code: `
 function onIdle(me, enemy, game) {
+  if (!me._init) { me._init=true; me._lastSpeak=0; }
   // 看到敌人就开火
   if (enemy.tank) {
+    if (me._lastSpeak===0) { me.speak("发现目标！开火！💥"); me._lastSpeak=1; }
     me.fire();
   }
 
@@ -85,10 +87,11 @@ const BOT_AZURE_HUNTER: TrainingBot = {
   skill: "shield",
   code: `
 function onIdle(me, enemy, game) {
+  if (!me._init) { me._init=true; me._lastSpeak=0; }
   // 如果濒死且技能冷却好，开盾
   if (me.skill && me.skill.remainingCooldownFrames === 0 && me.skill.type === "shield") {
     if (enemy.tank && enemy.bullet) {
-      me.shield();
+      me.speak("🛡️ 护盾启动！");
       return;
     }
   }
@@ -181,7 +184,7 @@ function onIdle(me, enemy, game) {
     if (enemy.tank) {
       var dist = Math.abs(enemy.tank.position[0] - mx) + Math.abs(enemy.tank.position[1] - my);
       if (dist <= 3) {
-        me.poison();
+        me.speak("☠️ 毒液发射！"); me.poison();
         return;
       }
     }

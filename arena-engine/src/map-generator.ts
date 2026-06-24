@@ -134,47 +134,38 @@ function buildPresetMap(width: number, height: number, preset: string): TileType
   return g;
 }
 
-function buildPresetMapEasy(width: number, height: number, preset: string): TileType[][] {
-  return buildPresetMap(width, height, preset);
-}
-
 export function generateMap(seed: number, config: Partial<MapConfig> = {}): GameMap {
   const cfg = { width: 16, height: 16, difficulty: "medium" as const, ...config };
   const rng = mulberry32(seed);
   const dc = DIFFICULTY_CONFIG[cfg.difficulty];
   const { width, height } = cfg;
 
-  // 🔥 使用手绘模板（如果指定了 preset）
+  // 🔥 使用手绘模板（如果指定了 preset），否则随机生成
+  const safeZones: Position[] = [[0,0],[0,1],[0,2],[1,0],[1,1],[2,0],[width-1,height-1],[width-1,height-2],[width-2,height-1]];
+  const isSafe = (x: number, y: number) => safeZones.some(([sx,sy]) => Math.abs(x-sx)+Math.abs(y-sy) <= 1);
+  const allPositions: Position[] = [];
+  for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) allPositions.push([x, y]);
+
   let grid: TileType[][];
-  if (cfg.preset && buildPresetMap) {
+  if (cfg.preset) {
     grid = buildPresetMap(width, height, cfg.preset);
   } else {
     grid = Array.from({ length: width }, () => Array(height).fill("." as TileType));
-  const totalCells = width * height;
-
-    const safeZones: Position[] = [
-      [0,0],[0,1],[0,2],[1,0],[1,1],[2,0],
-      [width-1,height-1],[width-1,height-2],[width-2,height-1],
-    ];
-
-    const isSafe = (x: number, y: number) => safeZones.some(([sx,sy]) => Math.abs(x-sx)+Math.abs(y-sy) <= 1);
-    const allPositions: Position[] = [];
-    for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) allPositions.push([x, y]);
+    const totalCells = width * height;
     const shuffled = shuffle(allPositions.filter(p => !isSafe(p[0], p[1])), rng);
-
     let idx = 0;
-  const place = (count: number, tile: TileType) => {
-    for (let i = 0; i < count && idx < shuffled.length; i++, idx++) {
-      const [x, y] = shuffled[idx];
-      if (!isSafe(x, y)) grid[x][y] = tile;
-    }
-  };
-
-  place(Math.floor(totalCells * dc.walls), "x");
-  place(Math.floor(totalCells * dc.grass), "o");
-  place(Math.floor(totalCells * dc.mud), "m");
-  place(Math.floor(totalCells * dc.water), "~");
-  place(Math.floor(totalCells * dc.traps), "t");
+    const place = (count: number, tile: TileType) => {
+      for (let i = 0; i < count && idx < shuffled.length; i++, idx++) {
+        const [x, y] = shuffled[idx];
+        if (!isSafe(x, y)) grid[x][y] = tile;
+      }
+    };
+    place(Math.floor(totalCells * dc.walls), "x");
+    place(Math.floor(totalCells * dc.grass), "o");
+    place(Math.floor(totalCells * dc.mud), "m");
+    place(Math.floor(totalCells * dc.water), "~");
+    place(Math.floor(totalCells * dc.traps), "t");
+  }
 
   const pickupPositions = shuffle(allPositions.filter(([x,y]) => grid[x][y] === "." && !isSafe(x,y)), rng);
   const pickups: Pickup[] = [];
