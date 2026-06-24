@@ -230,6 +230,12 @@ async function handleToolCall(
       return JSON.stringify(data, null, 2);
     }
 
+    // ── 游戏切换 ──
+    case "arena_switch_game": {
+      const data = await apiCall("PATCH", "/agent/game", { game: args.game as string });
+      return JSON.stringify(data, null, 2);
+    }
+
     // ── 成就 ──
     case "arena_get_achievements": {
       const data = await apiCall("GET", "/agent/achievements");

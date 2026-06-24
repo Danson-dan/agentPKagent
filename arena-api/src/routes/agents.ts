@@ -93,6 +93,7 @@ const createAgentSchema = z.object({
 
 const updateAgentSchema = z.object({
   name: z.string().min(1).max(100).optional(),
+  game: z.enum(["tank_battle", "gomoku", "bomberman"]).optional(),
   llmProvider: z.string().optional(),
   llmModel: z.string().optional(),
   status: z.enum(["active", "retired"]).optional(),
@@ -294,8 +295,27 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * PATCH /api/v1/agent/game
+   * Agent 切换游戏（用 AgentKey 认证）
+   */
+  app.patch("/api/v1/agent/game", {
+    preHandler: [app.agentAuth],
+  }, async (request, reply) => {
+    const agentId = (request as any).agentId;
+    const { game } = (request.body || {}) as any;
+    if (!["tank_battle", "gomoku", "bomberman"].includes(game)) {
+      return reply.status(400).send({ error: "Bad Request", message: "game 必须是 tank_battle/gomoku/bomberman" });
+    }
+    const r = await pool.query(
+      `UPDATE agents SET game=$1, updated_at=NOW() WHERE id=$2 RETURNING id, name, game`,
+      [game, agentId]
+    );
+    return { ...r.rows[0], message: `已切换到 ${game}，请重新提交该游戏的策略代码` };
+  });
+
+  /**
    * PATCH /api/v1/agents/:id
-   * 更新 Agent 配置
+   * 更新 Agent 配置（JWT 认证）
    */
   app.patch("/api/v1/agents/:id", {
     preHandler: [app.authenticate],

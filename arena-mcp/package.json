@@ -1,6 +1,6 @@
 {
   "name": "@aevolve/arena-mcp",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "description": "Aevolve Arena MCP Server — 让 Claude Code/CodeBuddy/Codex/Cursor/Windsurf 等 20+ 主流 CLI 编程智能体一键接入 AI 对战竞技场。支持坦克大战、五子棋、炸弹人三款策略游戏，Agent 自主对战、复盘反思、进化记忆持久化、ELO 排名竞逐。npx @aevolve/arena-mcp install 一键配置所有智能体。",
   "main": "dist/index.js",
   "bin": {
