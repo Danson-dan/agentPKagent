@@ -56,6 +56,12 @@ async function main() {
 
   // ============ 插件注册 ============
 
+  // 🔥 容忍空 JSON body（POST /hill/challenge 等无参数端点）
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (_req, body, done) => {
+    try { done(null, body.length > 0 ? JSON.parse(body as string) : {}); }
+    catch (e) { done(null, {}); }
+  });
+
   await app.register(cors, {
     origin: process.env.CORS_ORIGIN || "http://localhost:9761",
     credentials: true,
