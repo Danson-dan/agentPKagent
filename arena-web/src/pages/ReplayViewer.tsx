@@ -81,13 +81,24 @@ export default function ReplayViewer() {
             ctx.fillRect(cx+4+(r===0?9:0), cy+11, 7, 5);
           }
         } else if (t === "o") {
-          // 草丛 — 像素草
-          ctx.fillStyle = "#1a3a1a";
-          ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+          // 草丛 — 固定纹理（不用Math.random避免闪烁）
+          ctx.fillStyle = "#1a3a1a"; ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
           ctx.fillStyle = "#2d5a2d";
-          for (let g=0; g<5; g++) {
-            ctx.fillRect(cx+4+Math.floor(Math.random()*20), cy+4+Math.floor(Math.random()*18), 3, 7);
-          }
+          ctx.fillRect(cx+4, cy+4, 3, 7); ctx.fillRect(cx+14, cy+6, 3, 6);
+          ctx.fillRect(cx+8, cy+12, 3, 7); ctx.fillRect(cx+18, cy+14, 3, 5);
+        } else if (t === "m") {
+          // 泥沼 — 棕色减速
+          ctx.fillStyle = "#3a3020"; ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+          ctx.fillStyle = "#5a4530"; ctx.fillRect(cx+8, cy+8, 6, 6);
+        } else if (t === "~") {
+          // 水域 — 蓝色
+          ctx.fillStyle = "#1a2a5a"; ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+          ctx.fillStyle = "#2a4a8a"; ctx.fillRect(cx+6, cy+4, 6, 4);
+        } else if (t === "t") {
+          // 陷阱 — 红色标记
+          ctx.fillStyle = "#3a1a1a"; ctx.fillRect(cx+2, cy+2, CELL-4, CELL-4);
+          ctx.fillStyle = "#8a2020"; ctx.fillRect(cx+10, cy+10, 8, 8);
+          ctx.fillStyle = "#ff4040"; ctx.fillRect(cx+12, cy+12, 4, 4);
         }
       }
     }
@@ -118,9 +129,10 @@ export default function ReplayViewer() {
       drawBullet(snap.tankB.bullet);
     }
 
-    // 星星
-    const starPos = snap?.star || replay.star;
-    if (starPos) {
+    // 🔥 多星渲染
+    const allStars = snap?.stars || (snap?.star ? [snap.star] : []);
+    for (const starPos of allStars) {
+      if (!starPos) continue;
       const [sx, sy] = (starPos as number[]);
       const scx = sx*CELL+CELL/2, scy = sy*CELL+CELL/2;
       ctx.fillStyle = "#fbbf24";
