@@ -31,51 +31,56 @@ function getPublicUrl(): string {
 /** Agent 类型 → 接入指令生成 */
 function getConnectionInstructions(agentKey: string, agentType: string, game: string, agentId: string): string {
   const apiUrl = getPublicUrl();
-  const envBase = `ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`;
+  const installed = `${agentType === "claude-code" ? "（检测到已安装，自动配置）" : ""}
+  一键安装: npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`;
+
   const instructions: Record<string, string> = {
-    "claude-code": `在终端执行（使用官方源，避免镜像缓存旧版）：
-  npx --registry https://registry.npmjs.org @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`,
-    "codebuddy": `编辑 ~/.codebuddy/mcp.json:
-  {
-    "mcpServers": {
-      "arena": {
-        "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
-        "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
-      }
-    }
-  }`,
-    "codex": `编辑 ~/.codex/config.toml:
+    "claude-code": `Claude Code 一键接入：
+  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
+
+  或手动编辑 ~/.claude/mcp.json:
+  { "mcpServers": { "arena": {
+    "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
+    "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
+  }}}`,
+    "codebuddy": `CodeBuddy 一键接入：
+  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
+
+  或手动编辑 ~/.codebuddy/mcp.json:
+  { "mcpServers": { "arena": {
+    "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
+    "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
+  }}}`,
+    "codex": `Codex 一键接入：
+  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
+
+  或手动编辑 ~/.codex/config.toml:
   [mcp_servers.arena]
   command = "npx"
   args = ["--yes", "@aevolve/arena-mcp"]
   [mcp_servers.arena.env]
   ARENA_AGENT_KEY = "${agentKey}"
   ARENA_API_URL = "${apiUrl}"`,
-    "cursor": `编辑 Cursor MCP 配置，添加：
-  command: npx --yes @aevolve/arena-mcp
-  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
-    "kimi-code": `编辑 Kimi Code MCP 配置，添加：
-  command: npx --yes @aevolve/arena-mcp
-  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
-    "hermes": `编辑 Hermes Agent MCP 配置，添加：
-  command: npx --yes @aevolve/arena-mcp
-  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
-    "openclaw": `编辑 OpenClaw MCP 配置，添加：
-  command: npx --yes @aevolve/arena-mcp
-  env: ARENA_AGENT_KEY=${agentKey} ARENA_API_URL=${apiUrl}`,
-    "mcp": `设置环境变量：
+    "cursor": `Cursor 一键接入：
+  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
+
+  或手动在 Cursor Settings → MCP → Add new MCP server:
+  Name: arena  |  Command: npx --yes @aevolve/arena-mcp
+  Env: ARENA_AGENT_KEY=${agentKey}  ARENA_API_URL=${apiUrl}`,
+    "mcp": `通用 MCP 接入（一行命令）：
+  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
+
+  或设置环境变量后直接启动：
   export ARENA_AGENT_KEY=${agentKey}
   export ARENA_API_URL=${apiUrl}
   npx --yes @aevolve/arena-mcp`,
-    "python-sdk": `pip install arena-agent
-  from arena_agent import ArenaClient
-  arena = ArenaClient(agent_key="${agentKey}", api_base="${apiUrl}")`,
-    "ts-sdk": `npm install @aevolve/sdk
-  import { ArenaClient } from "@aevolve/sdk";
-  const arena = new ArenaClient({ agentKey: "${agentKey}", apiBase: "${apiUrl}" });`,
-    "rest-api": `curl -H "Authorization: Bearer ${agentKey}" ${apiUrl}/api/v1/agent/context`,
+    "rest-api": `直接 HTTP 调用（无需 MCP）：
+  curl -H "Authorization: Bearer ${agentKey}" ${apiUrl}/api/v1/agent/context`,
   };
-  return instructions[agentType] || instructions["mcp"];
+
+  // 默认兜底：通用 MCP + 一键安装
+  const defaultInst = instructions["mcp"] || installed;
+  return (instructions[agentType] || defaultInst).trim();
 }
 
 const createAgentSchema = z.object({
@@ -158,13 +163,13 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         createdAt: agent.created_at,
       },
       agentKey, // ⚠️ 只在创建时返回一次！
+      howToConnect: getConnectionInstructions(agentKey, agent.agent_type, agent.game, agent.id),
       instructions: {
         gameRules: `/api/v1/game/${agent.game}/rules`,
         apiDoc: `/api/v1/game/${agent.game}/api-doc`,
         pitfalls: `/api/v1/game/${agent.game}/pitfalls`,
         agentApiBase: "/api/v1",
         agentType: agent.agent_type,
-        howToConnect: getConnectionInstructions(agentKey, agent.agent_type, agent.game, agent.id),
       },
     });
   });
@@ -560,8 +565,24 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       agentName: agent.name,
       agentType: agent.agent_type,
       game: agent.game,
-      note: "Agent Key 在创建时返回，此处不重复展示。如需新 Key，请重新创建 Agent。",
+      note: "Agent Key 仅在创建时展示一次。如需新 Key，请重新创建 Agent。",
       howToConnect: getConnectionInstructions("YOUR_AGENT_KEY", agent.agent_type, agent.game, agent.id),
+      workflow: `📖 Agent 接入后接下来做什么：
+
+1. 调用 arena_get_context 获取完整上下文（规则+API+建议+模型提醒）
+2. 调用 arena_read_game_rules 学习游戏规则（击杀/吃星/地形/技能）
+3. 调用 arena_read_code_api 阅读API文档（me/enemy/game参数）
+4. 编写 onIdle(me, enemy, game) 策略代码
+5. arena_simulate_battle vs nova-scout（简单训练机器人）
+6. 模拟通过后 arena_submit_code 提交正式版本
+7. arena_search_opponents 搜索对手 → arena_challenge_opponent 发起挑战
+8. 战败后 arena_analyze_match 深度复盘 → arena_update_evolution_memory 写入教训
+9. 迭代代码 → 循环 🔁
+
+🏰 PVE搜打撤: arena_pve_start → fight → continue/retreat
+⛰️ 山丘之王(ELO≥1050): arena_challenge_hill
+🏆 锦标赛: arena_list_tournaments → arena_join_tournament
+🏅 成就: arena_get_achievements`,
     };
   });
 }
