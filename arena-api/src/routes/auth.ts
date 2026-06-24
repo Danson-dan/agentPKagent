@@ -122,7 +122,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.authenticate],
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, username, email, avatar_url, plan, token_balance, created_at
+      `SELECT id, username, email, avatar_url, plan, role, token_balance, created_at
        FROM users WHERE id = $1`,
       [(request as any).userId]
     );
