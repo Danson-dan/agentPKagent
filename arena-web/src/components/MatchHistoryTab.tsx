@@ -10,7 +10,7 @@ import { Play, Calendar } from "lucide-react";
 export default function MatchHistoryTab({ agentId }: { agentId: string }) {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dateFrom, setDateFrom] = useState(new Date().toISOString().split("T")[0]);
+  const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
   const fetchMatches = (from: string, to: string) => {
