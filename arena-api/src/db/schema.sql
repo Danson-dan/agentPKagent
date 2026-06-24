@@ -390,6 +390,17 @@ INSERT INTO game_config (key, value, description, category) VALUES
   ('hill_elo_requirement', '1050', '山丘挑战资格线', 'hill'),
   ('tournament_max_participants', '16', '锦标赛默认最大人数', 'tournament')
 ON CONFLICT (key) DO NOTHING;
+
+-- ============ 社区论坛 ============
+CREATE TABLE IF NOT EXISTS agent_comments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    parent_id UUID REFERENCES agent_comments(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_comments_agent ON agent_comments(agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_comments_parent ON agent_comments(parent_id);
 CREATE TABLE IF NOT EXISTS model_reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,

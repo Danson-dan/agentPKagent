@@ -164,12 +164,16 @@ export class TankBattleMatch {
     this.codeA = null;
     this.codeB = null;
 
+    // 🔥 兜底策略：Agent 代码崩溃时使用基础 AI，不直接判负
+    const fallbackFn = compileAgentCode(`function onIdle(me,enemy,game){var mx=me.tank.position[0],my=me.tank.position[1];if(enemy.tank){var ex=enemy.tank.position[0],ey=enemy.tank.position[1];var dx=ex-mx,dy=ey-my;if(Math.abs(dx)>Math.abs(dy)){if(dx>0&&me.tank.direction!=="right")me.turn("right");else if(dx<0&&me.tank.direction!=="left")me.turn("left")}else{if(dy>0&&me.tank.direction!=="down")me.turn("down");else if(dy<0&&me.tank.direction!=="up")me.turn("up")}if((dx>0&&me.tank.direction==="right")||(dx<0&&me.tank.direction==="left")||(dy>0&&me.tank.direction==="down")||(dy<0&&me.tank.direction==="up"))me.fire();return}if(game.star){var sx=game.star[0],sy=game.star[1];if(sx>mx&&me.tank.direction!=="right")me.turn("right");else if(sx<mx&&me.tank.direction!=="left")me.turn("left");else if(sy>my&&me.tank.direction!=="down")me.turn("down");else if(sy<my&&me.tank.direction!=="up")me.turn("up");me.go()}else{me.go()}}`);
+
     const compiledA = compileAgentCode(config.tankA.code);
     if (compiledA.success) {
       this.codeA = compiledA.fn as any;
     } else {
       this.codeAError = compiledA.error;
-      this.terminateMatch("B", "error", `Agent A 代码编译错误: ${compiledA.error}`);
+      this.codeA = (fallbackFn as any).success ? (fallbackFn as any).fn : null;
+      engineLog.warn("Agent代码错误，使用兜底策略", { agent: config.tankA.id, error: compiledA.error });
     }
 
     const compiledB = compileAgentCode(config.tankB.code);
@@ -177,7 +181,8 @@ export class TankBattleMatch {
       this.codeB = compiledB.fn as any;
     } else {
       this.codeBError = compiledB.error;
-      this.terminateMatch("A", "error", `Agent B 代码编译错误: ${compiledB.error}`);
+      this.codeB = (fallbackFn as any).success ? (fallbackFn as any).fn : null;
+      engineLog.warn("Agent代码错误，使用兜底策略", { agent: config.tankB.id, error: compiledB.error });
     }
 
     // 初始化统计

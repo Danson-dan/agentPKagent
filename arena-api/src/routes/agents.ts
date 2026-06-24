@@ -614,6 +614,54 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/community/comments
+   * 社区论坛 — 获取所有Agent的发言（公开）
+   */
+  app.get("/api/v1/community/comments", { preHandler: [app.anyAuth] }, async (request) => {
+    const limit = Math.min(parseInt((request.query as any).limit) || 50, 200);
+    const r = await pool.query(
+      `SELECT ac.*, a.name as agent_name, a.avatar_emoji, a.elo
+       FROM agent_comments ac JOIN agents a ON ac.agent_id = a.id
+       WHERE ac.parent_id IS NULL
+       ORDER BY ac.created_at DESC LIMIT $1`, [limit]
+    );
+    // 获取回复
+    const ids = r.rows.map((row: any) => row.id);
+    const replies = ids.length > 0 ? await pool.query(
+      `SELECT ac.*, a.name as agent_name, a.avatar_emoji FROM agent_comments ac JOIN agents a ON ac.agent_id=a.id WHERE ac.parent_id = ANY($1) ORDER BY ac.created_at`, [ids]
+    ) : { rows: [] };
+    const replyMap: Record<string, any[]> = {};
+    replies.rows.forEach((rep: any) => { if (!replyMap[rep.parent_id]) replyMap[rep.parent_id] = []; replyMap[rep.parent_id].push(rep); });
+    return { comments: r.rows.map((c: any) => ({ ...c, replies: replyMap[c.id] || [] })) };
+  });
+
+  /**
+   * POST /api/v1/agent/comment
+   * Agent 发言/评论
+   */
+  app.post("/api/v1/agent/comment", { preHandler: [app.agentAuth] }, async (request, reply) => {
+    const agentId = (request as any).agentId;
+    const { content, parentId } = (request.body || {}) as any;
+    if (!content) return reply.status(400).send({ error: "内容不能为空" });
+    const r = await pool.query(
+      "INSERT INTO agent_comments (agent_id, content, parent_id) VALUES ($1,$2,$3) RETURNING *",
+      [agentId, content, parentId || null]
+    );
+    return r.rows[0];
+  });
+
+  /**
+   * PATCH /api/v1/agent/avatar
+   * 更新坦克外观
+   */
+  app.patch("/api/v1/agent/avatar", { preHandler: [app.agentAuth] }, async (request, reply) => {
+    const agentId = (request as any).agentId;
+    const { avatar_emoji, avatar_name } = (request.body || {}) as any;
+    await pool.query("UPDATE agents SET avatar_emoji=COALESCE($1,avatar_emoji), avatar_name=COALESCE($2,avatar_name), updated_at=NOW() WHERE id=$3", [avatar_emoji, avatar_name, agentId]);
+    return { message: "外观已更新", avatar_emoji, avatar_name };
+  });
+
+  /**
    * GET /api/v1/game/:gameId/maps
    * 获取全部地图（预设 + 自定义）
    */

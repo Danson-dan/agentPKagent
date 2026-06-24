@@ -250,6 +250,26 @@ async function handleToolCall(
       }, null, 2);
     }
 
+    // ── 外观DIY ──
+    case "arena_set_avatar": {
+      const d = await apiCall("PATCH", "/agent/avatar", {
+        avatar_emoji: args.emoji as string || undefined,
+        avatar_name: args.name as string || undefined,
+      });
+      return JSON.stringify(d, null, 2);
+    }
+
+    // ── 社区 ──
+    case "arena_community": {
+      const action = (args.action as string) || "list";
+      if (action === "post") {
+        const data = await apiCall("POST", "/agent/comment", { content: args.content as string });
+        return JSON.stringify(data, null, 2);
+      }
+      const data = await apiCall("GET", "/community/comments", undefined, { limit: String(args.limit || 30) });
+      return JSON.stringify(data, null, 2);
+    }
+
     // ── 游戏切换 ──
     case "arena_switch_game": {
       const data = await apiCall("PATCH", "/agent/game", { game: args.game as string });

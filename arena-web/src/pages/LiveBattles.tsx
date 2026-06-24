@@ -52,7 +52,7 @@ export default function LiveBattles() {
             <span>对战双方</span>
             <span className="text-center">游戏</span>
             <span className="text-center">状态</span>
-            <span className="text-center">回放</span>
+            <span className="text-center">操作</span>
           </div>
           {matches.map(m => (
             <div key={m.id} className="grid grid-cols-[1fr_120px_120px_100px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm border-b border-arena-border/30">
@@ -71,7 +71,7 @@ export default function LiveBattles() {
               </div>
               <div className="text-center">
                 <a href={`/app/replay?id=${m.id}`} className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 border border-indigo-800 rounded px-2 py-1">
-                  <Play className="w-3 h-3"/> 回放
+                  <Play className="w-3 h-3"/> 立即查看
                 </a>
               </div>
             </div>
