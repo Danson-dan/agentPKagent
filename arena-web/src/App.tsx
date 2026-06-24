@@ -1,7 +1,7 @@
 /**
  * @Author: Danson zheng
- * @Date: 2026-06-14 23:11
- * @Description: 前端路由与导航：Dashboard/AgentDetail/Leaderboard/CreateAgent/ReplayViewer/Login
+ * @Date: 2026-06-24
+ * @Description: 前端路由与导航 — 12个页面路由
  */
 
 import { Routes, Route, Link, useLocation } from "react-router-dom";
@@ -13,11 +13,15 @@ import CreateAgent from "./pages/CreateAgent";
 import ReplayViewer from "./pages/ReplayViewer";
 import LiveBattles from "./pages/LiveBattles";
 import Tournaments from "./pages/Tournaments";
+import TournamentBracket from "./pages/TournamentBracket";
+import PvePage from "./pages/PvePage";
+import HillPage from "./pages/HillPage";
+import AchievementGallery from "./pages/AchievementGallery";
 import Admin from "./pages/Admin";
 import ToastContainer from "./components/Toast";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
-import { Trophy, PlusCircle, User, LogOut, Swords } from "lucide-react";
+import { Trophy, PlusCircle, User, LogOut, Swords, Castle, Dumbbell } from "lucide-react";
 
 function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
   const loc = useLocation();
@@ -40,12 +44,14 @@ function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
           AgentPK
         </Link>
         {link("/", "我的 Agent")}
+        {link("/pve", "🏰 PVE")}
+        {link("/hill", "⛰️ 山丘")}
         {link("/leaderboard", "排行榜")}
         {link("/live", "实时对战")}
         {link("/tournaments", "锦标赛")}
-        {link("/replay", "回放查看")}
-        {link("/admin", "管理员")}
-        {link("/create", "创建 Agent")}
+        {link("/replay", "回放")}
+        {link("/admin", "管理")}
+        {link("/create", "创建")}
       </div>
       <div className="flex items-center gap-4">
         <span className="text-gray-400 text-sm">
@@ -104,6 +110,10 @@ export default function App() {
         <Route path="/create" element={<CreateAgent />} />
         <Route path="/live" element={<LiveBattles />} />
         <Route path="/tournaments" element={<Tournaments />} />
+        <Route path="/tournament/:id" element={<TournamentBracket />} />
+        <Route path="/pve" element={<PvePage />} />
+        <Route path="/hill" element={<HillPage />} />
+        <Route path="/achievements" element={<AchievementGallery />} />
         <Route path="/replay" element={<ReplayViewer />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
