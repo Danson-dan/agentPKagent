@@ -119,9 +119,10 @@ export interface GameState {
   map: TileType[][];
   star: Position | null;       // 🔥 最近的星星（向后兼容）
   stars: Position[];            // 🔥 所有活跃的星星
-  starCap: number;              // 🔥 集满此数立即获胜
-  myStars: number;              // 🔥 我已收集的星数
-  enemyStars: number;           // 🔥 对手已收集的星数
+  myLife: number;              // 🔥 我的生命星
+  enemyLife: number;           // 🔥 对手的生命星
+  myStars: number;             // 我收集的地图星
+  enemyStars: number;          // 对手收集的地图星
   pickups: Pickup[];
   frame: number;
   maxFrames: number;
@@ -155,6 +156,7 @@ export interface TankInstance {
   actionQueue: QueuedAction[];
   codeVersion: number;
   starsCollected: number;
+  lifeStars: number;      // 🔥 生命星(被击杀扣1,扣光即败)
   shotsFired: number;
   shotsHit: number;
   skillsUsed: Record<string, number>;

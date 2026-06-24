@@ -218,47 +218,83 @@ export default function ReplayViewer() {
   if (matchId && replay) {
     const sA = (replay as any).participants?.agentA?.statistics || (replay.statistics?.agentA) || {};
     const sB = (replay as any).participants?.agentB?.statistics || (replay.statistics?.agentB) || {};
+    const timeline = (replay.timeline || []).filter((t: any) => t.frame <= frame).slice(-12);
+    const evtLabel: Record<string, string> = {
+      match_start: "🟢 对战开始", match_end: "🏁 对战结束",
+      shot_fired: "🔫 开火", bullet_hit: "💥 命中", bullet_blocked: "🛡️ 格挡",
+      star_collected: "⭐ 吃星", star_spawned: "🌟 新星出现",
+      skill_used: "⚡ 技能", agent_crash: "💀 崩溃",
+    };
+    const nameA = replay.participants?.agentA?.name || "蓝方";
+    const nameB = replay.participants?.agentB?.name || "红方";
+    const lifeA = replay.participants?.agentA?.lifeStars ?? 3;
+    const lifeB = replay.participants?.agentB?.lifeStars ?? 3;
+    const sideColors: Record<string, string> = { A: "text-blue-400", B: "text-red-400" };
+    const sideNames: Record<string, string> = { A: nameA, B: nameB };
     return (
-      <div className="max-w-4xl mx-auto">
-        <div className="flex items-center gap-3 mb-4">
-          <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-sm px-3 py-1.5 rounded-lg bg-white/5">&larr; 返回</button>
-          <h2 className="text-2xl font-bold">🎬 像素回放</h2>
+      <div className="flex gap-4">
+        {/* 🔥 左栏：事件日志 */}
+        <div className="w-48 shrink-0">
+          <div className="flex items-center gap-2 mb-2">
+            <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-xs">&larr; 返回</button>
+          </div>
+          <h2 className="text-sm font-bold mb-3">📋 实时事件</h2>
+          <div className="space-y-1 max-h-[600px] overflow-y-auto text-[11px]">
+            {timeline.length === 0 && <div className="text-gray-600">等待开始...</div>}
+            {timeline.map((t: any, i: number) => (
+              <div key={i} className="bg-white/5 rounded px-2 py-1.5 leading-relaxed">
+                <span className="text-gray-600 mr-1">{t.frame}F</span>
+                <span className={sideColors[t.agent] || ""}>{sideNames[t.agent] || ""}</span>
+                <span className="ml-1">{evtLabel[t.event] || t.event}</span>
+                {t.agent && t.event === "star_collected" && <span> (共{t.stars})</span>}
+                {t.event === "skill_used" && <span> {t.skillType}</span>}
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="flex items-center gap-4 mb-4 text-sm">
-          <span className="text-blue-400 font-bold">{replay.participants?.agentA?.name || "蓝方"}</span>
-          <span className="text-gray-500">vs</span>
-          <span className="text-red-400 font-bold">{replay.participants?.agentB?.name || "红方"}</span>
-          <span className="ml-auto px-3 py-1 rounded text-xs bg-white/5 font-bold">
-            {replay.result?.yourResult === "win" ? "🏆 胜利" : replay.result?.yourResult === "loss" ? "💀 失败" : "🤝 平局"}
-          </span>
+
+        {/* 🔥 中栏：画布 */}
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-2 text-xs">
+            <span className="text-blue-400 font-bold">{nameA}</span>
+            <span className="text-yellow-400">{"⭐".repeat(lifeA)}</span>
+            <span className="text-gray-500">vs</span>
+            <span className="text-red-400 font-bold">{nameB}</span>
+            <span className="text-yellow-400">{"⭐".repeat(lifeB)}</span>
+            <span className="ml-auto text-gray-500">F {frame}/{replay.durationFrames||300}</span>
+          </div>
+          <canvas ref={canvasRef} className="w-full rounded-lg border border-white/10 shadow-2xl" />
+          <div className="flex items-center gap-2 mt-2 p-2 bg-white/5 rounded-lg">
+            <button onClick={() => setFrame(0)} className="text-gray-400 hover:text-white p-1"><SkipBack className="w-3 h-3"/></button>
+            <button onClick={() => setPlaying(!playing)} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs py-1 px-3 font-bold">{playing ? "⏸" : "▶"}</button>
+            <button onClick={() => setFrame(replay.durationFrames||300)} className="text-gray-400 hover:text-white p-1"><SkipForward className="w-3 h-3"/></button>
+            <input type="range" min={0} max={replay.durationFrames||300} value={frame} onChange={e => setFrame(Number(e.target.value))} className="flex-1 accent-indigo-500 h-1.5" />
+            <select value={speed} onChange={e => setSpeed(Number(e.target.value))} className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] text-gray-300">
+              <option value={1}>1×</option><option value={3}>3×</option><option value={5}>5×</option><option value={10}>10×</option>
+            </select>
+          </div>
         </div>
-        <canvas ref={canvasRef} className="w-full rounded-lg border border-white/10 shadow-2xl" />
-        <div className="flex items-center gap-3 mt-3 p-4 bg-white/5 rounded-xl">
-          <button onClick={() => setFrame(0)} className="text-gray-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10"><SkipBack className="w-4 h-4" /></button>
-          <button onClick={() => setPlaying(!playing)} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm py-2 px-5 font-bold flex items-center gap-1">
-            {playing ? <><Pause className="w-4 h-4" /> 暂停</> : <><Play className="w-4 h-4" /> 播放</>}
-          </button>
-          <button onClick={() => setFrame(replay.durationFrames || 300)} className="text-gray-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10"><SkipForward className="w-4 h-4" /></button>
-          <input type="range" min={0} max={replay.durationFrames || 300} value={frame} onChange={e => setFrame(Number(e.target.value))} className="flex-1 accent-indigo-500 h-2" />
-          <select value={speed} onChange={e => setSpeed(Number(e.target.value))} className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-gray-300">
-            <option value={1}>1×</option><option value={3}>3×</option><option value={5}>5×</option><option value={10}>10×</option>
-          </select>
-          <span className="text-xs text-gray-500 w-24 text-right font-mono">{frame}/{replay.durationFrames || 300} 帧</span>
-        </div>
-        <div className="grid grid-cols-2 gap-4 mt-4">
-          {[{label:"🔵 蓝方",s:sA,color:"text-blue-400"},{label:"🔴 红方",s:sB,color:"text-red-400"}].map(({label,s,color}) => (
-            <div key={label} className="bg-white/5 rounded-xl p-4">
-              <div className={`text-sm font-bold mb-3 ${color}`}>{label}</div>
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-white">{s.shotsFired||0}</div><div className="text-gray-500">🔫 开火</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-green-400">{s.shotsHit||0}</div><div className="text-gray-500">🎯 命中</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-amber-400">{((s.accuracy||0)*100).toFixed(0)}%</div><div className="text-gray-500">📊 命中率</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-yellow-400">{s.starsCollected||0}</div><div className="text-gray-500">⭐ 吃星</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-orange-400">{s.damageDealt||0}</div><div className="text-gray-500">💥 伤害</div></div>
-                <div className="bg-black/20 rounded-lg p-2"><div className="text-sm font-bold text-purple-400">{Object.keys(s.skillsUsed||{}).length>0?Object.entries(s.skillsUsed||{}).map(([k])=>k.slice(0,4)).join(","):"-"}</div><div className="text-gray-500">⚡ 技能</div></div>
+
+        {/* 🔥 右栏：统计信息 */}
+        <div className="w-48 shrink-0 space-y-3">
+          <h2 className="text-sm font-bold">📊 统计</h2>
+          {[{label:nameA,s:sA,color:"text-blue-400"},{label:nameB,s:sB,color:"text-red-400"}].map(({label,s,color}) => (
+            <div key={label} className="bg-white/5 rounded-lg p-2.5">
+              <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>
+              <div className="grid grid-cols-2 gap-1 text-[10px]">
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-white">{s.shotsFired||0}</div><div className="text-gray-500">开火</div></div>
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-green-400">{s.shotsHit||0}</div><div className="text-gray-500">命中</div></div>
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-amber-400">{((s.accuracy||0)*100).toFixed(0)}%</div><div className="text-gray-500">命中率</div></div>
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-yellow-400">{s.starsCollected||0}</div><div className="text-gray-500">吃星</div></div>
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-orange-400">{s.damageDealt||0}</div><div className="text-gray-500">伤害</div></div>
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-purple-400 text-[9px]">{Object.keys(s.skillsUsed||{}).length>0?Object.keys(s.skillsUsed).join(","):"-"}</div><div className="text-gray-500">技能</div></div>
               </div>
             </div>
           ))}
+          <div className="bg-white/5 rounded-lg p-2.5 text-center">
+            <div className="text-xs text-gray-400 mb-1">结果</div>
+            <div className="font-bold text-sm">{replay.result?.yourResult==="win"?"🏆 胜利":replay.result?.yourResult==="loss"?"💀 失败":"🤝 平局"}</div>
+          </div>
         </div>
       </div>
     );

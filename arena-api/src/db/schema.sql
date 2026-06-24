@@ -373,8 +373,8 @@ CREATE TABLE IF NOT EXISTS game_config (
 
 -- 默认值（幂等插入）
 INSERT INTO game_config (key, value, description, category) VALUES
-  ('star_cap', '5', '集星获胜所需星数', 'battle'),
-  ('max_stars', '3', '地图最大同时星星数', 'battle'),
+  ('life_stars', '3', '每方初始生命星数', 'battle'),
+  ('max_map_stars', '2', '地图中立奖励星数', 'battle'),
   ('star_respawn', '120', '星星重生帧数', 'battle'),
   ('max_frames', '600', '坦克对战最大帧数', 'battle'),
   ('k_factor_new', '40', '新手K-factor(<20场)', 'elo'),

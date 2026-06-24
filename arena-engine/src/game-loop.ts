@@ -64,8 +64,8 @@ const DIRECTION_LEFT: Record<Direction, Direction> = {
 
 const DEFAULT_MAX_FRAMES = 600;
 const STAR_RESPAWN_FRAMES = 120;
-const STAR_CAP = 5;       // 🔥 收集5星立即获胜
-const MAX_STARS = 3;      // 🔥 地图上同时最多3颗星
+const LIFE_STARS = 3;     // 🔥 每方初始生命星(被击杀扣1颗,扣光即败)
+const MAX_MAP_STARS = 2;  // 🔥 地图中立奖励星(额外收集不影响胜负)
 
 // ============ 游戏主类 ============
 
@@ -148,9 +148,8 @@ export class TankBattleMatch {
       config.tankB.codeVersion
     );
 
-    // 🔥 生成初始星星（2-3颗同时存在）
-    const initialStarCount = 2 + Math.floor(this.rng() * 2); // 2或3颗
-    for (let i = 0; i < initialStarCount; i++) {
+    // 🔥 生成中立奖励星（2颗）
+    for (let i = 0; i < MAX_MAP_STARS; i++) {
       const starPos = generateStarPosition(this.map, this.rng, [
         this.tankA.position,
         this.tankB.position,
@@ -200,12 +199,12 @@ export class TankBattleMatch {
     while (!this.terminated && this.frame < this.maxFrames) {
       await this.tick();
 
-      // 🔥 星数上限获胜：任一坦克集满5星 → 立即获胜
+      // 🔥 生命星耗光即败
       if (!this.terminated) {
-        if (this.tankA.starsCollected >= STAR_CAP) {
-          this.terminateMatch("A", "star_cap", "集满5星获胜");
-        } else if (this.tankB.starsCollected >= STAR_CAP) {
-          this.terminateMatch("B", "star_cap", "集满5星获胜");
+        if (this.tankA.lifeStars <= 0) {
+          this.terminateMatch("B", "star_cap", "对手生命星耗尽");
+        } else if (this.tankB.lifeStars <= 0) {
+          this.terminateMatch("A", "star_cap", "对手生命星耗尽");
         }
       }
     }
@@ -383,8 +382,8 @@ export class TankBattleMatch {
       this.map.grid,
       closestStar as [number, number] | null,
       activeStars as [number, number][],
-      myStars,
-      enemyStars,
+      myLife, enemyLife,
+      myStars, enemyStars,
       this.pickups || [],
       this.frame,
       this.maxFrames
@@ -813,11 +812,15 @@ export class TankBattleMatch {
     const winnerTank = winner === "A" ? this.tankA : this.tankB;
     const loserTank = winner === "A" ? this.tankB : this.tankA;
 
-    // 🔥 击杀抢星：击杀者夺取对方一半星星
-    if (reason === "combat_kill" && loserTank.starsCollected > 0) {
-      const stolen = Math.ceil(loserTank.starsCollected / 2);
-      winnerTank.starsCollected += stolen;
-      loserTank.starsCollected -= stolen;
+    // 🔥 击杀夺命：击杀者夺取对方1颗生命星
+    if (reason === "combat_kill" || reason === "bomb_kill") {
+      loserTank.lifeStars = Math.max(0, loserTank.lifeStars - 1);
+      winnerTank.lifeStars = Math.min(6, winnerTank.lifeStars + 1); // 最多6颗
+      // 也夺取收集的地图星星
+      if (loserTank.starsCollected > 0) {
+        winnerTank.starsCollected += loserTank.starsCollected;
+        loserTank.starsCollected = 0;
+      }
     }
 
     this.result = {
@@ -860,6 +863,7 @@ export class TankBattleMatch {
       actionQueue: [],
       codeVersion,
       starsCollected: 0,
+      lifeStars: LIFE_STARS,  // 🔥 初始生命星
       shotsFired: 0,
       shotsHit: 0,
       skillsUsed: {},
