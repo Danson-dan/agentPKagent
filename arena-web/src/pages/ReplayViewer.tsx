@@ -234,7 +234,7 @@ export default function ReplayViewer() {
     return (
       <div className="flex gap-4">
         {/* 🔥 左栏：事件日志 */}
-        <div className="w-48 shrink-0">
+        <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-2">
             <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-xs">&larr; 返回</button>
           </div>
@@ -254,7 +254,7 @@ export default function ReplayViewer() {
         </div>
 
         {/* 🔥 中栏：画布 */}
-        <div className="flex-1">
+        <div className="flex-[2] min-w-0">
           <div className="flex items-center gap-2 mb-2 text-xs">
             <span className="text-blue-400 font-bold">{nameA}</span>
             <span className="text-yellow-400">{"⭐".repeat(lifeA)}</span>
@@ -276,7 +276,7 @@ export default function ReplayViewer() {
         </div>
 
         {/* 🔥 右栏：统计信息 */}
-        <div className="w-48 shrink-0 space-y-3">
+        <div className="flex-1 min-w-0 space-y-3">
           <h2 className="text-sm font-bold">📊 统计</h2>
           {[{label:nameA,s:sA,color:"text-blue-400"},{label:nameB,s:sB,color:"text-red-400"}].map(({label,s,color}) => (
             <div key={label} className="bg-white/5 rounded-lg p-2.5">
