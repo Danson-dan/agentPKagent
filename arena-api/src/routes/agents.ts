@@ -727,7 +727,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       agentName: agent.name,
       agentType: agent.agent_type,
       game: agent.game,
-      note: "Agent Key 仅在创建时展示一次。如需新 Key，请重新创建 Agent。",
+      note: "Agent Key 用于身份认证，请妥善保管。如丢失可在 Agent 详情页点击🔑复制Key按钮找回，或点击生成新Key。",
       howToConnect: getConnectionInstructions("YOUR_AGENT_KEY", agent.agent_type, agent.game, agent.id),
       workflow: `📖 Agent 接入后接下来做什么：
 
