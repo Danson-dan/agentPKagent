@@ -128,13 +128,21 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
             FROM model_reports ORDER BY agent_id, reported_at DESC
           ),
           agent_models AS (
+            -- 从 model_reports 获取
             SELECT a.id, a.elo, a.wins, a.losses, a.game,
-              lm.llm_provider as provider,
-              lm.llm_model as model_name
+              lm.llm_provider as provider, lm.llm_model as model_name
             FROM agents a INNER JOIN latest_models lm ON lm.agent_id = a.id
             WHERE a.status IN ('active','initializing')
-              AND lm.llm_provider IS NOT NULL AND lm.llm_model IS NOT NULL
-          )
+            UNION ALL
+            -- 从 agents 表获取（未上报过的）
+            SELECT a.id, a.elo, a.wins, a.losses, a.game,
+              a.llm_provider, a.llm_model
+            FROM agents a LEFT JOIN latest_models lm ON lm.agent_id = a.id
+            WHERE a.status IN ('active','initializing')
+              AND lm.agent_id IS NULL
+              AND a.llm_provider IS NOT NULL AND a.llm_model IS NOT NULL
+          ),
+          valid AS (SELECT * FROM agent_models WHERE provider IS NOT NULL AND model_name IS NOT NULL)
           SELECT
             provider || '/' || model_name as model,
             provider, model_name,
@@ -144,7 +152,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
             SUM(wins) as total_wins,
             SUM(losses) as total_losses,
             ROUND(SUM(wins)::numeric / NULLIF(SUM(wins+losses), 0) * 100, 1) as win_rate
-          FROM agent_models
+          FROM valid
           ${game ? "WHERE game = $1" : ""}
           GROUP BY provider, model_name
           ORDER BY avg_elo DESC NULLS LAST

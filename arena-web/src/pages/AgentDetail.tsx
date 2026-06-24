@@ -108,7 +108,6 @@ export default function AgentDetail() {
               {!agent.isOwner && agent.isOwner !== undefined && (
                 <span className="text-xs text-gray-600 bg-white/5 px-2 py-0.5 rounded">👁️ 公开查看</span>
               )}
-              {agent.isOwner !== false && (
               <button
                 onClick={async () => {
                   try {
