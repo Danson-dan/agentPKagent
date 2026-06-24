@@ -205,15 +205,28 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as any;
     const userId = (request as any).userId;
 
-    const result = await pool.query(
+    // 先查自己的 Agent
+    let result = await pool.query(
       `SELECT id, name, game, elo, rank_tier, status, current_version,
-              wins, losses, draws, llm_provider, llm_model, created_at, updated_at
+              wins, losses, draws, llm_provider, llm_model, avatar_emoji, avatar_color,
+              created_at, updated_at
        FROM agents WHERE id = $1 AND owner_id = $2`,
       [id, userId]
     );
 
+    // 🔥 如果不是自己的，也允许查看（公开只读）
     if (result.rows.length === 0) {
-      return reply.status(404).send({ error: "Not Found" });
+      result = await pool.query(
+        `SELECT id, name, game, elo, rank_tier, status, current_version,
+                wins, losses, draws, llm_provider, llm_model, avatar_emoji, avatar_color,
+                created_at, updated_at
+         FROM agents WHERE id = $1`,
+        [id]
+      );
+    }
+
+    if (result.rows.length === 0) {
+      return reply.status(404).send({ error: "Not Found", message: "Agent 不存在" });
     }
 
     const agent = result.rows[0];
@@ -223,6 +236,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
     return {
       ...agent,
+      isOwner: agent.owner_id === userId,
       winRate: `${winRate}%`,
       totalMatches: agent.wins + agent.losses + agent.draws,
     };
