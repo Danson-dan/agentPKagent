@@ -7,6 +7,7 @@ import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
+import { logEvent } from "../services/logger";
 
 export async function hillRoutes(app: FastifyInstance): Promise<void> {
   /** 当前山丘之王 */
@@ -103,6 +104,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
         await client.query("UPDATE agents SET elo=GREATEST(elo+$1,0) WHERE id=$2", [prizePool, challengerId]);
         await client.query("UPDATE agents SET elo=GREATEST(elo-$1,0) WHERE id=$2", [prizePool, kingAgentId]);
         await client.query("COMMIT");
+        logEvent("hill_dethrone", `${c.name} 击败 ${king.name} 加冕新王`, challengerId);
         return {
           message: `🔥 ${c.name} 击败 ${king.name}，加冕为新山丘之王！`,
           newKing: c.name, prizeEarned: prizePool, defenses: king.defenses,
@@ -113,6 +115,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
         await client.query("UPDATE hill_records SET prize_pool=$1, defenses=defenses+1 WHERE id=$2", [prizePool, king.id]);
         await client.query("UPDATE agents SET elo=elo+$1 WHERE id=$2", [defenseBonus, kingAgentId]);
         await client.query("COMMIT");
+        logEvent("hill_defense", `${king.name} 守擂成功 (${king.defenses+1}次)`, kingAgentId);
         return {
           message: `🛡️ ${king.name} 守住了王座！`,
           king: king.name, defenses: king.defenses + 1, prizePool, defenseBonus,

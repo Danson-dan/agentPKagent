@@ -11,6 +11,7 @@ import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "../db/pool";
 import bcrypt from "bcryptjs";
+import { logEvent } from "../services/logger";
 
 const registerSchema = z.object({
   username: z.string().min(2).max(50),
@@ -58,6 +59,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const user = result.rows[0];
     const token = app.jwt.sign({ id: user.id, username: user.username }, { expiresIn: "7d" });
+    logEvent("用户注册", `新用户注册: ${username} (${email})`, null, user.id);
 
     return reply.status(201).send({
       user: {
@@ -99,6 +101,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const token = app.jwt.sign({ id: user.id, username: user.username }, { expiresIn: "7d" });
+    logEvent("用户登录", `用户登录: ${user.username}`, null, user.id);
 
     return {
       user: {

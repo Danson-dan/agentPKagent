@@ -12,8 +12,10 @@ const TTL = 30000;
 
 async function load(): Promise<Record<string, string>> {
   if (cache && Date.now() - cacheTime < TTL) return cache;
-  const r = await pool.query("SELECT key, value FROM game_config");
-  cache = Object.fromEntries(r.rows.map((row: any) => [row.key, row.value]));
+  try {
+    const r = await pool.query("SELECT key, value FROM game_config");
+    cache = Object.fromEntries(r.rows.map((row: any) => [row.key, row.value]));
+  } catch { cache = {}; /* DB不可用时使用默认值 */ }
   cacheTime = Date.now();
   return cache!;
 }

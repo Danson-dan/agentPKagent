@@ -15,6 +15,7 @@ import { logger } from "../services/logger";
 import { runTankBattle, TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
 import { getAgentPlan, countRecent, getLimits } from "../services/plan-limits";
+import { logEvent } from "../services/logger";
 
 const simulateSchema = z.object({
   opponentId: z.string(),  // 训练机器人 ID
@@ -99,6 +100,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
+    logEvent("simulate", `Agent ${agentId.slice(0,8)} 模拟对战 vs ${body.data.opponentId}`, agentId);
     return {
       simulation: true,
       result: replay.result,
@@ -339,6 +341,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       } catch {}
 
       logger.info("Match", "对战完成", { matchId, winner: replay.result.winner, starsA, starsB, reason: replay.result.reason });
+      logEvent("match_challenge", `${agentA.name} vs ${agentB.name} → ${replay.result.winner===agentA.id?agentA.name:agentB.name}胜(${replay.result.reason})`, null, null);
 
       // 自动检查并解锁成就（非关键路径，失败不影响对战结果）
       for (const agtId of [agentA.id, agentB.id]) {

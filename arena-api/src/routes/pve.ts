@@ -8,6 +8,7 @@ import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
+import { logEvent } from "../services/logger";
 
 /**
  * NPC 敌人策略 — 5级递进难度，每级教授一个核心对战技能
@@ -568,6 +569,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     const r = await pool.query(
       `INSERT INTO pve_runs (agent_id) VALUES ($1) RETURNING *`, [agentId]
     );
+    logEvent("PVE开始", `Agent ${agentId.slice(0,8)} 开始PVE闯关`, agentId);
     return { message: "🏰 进入地牢！", run: r.rows[0], tip: "每层击败NPC后可选择: 撤退(安全拿走物资) 或 继续(风险更高但回报更大)" };
   });
 

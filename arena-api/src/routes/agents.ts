@@ -12,6 +12,7 @@ import { z } from "zod";
 import { pool } from "../db/pool";
 import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
+import { logEvent } from "../services/logger";
 import { TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
 
 /** 游戏注册表 */
@@ -150,6 +151,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
     const agent = result.rows[0];
 
+    logEvent("创建Agent", `创建Agent: ${body.data.name} (${body.data.game})`, agentId, userId);
     return reply.status(201).send({
       agent: {
         id: agent.id,

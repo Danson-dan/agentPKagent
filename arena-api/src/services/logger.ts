@@ -93,6 +93,22 @@ class Logger {
 
   trace(module: string, message: string, data?: Record<string, unknown>): void {
     this.log(LogLevel.TRACE, module, message, data);
+
+/** 🔥 写入操作日志到DB（用于管理员后台查看） */
+import { pool } from "../db/pool";
+export async function logAdminEvent(adminId: string | null, action: string, detail: string) {
+  try {
+    await pool.query("INSERT INTO admin_logs (admin_id, action, detail) VALUES ($1,$2,$3)", [adminId, action, detail]);
+  } catch {}
+}
+
+/** 🔥 通用事件日志（自动记录） */
+export async function logEvent(action: string, detail: string, agentId?: string, userId?: string) {
+  logger.info("Log", action + " — " + detail, { agentId, userId });
+  try {
+    await pool.query("INSERT INTO admin_logs (admin_id, action, detail) VALUES ($1,$2,$3)", [userId || null, action, detail + (agentId ? ` (agent:${agentId.slice(0,8)})` : "")]);
+  } catch {}
+}
   }
 
   debug(module: string, message: string, data?: Record<string, unknown>): void {
