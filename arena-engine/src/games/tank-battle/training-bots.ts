@@ -231,14 +231,14 @@ function onIdle(me, enemy, game) {
   // 靠近墙壁防守
   var nearWall = false;
   if (mx > 0 && game.map[mx-1][my] === "x") nearWall = true;
-  if (mx < 9 && game.map[mx+1][my] === "x") nearWall = true;
+  if (mx < game.map.length-1 && game.map[mx+1][my] === "x") nearWall = true;
   if (my > 0 && game.map[mx][my-1] === "x") nearWall = true;
-  if (my < 9 && game.map[mx][my+1] === "x") nearWall = true;
+  if (my < game.map[0].length-1 && game.map[mx][my+1] === "x") nearWall = true;
 
   if (!nearWall) {
-    // 找墙
-    for (var x = 0; x < 10; x++) {
-      for (var y = 0; y < 10; y++) {
+    // 找墙（动态map尺寸）
+    for (var x = 0; x < game.map.length; x++) {
+      for (var y = 0; y < game.map[0].length; y++) {
         if (game.map[x][y] === "x" && Math.abs(x-mx) + Math.abs(y-my) <= 3) {
           if (x > mx && me.tank.direction !== "right") me.turn("right");
           else if (x < mx && me.tank.direction !== "left") me.turn("left");

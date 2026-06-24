@@ -17,7 +17,7 @@ import {
   AgentStatistics, OpponentStrategySummary, MatchResultReason,
   EnemyInfo, TankRuntime, GameState,
 } from "./types";
-import { generateMap, generateStarPosition, isInBounds, isWalkable, isGrass } from "./map-generator";
+import { generateMap, generateStarPosition, isInBounds, isWalkable, isGrass, tileSpeedMultiplier, isTrapTile } from "./map-generator";
 import {
   compileAgentCode, executeOnIdle,
   buildTankRuntime, buildEnemyInfo, buildGameState,
@@ -81,6 +81,7 @@ export class TankBattleMatch {
   private maxFrames: number;
   private stars: Position[];           // 🔥 多星同存
   private starRespawnTimers: number[]; // 每颗星的独立重生计时器
+  private pickups: any[];              // 🔥 地图拾取道具
   private rng: () => number;
 
   // Agent 代码
@@ -121,6 +122,7 @@ export class TankBattleMatch {
 
     // 生成地图
     this.map = generateMap(config.mapSeed ?? Date.now());
+    this.pickups = (this.map as any).pickups || [];
 
     // 初始化坦克 A（左下角出生）
     const skillA = config.tankA.skill;
@@ -378,7 +380,7 @@ export class TankBattleMatch {
       activeStars as [number, number][],
       myStars,
       enemyStars,
-      (this as any).pickups || [],
+      this.pickups || [],
       this.frame,
       this.maxFrames
     );
@@ -463,12 +465,26 @@ export class TankBattleMatch {
    */
   private executeMove(tank: TankInstance, steps: number): void {
     const maxSteps = tank.status.boosted ? 2 : 1;
-    const actualSteps = Math.min(steps, maxSteps);
+    // 🔥 mud(泥沼)减速 — 0.5x速度
+    const speedMul = tileSpeedMultiplier(this.map, tank.position);
+    const actualSteps = Math.min(steps, Math.floor(maxSteps * speedMul));
 
     for (let i = 0; i < actualSteps; i++) {
       const next = nextPosition(tank.position, tank.direction);
       if (isWalkable(this.map, next)) {
         tank.position = next;
+
+        // 🔥 陷阱伤害：踩到陷阱扣血
+        if (isTrapTile(this.map, tank.position)) {
+          tank.hp -= 1;
+          if (tank.hp <= 0) {
+            tank.crashed = true;
+            tank.crashReason = "踩中陷阱死亡";
+            const winner = tank.id === this.tankA.id ? "B" : "A";
+            this.terminateMatch(winner, "crash", "踩中陷阱死亡");
+            return;
+          }
+        }
 
         // 🔥 检测吃到星星（多星）
         for (let si = 0; si < this.stars.length; si++) {
@@ -692,7 +708,7 @@ export class TankBattleMatch {
             } else {
               this.terminateMatch(
                 tank.id === this.tankA.id ? "B" : "A",
-                "combat_kill",
+                "bomb_kill",
                 "炸弹击杀"
               );
               return;

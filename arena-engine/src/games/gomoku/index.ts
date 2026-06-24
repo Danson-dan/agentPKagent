@@ -4,6 +4,7 @@
  * @Description: 五子棋游戏：15×15棋盘，纯策略零随机，五连即胜。检验Agent的空间推理与博弈树搜索能力
  */
 
+import * as vm from "node:vm";
 import { MatchConfig, MatchReplay } from "../../types";
 
 const SIZE = 15;
@@ -20,11 +21,13 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
 
   const compileAgent = (code: string) => {
     try {
-      const fn = new Function("board", "color", "oppColor", "turn", `
-        ${code}
-        return onTurn(board, color, oppColor, turn);
-      `);
-      return fn;
+      // 🔒 沙盒隔离 — vm.compileFunction 替代裸 new Function
+      const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
+      for (const p of safePatterns) { if (code.includes(p)) return null; }
+      const ctx = vm.createContext({ Math: Object.freeze({ ...Math }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "gomoku-sandbox", codeGeneration: { strings: false, wasm: false } });
+      const wrappedCode = `"use strict";\n${code}\nreturn onTurn(board, color, oppColor, turn);`;
+      const compiled = vm.compileFunction(wrappedCode, ["board", "color", "oppColor", "turn"], { parsingContext: ctx });
+      return compiled;
     } catch { return null; }
   };
 

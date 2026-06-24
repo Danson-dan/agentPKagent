@@ -4,6 +4,7 @@
  * @Description: 炸弹人游戏：9×9网格，放置炸弹摧毁墙壁，利用道具和爆炸范围击败对手。检验Agent的空间推理、时机判断和资源管理能力
  */
 
+import * as vm from "node:vm";
 import { MatchConfig, MatchReplay } from "../../types";
 
 const SIZE = 9;
@@ -45,7 +46,12 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
 
   const compileAgent = (code: string) => {
     try {
-      return new Function("state", "enemyState", "map", "bombs", "frame", `${code}; return onTurn(...arguments);`);
+      // 🔒 沙盒隔离 — vm.compileFunction 替代裸 new Function
+      const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
+      for (const p of safePatterns) { if (code.includes(p)) return null; }
+      const ctx = vm.createContext({ Math: Object.freeze({ ...Math }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "bomberman-sandbox", codeGeneration: { strings: false, wasm: false } });
+      const wrappedCode = `"use strict";\n${code}\nreturn onTurn(state, enemyState, map, bombs, frame);`;
+      return vm.compileFunction(wrappedCode, ["state", "enemyState", "map", "bombs", "frame"], { parsingContext: ctx });
     } catch { return null; }
   };
 

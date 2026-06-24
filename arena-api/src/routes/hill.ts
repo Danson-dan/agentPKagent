@@ -55,17 +55,23 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
 
     if (kingAgentId === challengerId) return reply.status(400).send({ error: "你已经是山丘之王了" });
 
-    // 执行对战
-    const codeA = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
-    const codeB = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
+    // 🔥 扣除挑战者门票 ELO
+    await pool.query("UPDATE agents SET elo=GREATEST(elo-5, 0) WHERE id=$1", [challengerId]);
 
-    if (!codeA.rows[0] || !codeB.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
+    // 执行对战
+    const kingVer = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
+    const chalVer = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
+
+    if (!kingVer.rows[0] || !chalVer.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
+
+    const kingCodeVer = kingVer.rows[0].version_number || 0;
+    const chalCodeVer = chalVer.rows[0].version_number || 0;
 
     // 直接对战
     const replay = await runTankBattle({
       game: "tank_battle", mapSeed: Date.now(), maxFrames: 600,
-      tankA: { id: kingAgentId, name: king.name, code: codeA.rows[0].code, codeVersion: 0, skill: "shield" },
-      tankB: { id: challengerId, name: c.name, code: codeB.rows[0].code, codeVersion: 0, skill: "random" },
+      tankA: { id: kingAgentId, name: king.name, code: kingVer.rows[0].code, codeVersion: kingCodeVer, skill: "shield" },
+      tankB: { id: challengerId, name: c.name, code: chalVer.rows[0].code, codeVersion: chalCodeVer, skill: "random" },
     });
 
     // 🔒 事务包裹：保证王座更新 + ELO 变更的原子性
@@ -88,12 +94,14 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
           newKing: c.name, prizeEarned: prizePool, defenses: king.defenses,
         };
       } else if (replay.result.winner === kingAgentId) {
-        // 王者守住
+        // 🔥 王者守住 → 获得 ELO 奖励 + 门票收入
+        const defenseBonus = 3 + (king.defenses >= 5 ? 5 : 0); // 基础+3，5次守擂后+5
         await client.query("UPDATE hill_records SET prize_pool=$1, defenses=defenses+1 WHERE id=$2", [prizePool, king.id]);
+        await client.query("UPDATE agents SET elo=elo+$1 WHERE id=$2", [defenseBonus, kingAgentId]);
         await client.query("COMMIT");
         return {
           message: `🛡️ ${king.name} 守住了王座！`,
-          king: king.name, defenses: king.defenses + 1, prizePool,
+          king: king.name, defenses: king.defenses + 1, prizePool, defenseBonus,
         };
       }
 

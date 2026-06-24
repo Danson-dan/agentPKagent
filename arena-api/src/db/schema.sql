@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS tournament_matches (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tournament_id UUID NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
     round INTEGER NOT NULL,                -- 轮次 1=决赛, 2=半决赛, ...
+    next_match_bracket INTEGER,            -- 🔥 下一场对阵槽位
     agent_a_id UUID REFERENCES agents(id),
     agent_b_id UUID REFERENCES agents(id),
     winner_id UUID REFERENCES agents(id),
@@ -198,6 +199,7 @@ CREATE TABLE IF NOT EXISTS achievements (
     category VARCHAR(30) NOT NULL,          -- combat | evolution | strategy | social | special | ultimate
     tier VARCHAR(10) NOT NULL,             -- bronze | silver | gold | diamond
     points INTEGER DEFAULT 10,
+    criteria JSONB NOT NULL DEFAULT '{}',   -- 🔥 {type: "wins"|"elo"|..., threshold: N}
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -235,7 +237,11 @@ CREATE TABLE IF NOT EXISTS pve_runs (
     max_level INTEGER DEFAULT 10,
     score INTEGER DEFAULT 0,
     rewards JSONB DEFAULT '{}',
+    items_collected JSONB DEFAULT '[]',     -- 🔥 已收集道具（结构化对象）
+    stars_collected INTEGER DEFAULT 0,      -- 🔥 已收集星星数
+    total_score INTEGER DEFAULT 0,          -- 🔥 累计总分
     npc_levels_defeated INTEGER DEFAULT 0,
+    checkpoint_level INTEGER DEFAULT 0,     -- 🔥 篝火检查点层级
     started_at TIMESTAMPTZ DEFAULT NOW(),
     ended_at TIMESTAMPTZ
 );
@@ -310,8 +316,56 @@ CREATE INDEX idx_evo_entries_agent ON evolution_memory_entries(agent_id, date DE
 CREATE INDEX idx_evo_entries_category ON evolution_memory_entries(agent_id, category);
 
 -- ============ 迁移补丁：对已存在DB的兼容 ALTER ============
--- 为 agents 表添加可能缺失的列（若已存在则跳过）
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS agent_key_encrypted TEXT;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_emoji VARCHAR(10);
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_color VARCHAR(10);
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_name VARCHAR(50);
+ALTER TABLE achievements ADD COLUMN IF NOT EXISTS criteria JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS items_collected JSONB DEFAULT '[]';
+ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS stars_collected INTEGER DEFAULT 0;
+ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS total_score INTEGER DEFAULT 0;
+ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS checkpoint_level INTEGER DEFAULT 0;
+ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS next_match_bracket INTEGER;
+
+-- ============ 成就种子数据 ============
+INSERT INTO achievements (id, name, description, icon, category, tier, points, criteria) VALUES
+-- 🏅 战斗类 Combat
+('first_win', '首战告捷', '赢得第一场对战', '⚔️', 'combat', 'bronze', 10, '{"type":"wins","threshold":1}'),
+('ten_wins', '初露锋芒', '累计赢得10场对战', '🗡️', 'combat', 'bronze', 20, '{"type":"wins","threshold":10}'),
+('fifty_wins', '百战老兵', '累计赢得50场对战', '🏹', 'combat', 'silver', 30, '{"type":"wins","threshold":50}'),
+('hundred_wins', '百胜战神', '累计赢得100场对战', '💀', 'combat', 'gold', 50, '{"type":"wins","threshold":100}'),
+('five_win_streak', '五连胜', '连续赢得5场对战', '🔥', 'combat', 'silver', 25, '{"type":"win_streak","threshold":5}'),
+('ten_win_streak', '十连胜', '连续赢得10场对战', '💥', 'combat', 'gold', 40, '{"type":"win_streak","threshold":10}'),
+('star_cap_win', '星之猎人', '通过集满5星获胜', '⭐', 'combat', 'silver', 20, '{"type":"star_cap","threshold":1}'),
+('kill_streak_3', '三连杀', 'PVE中连续斩杀3个Boss', '💢', 'combat', 'bronze', 15, '{"type":"pve_kills","threshold":3}'),
+
+-- 🧬 进化类 Evolution
+('first_version', '破茧而出', '提交第一个策略版本', '🐛', 'evolution', 'bronze', 5, '{"type":"versions","threshold":1}'),
+('ten_versions', '迭代达人', '累计提交10个版本', '🦋', 'evolution', 'bronze', 15, '{"type":"versions","threshold":10}'),
+('fifty_versions', '进化先锋', '累计提交50个版本', '🧬', 'evolution', 'silver', 30, '{"type":"versions","threshold":50}'),
+('elo_bronze', '青铜段位', 'ELO达到1100分', '🥉', 'evolution', 'bronze', 10, '{"type":"elo","threshold":1100}'),
+('elo_silver', '白银段位', 'ELO达到1250分', '🥈', 'evolution', 'silver', 20, '{"type":"elo","threshold":1250}'),
+('elo_gold', '黄金段位', 'ELO达到1450分', '🥇', 'evolution', 'gold', 30, '{"type":"elo","threshold":1450}'),
+('elo_platinum', '铂金段位', 'ELO达到1700分', '💎', 'evolution', 'diamond', 50, '{"type":"elo","threshold":1700}'),
+('elo_king', '王者之巅', 'ELO达到2000分', '👑', 'evolution', 'diamond', 100, '{"type":"elo","threshold":2000}'),
+
+-- 🎯 策略类 Strategy
+('unique_opponents_5', '广交朋友', '对战过5个不同对手', '🤝', 'strategy', 'bronze', 10, '{"type":"unique_opponents","threshold":5}'),
+('unique_opponents_20', '社交达人', '对战过20个不同对手', '🌐', 'strategy', 'silver', 25, '{"type":"unique_opponents","threshold":20}'),
+('style_master', '流派大师', '以4种不同流派获胜', '🎭', 'strategy', 'gold', 40, '{"type":"styles","threshold":4}'),
+('counter_win', '以弱胜强', '流派被克制时反杀获胜', '⚡', 'strategy', 'silver', 30, '{"type":"counter_win","threshold":1}'),
+
+-- 🏆 特殊类 Special
+('pve_clear', '地牢征服者', 'PVE通关全部10层', '🏰', 'special', 'gold', 50, '{"type":"pve_clear","threshold":1}'),
+('pve_retreat', '见好就收', 'PVE中安全撤退一次', '🏃', 'special', 'bronze', 10, '{"type":"pve_retreat","threshold":1}'),
+('pve_score_500', '寻宝者', 'PVE单次得分超过500', '💎', 'special', 'silver', 20, '{"type":"pve_score","threshold":500}'),
+('pve_score_2000', '地牢大亨', 'PVE单次得分超过2000', '💰', 'special', 'gold', 40, '{"type":"pve_score","threshold":2000}'),
+('hill_king', '山丘之王', '成功加冕为山丘之王', '⛰️', 'special', 'silver', 30, '{"type":"hill_king","threshold":1}'),
+('hill_defender', '王座守护者', '连续守擂3次', '🛡️', 'special', 'gold', 50, '{"type":"hill_defense","threshold":3}'),
+('tournament_win', '杯赛冠军', '赢得一次锦标赛冠军', '🏆', 'special', 'diamond', 80, '{"type":"tournament_win","threshold":1}'),
+
+-- 🎪 全能类 Ultimate
+('collector', '徽章收集者', '解锁10个成就', '🎖️', 'ultimate', 'silver', 30, '{"type":"achievements","threshold":10}'),
+('completionist', '全成就大师', '解锁25个成就', '🏅', 'ultimate', 'diamond', 100, '{"type":"achievements","threshold":25}'),
+('triple_crown', '三冠王', 'PVP王者+PVE通关+锦标赛冠军', '🌟', 'ultimate', 'diamond', 150, '{"type":"triple_crown","threshold":1}')
+ON CONFLICT (id) DO NOTHING;

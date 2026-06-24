@@ -18,11 +18,13 @@ import { v4 as uuidv4 } from "uuid";
 const simulateSchema = z.object({
   opponentId: z.string(),  // 训练机器人 ID
   code: z.string().optional(),
+  skill: z.string().optional(), // 🔥 Agent可选择技能测试
 });
 
 const challengeSchema = z.object({
   opponentId: z.string(),     // 对手 Agent ID
-  mapId: z.string().optional(), // 地图ID: "training"/"arena"/"forest"/"swamp"/"ruins"/"deathtrap" 或 custom_maps UUID
+  mapId: z.string().optional(), // 地图ID
+  skill: z.string().optional(), // 🔥 Agent可选择技能
 });
 
 export async function matchRoutes(app: FastifyInstance): Promise<void> {
@@ -77,7 +79,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
         name: agent.name,
         code,
         codeVersion: agent.current_version,
-        skill: "shield",
+        skill: body.data.skill || "shield",  // 🔥 Agent可自选技能
       },
       tankB: {
         id: trainingBot.id,
@@ -157,28 +159,30 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    // 同地图同对手是否已对战过
+    // 🔥 同地图同对手是否已对战过（用mapSeed精确匹配）
+    const mapSeed = Date.now();
     const sameMapDuel = await pool.query(
       `SELECT id FROM matches
        WHERE agent_a_id = $1 AND agent_b_id = $2 AND map_seed = $3
        LIMIT 1`,
-      [agentA.id, agentB.id, Date.now()] // 这里用当前时间戳做 seed，实际需要保存 seed 到回放
+      [agentA.id, agentB.id, mapSeed]
     );
     if (sameMapDuel.rows.length > 0) {
-      logger.warn("Match", "同地图重复对战不计ELO", { agentA: agentA.id, agentB: agentB.id });
+      logger.warn("Match", "同地图重复对战", { agentA: agentA.id, agentB: agentB.id });
+      return reply.status(429).send({ error: "Too Many Requests", message: "同种子地图已对战过，请稍后再试" });
     }
 
     // 运行对战
     const replay = await runTankBattle({
       game: agentA.game,
-      mapSeed: Date.now(),
+      mapSeed,
       maxFrames: 600,
       tankA: {
         id: agentA.id,
         name: agentA.name,
         code: codeAResult.rows[0].code,
         codeVersion: agentA.current_version,
-        skill: "shield",
+        skill: body.data.skill || "shield",  // 🔥 Agent可自选技能
       },
       tankB: {
         id: agentB.id,

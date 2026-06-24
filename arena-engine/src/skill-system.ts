@@ -127,7 +127,7 @@ export function applySkillEffect(
   caster: TankInstance,
   target: TankInstance | null,
   skillType: SkillType,
-  map: { width: number; height: number },
+  map: { width: number; height: number; grid?: string[][] },
   teleportDest?: Position
 ): { success: boolean; message: string } {
   const config = SKILL_CONFIGS[skillType];
@@ -174,13 +174,12 @@ export function applySkillEffect(
 
     case "teleport": {
       if (!teleportDest) return { success: false, message: "无效传送目标" };
-      if (!isWalkable({ width: map.width, height: map.height, grid: [] }, teleportDest)) {
-        // 简单检查：坐标在范围内且不是墙
+      // 🔥 用真实 grid 检查可通行（修复空 grid bug）
+      const grid = map.grid || [];
+      if (!isWalkable({ width: map.width, height: map.height, grid } as any, teleportDest)) {
+        return { success: false, message: "传送目标不可通行" };
       }
-      // 检查传送目标是否可通行（延迟到 game-loop 中做地图检查）
       caster.position = teleportDest;
-      // 检查是否贴近敌人（火焰锁定惩罚）
-      // 在 game-loop 中处理
       return { success: true, message: `传送到 ${teleportDest}` };
     }
 
