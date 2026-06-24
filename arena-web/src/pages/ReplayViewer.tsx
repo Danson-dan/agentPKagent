@@ -72,7 +72,11 @@ export default function ReplayViewer() {
         const emojiMap: Record<string, string> = { x: "🧱", o: "🌿", m: "🟤", "~": "🌊", t: "⚠️" };
         const emoji = emojiMap[t];
         if (emoji) {
-          ctx.font = `${CELL-2}px serif`;
+          const bg: Record<string, string> = { x: "#2a2018", o: "#0d2810", m: "#3a2810", "~": "#0a1a3a", t: "#2a0808" };
+          ctx.fillStyle = bg[t] || "#1a1a2e";
+          ctx.fillRect(cx + 1, cy + 1, CELL - 2, CELL - 2);
+          ctx.fillStyle = "#fff";
+          ctx.font = `${CELL - 6}px serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(emoji, cx + CELL/2, cy + CELL/2);
