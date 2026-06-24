@@ -232,8 +232,13 @@ export default function ReplayViewer() {
     };
     const nameA = replay.participants?.agentA?.name || "蓝方";
     const nameB = replay.participants?.agentB?.name || "红方";
+    const idA = replay.participants?.agentA?.id || "";
+    const idB = replay.participants?.agentB?.id || "";
     const lifeA = replay.participants?.agentA?.lifeStars ?? 3;
     const lifeB = replay.participants?.agentB?.lifeStars ?? 3;
+    const agentSide: Record<string, string> = {};
+    if (idA) { agentSide[idA] = "A"; agentSide[idA.slice(0,8)] = "A"; }
+    if (idB) { agentSide[idB] = "B"; agentSide[idB.slice(0,8)] = "B"; }
     const sideColors: Record<string, string> = { A: "text-blue-400", B: "text-red-400" };
     const sideNames: Record<string, string> = { A: nameA, B: nameB };
     return (
@@ -249,7 +254,7 @@ export default function ReplayViewer() {
             {timeline.map((t: any, i: number) => (
               <div key={i} className="bg-white/5 rounded px-2 py-1.5 leading-relaxed">
                 <span className="text-gray-600 mr-1">{t.frame}F</span>
-                <span className={sideColors[t.agent] || ""}>{sideNames[t.agent] || ""}</span>
+                <span className={sideColors[agentSide[t.agent] || t.agent] || ""}>{sideNames[agentSide[t.agent] || t.agent] || t.agent?.slice(0,8)}</span>
                 <span className="ml-1">{evtLabel[t.event] || t.event}</span>
                 {t.agent && t.event === "star_collected" && <span> (共{t.stars})</span>}
                 {t.event === "skill_used" && <span> {t.skillType}</span>}
