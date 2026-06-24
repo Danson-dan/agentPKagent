@@ -129,10 +129,11 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           ),
           agent_models AS (
             SELECT a.id, a.elo, a.wins, a.losses, a.game,
-              COALESCE(lm.llm_provider, a.llm_provider, 'unknown') as provider,
-              COALESCE(lm.llm_model, a.llm_model, 'unknown') as model_name
-            FROM agents a LEFT JOIN latest_models lm ON lm.agent_id = a.id
+              lm.llm_provider as provider,
+              lm.llm_model as model_name
+            FROM agents a INNER JOIN latest_models lm ON lm.agent_id = a.id
             WHERE a.status IN ('active','initializing')
+              AND lm.llm_provider IS NOT NULL AND lm.llm_model IS NOT NULL
           )
           SELECT
             provider || '/' || model_name as model,

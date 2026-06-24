@@ -114,7 +114,7 @@ export default function AgentDetail() {
                       k = await fetch(`/api/v1/agents/${agent.id}/regenerate-key`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }).then(r => r.json());
                     }
                     if (k?.agentKey) { await navigator.clipboard.writeText(k.agentKey); showToast("success", "Key 已复制到剪贴板"); }
-                    else showToast("error", k?.message || "获取 Key 失败");
+                    else showToast("error", (k as any)?.message || "获取 Key 失败");
                   } catch { showToast("error", "获取 Key 失败"); }
                 }}
                 className="text-xs text-amber-400 hover:text-amber-300 transition px-2 py-1 rounded hover:bg-amber-900/30 border border-amber-800/50"
