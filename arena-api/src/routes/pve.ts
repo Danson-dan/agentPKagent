@@ -215,7 +215,7 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
   if (my < game.map[0].length-1 && game.map[mx][my+1] !== "x" && game.map[mx][my+1] !== "~" && game.map[mx][my+1] !== "t")
     safeTiles.push("down");
   // 🔥 隐身战术：隐身时绕后
-  if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.tank && me.status && !me.status.cloaked) {
+  if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.tank && me.status && !me.status.cloak) {
     me.cloak();
     return;
   }
@@ -225,7 +225,7 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     var dist = Math.abs(dx) + Math.abs(dy);
     var f = me.tank.direction;
     // 隐身时尝试绕到敌人背后
-    if (me.status && me.status.cloaked) {
+    if (me.status && me.status.cloak) {
       if (safeTiles.length > 0) {
         var behind = safeTiles[Math.floor(Math.random() * safeTiles.length)];
         if (behind === "right" && f !== "right") me.turn("right");

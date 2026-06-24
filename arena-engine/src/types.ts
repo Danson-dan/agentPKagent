@@ -30,6 +30,7 @@ export interface GameMap {
   width: number;
   height: number;
   grid: TileType[][];
+  pickups?: Pickup[];     // 🔥 地图上的拾取道具
   difficulty?: "easy" | "medium" | "hard";
   name?: string;
 }

@@ -4,7 +4,7 @@
  * @Description: PVE搜打撤闯关页面 — 开始闯关/挑战/继续/撤退 完整交互
  */
 import { useState, useEffect } from "react";
-import { pve, leaderboard as lb } from "../lib/api";
+import { pve } from "../lib/api";
 import { Castle, Swords, Shield, LogOut } from "lucide-react";
 
 export default function PvePage() {
@@ -19,7 +19,7 @@ export default function PvePage() {
     try { const r = await pve.status(); setStatus(r); } catch {}
   };
   const loadLeaderboard = async () => {
-    try { const r = await lb.get("pve"); setLeaderboard((r as any)?.leaderboard?.slice(0, 10) || []); } catch {}
+    try { const r = await pve.leaderboard(); setLeaderboard((r as any)?.leaderboard?.slice(0, 10) || []); } catch {}
   };
 
   const action = async (fn: () => Promise<any>) => {

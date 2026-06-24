@@ -74,7 +74,7 @@ export function generateMap(seed: number, config: Partial<MapConfig> = {}): Game
     pickups.push({ position: pickupPositions[i], type: PICKUP_TYPES[i % PICKUP_TYPES.length], respawnFrames: 180 });
   }
 
-  return { width, height, grid, difficulty: cfg.difficulty, name: cfg.name };
+  return { width, height, grid, difficulty: cfg.difficulty, name: cfg.name, pickups };
 }
 
 export function isInBounds(map: GameMap, pos: Position): boolean {

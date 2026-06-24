@@ -4,11 +4,11 @@
  * @Description: 成就馆 — 展示全部30+成就徽章及解锁统计
  */
 import { useState, useEffect } from "react";
-import { achievements, agents } from "../lib/api";
+import { achievements } from "../lib/api";
 import { Star } from "lucide-react";
 
 const TIER_COLORS: Record<string, string> = { bronze: "bg-amber-700", silver: "bg-gray-400", gold: "bg-yellow-500", diamond: "bg-cyan-400" };
-const CAT_NAMES: Record<string, string> = { combat: "⚔️ 战斗", evolution: "🧬 进化", strategy: "🎯 策略", special: "🏆 特殊", ultimate: "🌟 全能" };
+const CAT_NAMES: Record<string, string> = { combat: "⚔️ 战斗", evolution: "🧬 进化", strategy: "🎯 策略", social: "🤝 社交", special: "🏆 特殊", secret: "🔮 隐藏", ultimate: "🌟 全能" };
 
 export default function AchievementGallery() {
   const [all, setAll] = useState<any[]>([]);

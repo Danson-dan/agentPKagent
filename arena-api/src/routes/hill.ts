@@ -56,9 +56,6 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
 
     if (kingAgentId === challengerId) return reply.status(400).send({ error: "你已经是山丘之王了" });
 
-    // 🔥 扣除挑战者门票 ELO
-    await pool.query("UPDATE agents SET elo=GREATEST(elo-5, 0) WHERE id=$1", [challengerId]);
-
     // 执行对战
     const kingVer = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
     const chalVer = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
@@ -69,17 +66,21 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
     const chalCodeVer = chalVer.rows[0].version_number || 0;
 
     // 直接对战
+    const battleSeed = Date.now();
     const replay = await runTankBattle({
-      game: "tank_battle", mapSeed: Date.now(), maxFrames: 600,
+      game: "tank_battle", mapSeed: battleSeed, maxFrames: 600,
       tankA: { id: kingAgentId, name: king.name, code: kingVer.rows[0].code, codeVersion: kingCodeVer, skill: "shield" },
       tankB: { id: challengerId, name: c.name, code: chalVer.rows[0].code, codeVersion: chalCodeVer, skill: "random" },
     });
 
-    // 🔒 事务包裹：保证王座更新 + ELO 变更 + 匹配记录的原子性
+    // 🔒 事务包裹：门票扣除 + 王座更新 + ELO 变更 + 匹配记录的原子性
     const matchId = uuidv4();
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+
+      // 🔥 扣除挑战者门票 ELO（在事务内）
+      await client.query("UPDATE agents SET elo=GREATEST(elo-5, 0) WHERE id=$1", [challengerId]);
 
       // 🔥 保存对战记录到 matches 表
       await client.query(
@@ -89,7 +90,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
         [matchId, "tank_battle", kingAgentId, challengerId, kingCodeVer, chalCodeVer,
          replay.result.winner ? (replay.result.winner === kingAgentId ? kingAgentId : challengerId) : null,
          replay.result.reason || "combat_kill", replay.durationFrames,
-         Date.now(), JSON.stringify(replay), JSON.stringify(replay.statistics)]
+         battleSeed, JSON.stringify(replay), JSON.stringify(replay.statistics)]
       );
 
       if (replay.result.winner === challengerId) {

@@ -122,7 +122,7 @@ export class TankBattleMatch {
 
     // 生成地图
     this.map = generateMap(config.mapSeed ?? Date.now());
-    this.pickups = (this.map as any).pickups || [];
+    this.pickups = this.map.pickups || [];
 
     // 初始化坦克 A（左下角出生）
     const skillA = config.tankA.skill;
@@ -315,7 +315,7 @@ export class TankBattleMatch {
       go: (steps?: number) => {
         tank.actionQueue.push({ type: "go", params: [steps ?? 1] });
       },
-      turn: (dir: "left" | "right") => {
+      turn: (dir: "left" | "right" | "up" | "down") => {
         tank.actionQueue.push({ type: "turn", params: [dir] });
       },
       fire: () => {
@@ -447,7 +447,10 @@ export class TankBattleMatch {
           this.executeThrowBomb(tank);
           break;
         case "skill":
-          this.executeSkill(tank, action.params?.[0]);
+          // 🔥 传递teleport目标坐标
+          const teleportDest = action.params?.[1] !== undefined
+            ? [action.params[1] as number, action.params[2] as number] as [number, number] : undefined;
+          this.executeSkill(tank, action.params?.[0], teleportDest);
           break;
         case "speak":
           this.speakMessages.push({
@@ -510,7 +513,15 @@ export class TankBattleMatch {
   /**
    * 执行转向
    */
-  private executeTurn(tank: TankInstance, dir: "left" | "right"): void {
+  private executeTurn(tank: TankInstance, dir: "left" | "right" | "up" | "down"): void {
+    // 🔥 支持绝对方向 "up"/"down" — 转换为最短路程的相对转向
+    if (dir === "down") {
+      const map: Record<string, "left"|"right"> = { up: "right", right: "right", left: "left", down: "right" };
+      dir = map[tank.direction] || "right";
+    } else if (dir === "up") {
+      const map: Record<string, "left"|"right"> = { down: "left", right: "left", left: "right", up: "left" };
+      dir = map[tank.direction] || "left";
+    }
     // Boost 期间首次转向不消耗动作配额（已在 processActionQueue 中处理）
     tank.direction = dir === "right"
       ? DIRECTION_RIGHT[tank.direction]
@@ -569,7 +580,7 @@ export class TankBattleMatch {
   /**
    * 执行技能
    */
-  private executeSkill(tank: TankInstance, skillType?: SkillType): void {
+  private executeSkill(tank: TankInstance, skillType?: SkillType, teleportDest?: [number, number]): void {
     if (!tank.skill || tank.skill.remainingCooldownFrames > 0) return;
 
     const type = skillType || tank.skill.type;
@@ -581,7 +592,7 @@ export class TankBattleMatch {
     // 失败也消耗冷却
     tank.skill.remainingCooldownFrames = config.cooldown;
 
-    const result = applySkillEffect(tank, enemy, type, this.map);
+    const result = applySkillEffect(tank, enemy, type, this.map, teleportDest);
     tank.skillsUsed[type] = (tank.skillsUsed[type] || 0) + 1;
 
     // 传送的特殊处理

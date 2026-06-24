@@ -293,6 +293,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       const statsA = replay.statistics.agentA as any;
       const statsB = replay.statistics.agentB as any;
       try {
+        const dfs = replay.durationFrames || 600;
         const styleA = detectStyle({
           winner: replay.result.winner === agentA.id,
           resultReason: replay.result.reason || "draw",
@@ -300,10 +301,10 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
           stars: starsA,
           enemyStars: starsB,
           shots: statsA.shotsFired || 0,
-          hits: statsA.hits || 0,
-          moves: statsA.moves || 0,
-          turns: statsA.turns || 0,
-          maxFrames: replay.durationFrames || 600,
+          hits: statsA.shotsHit || 0,
+          moves: Math.max(starsA * 2, Math.floor(dfs / 10)),   // 估算移动次数
+          turns: Math.floor(dfs / 15),                           // 估算转向次数
+          maxFrames: dfs,
         });
         const styleB = detectStyle({
           winner: replay.result.winner === agentB.id,
@@ -312,10 +313,10 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
           stars: starsB,
           enemyStars: starsA,
           shots: statsB.shotsFired || 0,
-          hits: statsB.hits || 0,
-          moves: statsB.moves || 0,
-          turns: statsB.turns || 0,
-          maxFrames: replay.durationFrames || 600,
+          hits: statsB.shotsHit || 0,
+          moves: Math.max(starsB * 2, Math.floor(dfs / 10)),
+          turns: Math.floor(dfs / 15),
+          maxFrames: dfs,
         });
         logger.info("Match", "流派检测", { matchId, styleA, styleB, starsA, starsB, reason: replay.result.reason });
       } catch {}

@@ -4,13 +4,12 @@
  * @Description: 锦标赛对阵树页面 — 查看锦标赛详情/参赛者/对阵/结果
  */
 import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { tournaments } from "../lib/api";
 import { Trophy } from "lucide-react";
 
 export default function TournamentBracket() {
-  const [searchParams] = useSearchParams();
-  const id = searchParams.get("id");
+  const { id } = useParams();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 

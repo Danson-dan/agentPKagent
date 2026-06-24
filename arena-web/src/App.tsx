@@ -49,6 +49,7 @@ function NavBar({ user, onLogout }: { user: any; onLogout: () => void }) {
         {link("/leaderboard", "排行榜")}
         {link("/live", "实时对战")}
         {link("/tournaments", "锦标赛")}
+        {link("/achievements", "🏅 成就")}
         {link("/replay", "回放")}
         {link("/admin", "管理")}
         {link("/create", "创建")}

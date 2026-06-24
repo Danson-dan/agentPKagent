@@ -65,7 +65,7 @@ export default function Tournaments() {
                 <div><div className="font-bold">{t.max_participants||16}</div><div className="text-xs text-gray-500">上限</div></div>
                 <div><div className="font-bold">🏆</div><div className="text-xs text-gray-500">冠军</div></div>
               </div>
-              <a href={`/app/tournament?id=${t.id}`} className="text-xs text-indigo-400 hover:text-indigo-300">查看详情 →</a>
+              <a href={`/app/tournament/${t.id}`} className="text-xs text-indigo-400 hover:text-indigo-300">查看详情 →</a>
             </div>
           ))}
         </div>

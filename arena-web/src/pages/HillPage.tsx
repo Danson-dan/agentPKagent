@@ -17,9 +17,13 @@ export default function HillPage() {
     hill.history().then((r: any) => setHistory(r.history || [])).catch(() => {});
   }, []);
 
+  const refresh = () => {
+    hill.status().then(setKing).catch(() => {});
+    hill.history().then((r: any) => setHistory(r.history || [])).catch(() => {});
+  };
   const handleChallenge = async () => {
     setLoading(true);
-    try { const r = await hill.challenge(); alert(JSON.stringify(r, null, 2)); }
+    try { const r = await hill.challenge(); alert(JSON.stringify(r, null, 2)); refresh(); }
     catch (e: any) { alert("挑战失败: " + e.message); }
     setLoading(false);
   };
