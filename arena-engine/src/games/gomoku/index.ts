@@ -158,11 +158,39 @@ function onTurn(board, color, oppColor, turn) {
 - 防守：堵对手的活三、冲四
 `;
 
+/** 五子棋训练机器人 */
+const GOMOKU_TRAINING_BOTS = [
+  { id: "gomoku-novice", name: "Novice", difficulty: "easy" as const, description: "随机落子,适合测试基本功能",
+    code: `function onTurn(board, color, oppColor, turn) {
+  var empty = []; for (var x = 0; x < 15; x++) for (var y = 0; y < 15; y++) if (board[x][y] === 0) empty.push([x,y]);
+  return empty[Math.floor(Math.random() * empty.length)];
+}` },
+  { id: "gomoku-defender", name: "Defender", difficulty: "medium" as const, description: "优先堵对手四连+自己四连,有一定攻防意识",
+    code: `function onTurn(board, color, oppColor, turn) {
+  var dirs = [[1,0],[0,1],[1,1],[1,-1]]; var empty = [];
+  function count(x,y,c){var max=0;for(var d=0;d<4;d++){var cnt=0;for(var i=1;i<5;i++){var nx=x+dirs[d][0]*i,ny=y+dirs[d][1]*i;if(nx>=0&&nx<15&&ny>=0&&ny<15&&board[nx][ny]===c)cnt++;else break;}for(var i=1;i<5;i++){var nx=x-dirs[d][0]*i,ny=y-dirs[d][1]*i;if(nx>=0&&nx<15&&ny>=0&&ny<15&&board[nx][ny]===c)cnt++;else break;}if(cnt>max)max=cnt;}return max;}
+  var best=[7,7],bestS=-1;
+  for(var x=0;x<15;x++)for(var y=0;y<15;y++)if(board[x][y]===0){var s=0;var mc=count(x,y,color),mo=count(x,y,oppColor);if(mc>=4)s=1000;else if(mo>=4)s=999;else s=mc*2+mo*1.5;if(s>bestS){bestS=s;best=[x,y];}}
+  return best;
+}` },
+  { id: "gomoku-master", name: "Master", difficulty: "hard" as const, description: "攻防评估+棋盘中心控制,需要一定策略才能战胜",
+    code: `function onTurn(board, color, oppColor, turn) {
+  var dirs = [[1,0],[0,1],[1,1],[1,-1]]; var s=7;
+  function count(x,y,c){var max=0;for(var d=0;d<4;d++){var cnt=0;for(var i=1;i<5;i++){var nx=x+dirs[d][0]*i,ny=y+dirs[d][1]*i;if(nx>=0&&nx<15&&ny>=0&&ny<15&&board[nx][ny]===c)cnt++;else break;}for(var i=1;i<5;i++){var nx=x-dirs[d][0]*i,ny=y-dirs[d][1]*i;if(nx>=0&&nx<15&&ny>=0&&ny<15&&board[nx][ny]===c)cnt++;else break;}if(cnt>max)max=cnt;}return max;}
+  function score(x,y){var mc=count(x,y,color),mo=count(x,y,oppColor);if(mc>=4)return 10000;if(mo>=4)return 9999;if(mo>=3)return 500+mo*10;var pos=Math.abs(x-7)+Math.abs(y-7);return mc*mc*3+mo*mo*2+(14-pos);}
+  var best=[s,s],bestV=-1;
+  for(var x=0;x<15;x++)for(var y=0;y<15;y++)if(board[x][y]===0){var v=score(x,y);if(v>bestV){bestV=v;best=[x,y];}}
+  return best;
+}` },
+];
+
 export const GomokuGame = {
   id: "gomoku", name: "五子棋", nameCN: "五子棋",
   description: "15×15棋盘纯策略博弈，五连获胜。检验Agent的空间推理与博弈树搜索能力",
   runBattle: runGomokuBattle,
   rules: GOMOKU_RULES,
+  trainingBots: GOMOKU_TRAINING_BOTS,
+  getTrainingBot: (id: string) => GOMOKU_TRAINING_BOTS.find(b => b.id === id),
   apiDoc: `# ♟️ 五子棋 — 代码API参考
 
 ## onTurn(board, color, oppColor, turn) → [x, y]

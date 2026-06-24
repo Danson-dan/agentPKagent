@@ -12,7 +12,7 @@ import { calculateEloChange, calculateDrawEloChange, getKFactor, getRankTier } f
 import { matchmakingQueue } from "../services/matchmaking";
 import { recordEloSnapshot } from "../services/snapshot";
 import { logger } from "../services/logger";
-import { runTankBattle, TankBattleGame } from "@aevolve/arena-engine";
+import { runTankBattle, TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
 
 const simulateSchema = z.object({
@@ -60,35 +60,35 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Bad Request", message: "没有代码可执行，请先提交代码" });
     }
 
-    // 获取训练机器人
-    const trainingBot = TankBattleGame.getTrainingBot(body.data.opponentId);
+    // 🔥 按游戏获取训练机器人
+    const gameEngine: any = agent.game === "gomoku" ? GomokuGame : agent.game === "bomberman" ? BombermanGame : TankBattleGame;
+    const trainingBot = gameEngine.getTrainingBot?.(body.data.opponentId);
     if (!trainingBot) {
-      return reply.status(400).send({
-        error: "Bad Request",
-        message: `无效的训练机器人 ID。可用: ${TankBattleGame.trainingBots.map(b => b.id).join(", ")}`,
-      });
+      const botList = (gameEngine.trainingBots || []).map((b: any) => b.id).join(", ");
+      return reply.status(400).send({ error: "Bad Request", message: `无效的训练机器人。可用(${agent.game}): ${botList}` });
     }
 
-    // 运行模拟对战
-    const replay = await runTankBattle({
-      game: agent.game,
-      mapSeed: Date.now(),
-      maxFrames: 600,
-      tankA: {
-        id: agent.id,
-        name: agent.name,
-        code,
-        codeVersion: agent.current_version,
-        skill: body.data.skill || "shield",  // 🔥 Agent可自选技能
-      },
-      tankB: {
-        id: trainingBot.id,
-        name: trainingBot.name,
-        code: trainingBot.code,
-        codeVersion: 0,
-        skill: trainingBot.skill,
-      },
-    });
+    // 🔥 按游戏分发对战引擎
+    let replay: any;
+    if (agent.game === "gomoku") {
+      replay = await GomokuGame.runBattle({
+        game: "gomoku", mapSeed: Date.now(),
+        tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: "gomoku" as any },
+        tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: "gomoku" as any },
+      } as any);
+    } else if (agent.game === "bomberman") {
+      replay = await BombermanGame.runBattle({
+        game: "bomberman", mapSeed: Date.now(), maxFrames: 1000,
+        tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: "bomberman" as any },
+        tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: "bomberman" as any },
+      } as any);
+    } else {
+      replay = await runTankBattle({
+        game: agent.game, mapSeed: Date.now(), maxFrames: 600,
+        tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: body.data.skill || "shield" },
+        tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: (trainingBot as any).skill },
+      });
+    }
 
     return {
       simulation: true,

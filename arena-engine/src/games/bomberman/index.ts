@@ -212,11 +212,49 @@ function onTurn(state, enemyState, map, bombs, frame) {
 - 围堵对手，迫使其走入爆炸区域
 `;
 
+/** 炸弹人训练机器人 */
+const BOMBERMAN_TRAINING_BOTS = [
+  { id: "bomberman-rookie", name: "Rookie", difficulty: "easy" as const, description: "随机移动+偶尔放炸弹,适合测试基本功能",
+    code: `function onTurn(state, enemyState, map, bombs, frame) {
+  var moves = [{move:"up"},{move:"down"},{move:"left"},{move:"right"}];
+  var pick = moves[Math.floor(Math.random()*moves.length)];
+  if (Math.random()>0.7 && state.bombCooldown===0) pick.bomb=true;
+  return pick;
+}` },
+  { id: "bomberman-hunter", name: "Hunter", difficulty: "medium" as const, description: "追踪敌人+放炸弹封路,有一定战术意识",
+    code: `function onTurn(state, enemyState, map, bombs, frame) {
+  var dx=enemyState.x-state.x,dy=enemyState.y-state.y; var m={};
+  if (Math.abs(dx)>Math.abs(dy)) m.move=dx>0?"right":"left";
+  else m.move=dy>0?"down":"up";
+  if (Math.abs(dx)+Math.abs(dy)<=3 && state.bombCooldown===0) m.bomb=true;
+  // 躲避炸弹
+  for (var i=0;i<bombs.length;i++){var b=bombs[i];if(b.timer<5&&Math.abs(b.x-state.x)+Math.abs(b.y-state.y)<=2){m.move=dx>0?"left":"right";m.bomb=false;}}
+  return m;
+}` },
+  { id: "bomberman-tactician", name: "Tactician", difficulty: "hard" as const, description: "炸墙开路+预判走位,需要策略才能战胜",
+    code: `function onTurn(state, enemyState, map, bombs, frame) {
+  var ex=enemyState.x,ey=enemyState.y,sx=state.x,sy=state.y; var m={};
+  // 检查附近可炸的软墙
+  var nearWall=map[sx][sy+1]===2||map[sx][sy-1]===2||map[sx+1]&&map[sx+1][sy]===2||map[sx-1]&&map[sx-1][sy]===2;
+  if (nearWall&&state.bombCooldown===0){m.bomb=true;m.move="right";return m;}
+  // 追踪+保持距离
+  var dist=Math.abs(ex-sx)+Math.abs(ey-sy);
+  if (dist>4){var dx=ex-sx,dy=ey-sy;m.move=Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up");}
+  else {m.move=Math.random()>0.5?"up":"left";}
+  if (dist<=4&&state.bombCooldown===0)m.bomb=true;
+  // 躲炸弹
+  for(var i=0;i<bombs.length;i++){var b=bombs[i];if(b.timer<4&&Math.abs(b.x-sx)+Math.abs(b.y-sy)<=3){m.move=dx>0?"left":"right";m.bomb=false;}}
+  return m;
+}` },
+];
+
 export const BombermanGame = {
   id: "bomberman", name: "炸弹人", nameCN: "炸弹人",
   description: "9×9网格迷宫，放置炸弹摧毁墙壁并消灭对手。检验空间推理与时机判断",
   runBattle: runBombermanBattle,
   rules: BOMBERMAN_RULES,
+  trainingBots: BOMBERMAN_TRAINING_BOTS,
+  getTrainingBot: (id: string) => BOMBERMAN_TRAINING_BOTS.find(b => b.id === id),
   apiDoc: `# 💣 炸弹人 — 代码API参考
 
 ## onTurn(state, enemyState, map, bombs, frame) → { move?, bomb? }
