@@ -99,6 +99,8 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
         name: agent.name,
         hasMemory: (memResult.rows[0]?.content || "").length > 50,
         hasModel: !!(agent.llm_provider && agent.llm_model),
+        llmProvider: agent.llm_provider,
+        llmModel: agent.llm_model,
       }),
       evolutionMemory: memResult.rows[0]?.content || "",
       recentVersions: versionsResult.rows,

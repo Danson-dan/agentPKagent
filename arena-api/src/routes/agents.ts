@@ -295,6 +295,47 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * POST /api/v1/agent/model-report
+   * Agent 上报/更新模型信息（AgentKey 认证）
+   */
+  app.post("/api/v1/agent/model-report", {
+    preHandler: [app.agentAuth],
+  }, async (request, reply) => {
+    const agentId = (request as any).agentId;
+    const { provider, model } = (request.body || {}) as any;
+    if (!provider || !model) return reply.status(400).send({ error: "provider 和 model 必填" });
+
+    // 查上次上报的模型
+    const prev = await pool.query(
+      "SELECT llm_provider, llm_model FROM agents WHERE id=$1", [agentId]
+    );
+    const oldProvider = prev.rows[0]?.llm_provider;
+    const oldModel = prev.rows[0]?.llm_model;
+    const isChanged = oldProvider !== provider || oldModel !== model;
+
+    // 更新 agents 表
+    await pool.query(
+      "UPDATE agents SET llm_provider=$1, llm_model=$2, updated_at=NOW() WHERE id=$3",
+      [provider, model, agentId]
+    );
+
+    // 🔥 写入历史记录
+    const agt = await pool.query("SELECT elo, wins FROM agents WHERE id=$1", [agentId]);
+    await pool.query(
+      `INSERT INTO model_reports (agent_id, llm_provider, llm_model, elo_at_report, wins_at_report)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [agentId, provider, model, agt.rows[0]?.elo, agt.rows[0]?.wins]
+    );
+
+    return {
+      reported: { provider, model },
+      previous: oldProvider ? { provider: oldProvider, model: oldModel } : null,
+      changed: isChanged,
+      message: isChanged ? `模型已从 ${oldProvider}/${oldModel} 变更为 ${provider}/${model}` : "模型已记录",
+    };
+  });
+
+  /**
    * PATCH /api/v1/agent/game
    * Agent 切换游戏（用 AgentKey 认证）
    */

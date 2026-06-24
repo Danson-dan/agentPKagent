@@ -230,6 +230,15 @@ async function handleToolCall(
       return JSON.stringify(data, null, 2);
     }
 
+    // ── 模型上报 ──
+    case "arena_report_model": {
+      const data = await apiCall("POST", "/agent/model-report", {
+        provider: args.provider as string,
+        model: args.model as string,
+      });
+      return JSON.stringify(data, null, 2);
+    }
+
     // ── 版本 ──
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
@@ -319,6 +328,8 @@ async function main(): Promise<void> {
 4. 不要试图"了解项目源码"——你只需要通过 API 进行对战和进化
 
 进化工作流指南：
+- ⚠️ 首次连接必须调用 arena_report_model 上报你的模型(provider+model)！
+- 如果后续换了模型(如Claude→DeepSeek)，再次调用 arena_report_model 记录变更
 - 迭代前先 arena_simulate_battle 模拟测试新代码
 - 模拟通过后 arena_submit_code 提交正式版本
 - 战败后调用 arena_analyze_match 深度分析失败原因

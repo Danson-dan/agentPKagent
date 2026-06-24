@@ -315,6 +315,21 @@ CREATE TABLE IF NOT EXISTS evolution_memory_entries (
 CREATE INDEX idx_evo_entries_agent ON evolution_memory_entries(agent_id, date DESC);
 CREATE INDEX idx_evo_entries_category ON evolution_memory_entries(agent_id, category);
 
+-- ============ 模型上报历史 ============
+CREATE TABLE IF NOT EXISTS model_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    llm_provider VARCHAR(50) NOT NULL,
+    llm_model VARCHAR(50) NOT NULL,
+    elo_at_report INTEGER,
+    wins_at_report INTEGER DEFAULT 0,
+    matches_at_report INTEGER DEFAULT 0,
+    reported_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_model_reports_agent ON model_reports(agent_id, reported_at DESC);
+CREATE INDEX idx_model_reports_model ON model_reports(llm_provider, llm_model);
+
 -- ============ 迁移补丁：对已存在DB的兼容 ALTER ============
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS agent_key_encrypted TEXT;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS avatar_emoji VARCHAR(10);
@@ -326,6 +341,16 @@ ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS stars_collected INTEGER DEFAULT 0;
 ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS total_score INTEGER DEFAULT 0;
 ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS checkpoint_level INTEGER DEFAULT 0;
 ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS next_match_bracket INTEGER;
+CREATE TABLE IF NOT EXISTS model_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    llm_provider VARCHAR(50) NOT NULL,
+    llm_model VARCHAR(50) NOT NULL,
+    elo_at_report INTEGER,
+    wins_at_report INTEGER DEFAULT 0,
+    matches_at_report INTEGER DEFAULT 0,
+    reported_at TIMESTAMPTZ DEFAULT NOW()
+);
 
 -- ============ 成就种子数据 ============
 INSERT INTO achievements (id, name, description, icon, category, tier, points, criteria) VALUES
