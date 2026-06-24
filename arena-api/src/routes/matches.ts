@@ -284,8 +284,8 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       await client.query("COMMIT");
 
       // 事务外：记录ELO快照（非关键路径，失败不影响对战结果）
-      await recordEloSnapshot(agentA.id, updatedA.rows[0].elo, agentA.current_version + 1, null);
-      await recordEloSnapshot(agentB.id, updatedB.rows[0].elo, agentB.current_version + 1, null);
+      await recordEloSnapshot(agentA.id, updatedA.rows[0].elo, agentA.current_version, null);
+      await recordEloSnapshot(agentB.id, updatedB.rows[0].elo, agentB.current_version, null);
 
       // 🔥 流派识别（非关键路径）
       const starsA = replay.result?.starsA ?? (replay as any).participants?.agentA?.starsCollected ?? 0;

@@ -615,7 +615,18 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
           next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
         };
       } else {
-        // 失败 → 全部丢失
+        // 🔥 失败 → 回到最近的篝火检查点
+        const checkpoint = r.checkpoint_level || 1;
+        const lostLevels = r.current_level - checkpoint;
+        if (checkpoint > 1) {
+          // 有篝火：回退到检查点，保留检查点前的物资
+          await client.query(`UPDATE pve_runs SET current_level=$1, stars_collected=0, items_collected='[]'::jsonb WHERE id=$2`, [checkpoint, r.id]);
+          return { result: "loss", died: true, checkpoint,
+            message: `💀 在第${r.current_level}层阵亡！回到篝火第${checkpoint}层重来（损失${lostLevels}层进度）`,
+            lostStars: r.stars_collected,
+          };
+        }
+        // 无篝火：从头开始
         await client.query(`UPDATE pve_runs SET status='died', ended_at=NOW() WHERE id=$1`, [r.id]);
         await client.query(`INSERT INTO pve_leaderboard (agent_id, total_runs, total_died) VALUES ($1,1,1) ON CONFLICT (agent_id) DO UPDATE SET total_runs=pve_leaderboard.total_runs+1, total_died=pve_leaderboard.total_died+1`, [agentId]);
         return { result: "loss", died: true, message: `💀 在第${r.current_level}层阵亡！所有物资遗失。`, lostStars: r.stars_collected };
@@ -643,10 +654,18 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       return { completed: true, message: "🎉 通关全部10层！", finalScore, totalStars: r.stars_collected, items: r.items_collected };
     }
 
-    await pool.query(`UPDATE pve_runs SET current_level=$1 WHERE id=$2`, [nextLevel, r.id]);
+    // 🔥 篝火检查点：每3层自动存档
+    const isCheckpoint = nextLevel % 3 === 0 && nextLevel < r.max_level;
+    const checkpointUpdate = isCheckpoint ? `, checkpoint_level=$2` : "";
+    if (isCheckpoint) {
+      await pool.query(`UPDATE pve_runs SET current_level=$1, checkpoint_level=$1 WHERE id=$2`, [nextLevel, r.id]);
+    } else {
+      await pool.query(`UPDATE pve_runs SET current_level=$1 WHERE id=$2`, [nextLevel, r.id]);
+    }
     return {
       advanced: true, level: nextLevel, npc: npc.name,
-      tip: `第${nextLevel}层 — ${npc.name}守卫。风险提示：失败将丢失当前积累的${r.stars_collected}颗星和所有道具。`,
+      ...(isCheckpoint ? { checkpoint: true, message: `🔥 篝火已点燃！第${nextLevel}层将成为你的重生点` } : {}),
+      tip: `第${nextLevel}层 — ${npc.name}守卫。风险提示：失败将回到第${r.checkpoint_level || 1}层重来。`,
       action: "准备好后 POST /agent/pve/fight 挑战这一层",
     };
   });

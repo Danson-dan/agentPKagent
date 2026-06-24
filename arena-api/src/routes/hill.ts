@@ -6,6 +6,7 @@
 import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
+import { v4 as uuidv4 } from "uuid";
 
 export async function hillRoutes(app: FastifyInstance): Promise<void> {
   /** 当前山丘之王 */
@@ -74,10 +75,22 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
       tankB: { id: challengerId, name: c.name, code: chalVer.rows[0].code, codeVersion: chalCodeVer, skill: "random" },
     });
 
-    // 🔒 事务包裹：保证王座更新 + ELO 变更的原子性
+    // 🔒 事务包裹：保证王座更新 + ELO 变更 + 匹配记录的原子性
+    const matchId = uuidv4();
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+
+      // 🔥 保存对战记录到 matches 表
+      await client.query(
+        `INSERT INTO matches (id, game, agent_a_id, agent_b_id, agent_a_version, agent_b_version,
+         winner_id, result_reason, duration_frames, map_seed, replay_data, statistics)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [matchId, "tank_battle", kingAgentId, challengerId, kingCodeVer, chalCodeVer,
+         replay.result.winner ? (replay.result.winner === kingAgentId ? kingAgentId : challengerId) : null,
+         replay.result.reason || "combat_kill", replay.durationFrames,
+         Date.now(), JSON.stringify(replay), JSON.stringify(replay.statistics)]
+      );
 
       if (replay.result.winner === challengerId) {
         // 挑战者获胜 → 成为新王，获得奖池

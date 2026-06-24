@@ -101,3 +101,47 @@ export const suggestions = {
       body: JSON.stringify({ content }),
     }),
 };
+
+// ── 锦标赛 ──
+export const tournaments = {
+  list: () => request<{ tournaments: any[] }>("/tournaments"),
+  get: (id: string) => request<any>(`/tournaments/${id}`),
+  create: (data: { name: string; game?: string; max_participants?: number }) =>
+    request<any>("/tournaments", { method: "POST", body: JSON.stringify(data) }),
+  join: (id: string) =>
+    request<any>(`/tournaments/${id}/join`, { method: "POST" }),
+};
+
+// ── 山丘之王 ──
+export const hill = {
+  status: () => request<any>("/hill"),
+  history: () => request<{ history: any[] }>("/hill/history"),
+  challenge: () => request<any>("/hill/challenge", { method: "POST" }),
+};
+
+// ── PVE ──
+export const pve = {
+  start: () => request<any>("/agent/pve/start", { method: "POST" }),
+  fight: () => request<any>("/agent/pve/fight", { method: "POST" }),
+  continue: () => request<any>("/agent/pve/continue", { method: "POST" }),
+  retreat: () => request<any>("/agent/pve/retreat", { method: "POST" }),
+  status: () => request<any>("/agent/pve/status"),
+  leaderboard: () => request<any>("/leaderboard/pve"),
+};
+
+// ── 成就 ──
+export const achievements = {
+  all: () => request<{ achievements: any[] }>("/achievements"),
+  mine: () => request<any>("/agent/achievements"),
+  check: () => request<any>("/agent/check-achievements", { method: "POST" }),
+};
+
+// ── 实时对战 ──
+export const live = {
+  get: () => request<{ live: boolean; matches: any[] }>("/matches/live"),
+};
+
+// ── 公告 ──
+export const announcements = {
+  list: () => request<{ announcements: any[] }>("/agent/announcements"),
+};
