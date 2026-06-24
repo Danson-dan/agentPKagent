@@ -19,7 +19,7 @@ async function fetchAdmin(path: string) {
 
 export default function Admin() {
   const nav = useNavigate();
-  const [tab, setTab] = useState<"dashboard" | "users" | "agents" | "matches" | "pve" | "tournaments" | "hill" | "achievements" | "maps" | "announce" | "logs">("dashboard");
+  const [tab, setTab] = useState<"dashboard"|"users"|"agents"|"matches"|"pve"|"tournaments"|"hill"|"achievements"|"maps"|"announce"|"logs"|"plans">("dashboard");
   const [dash, setDash] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [agents, setAgents] = useState<any[]>([]);
@@ -44,9 +44,11 @@ export default function Admin() {
   const [maps, setMaps] = useState<any[]>([]);
   const [announceData, setAnnData] = useState<any[]>([]);
   const [logsData, setLogsData] = useState<any[]>([]);
+  const [planData, setPlanData] = useState<Record<string,any>>({});
   const loadMaps = () => fetchAdmin("/admin/maps").then(r => setMaps(r.maps||[])).catch(() => {});
   const loadAnnounce = () => fetchAdmin("/admin/announcements").then(r => setAnnData(r.announcements||[])).catch(() => {});
   const loadLogs = () => fetchAdmin("/admin/logs").then(r => setLogsData(r.logs||[])).catch(() => {});
+  const loadPlans = () => fetchAdmin("/admin/plan-config").then(r => setPlanData(r || {})).catch(() => {});
 
   const updateUser = async (id: string, plan: string, role: string) => {
     await fetch(`${API}/admin/users/${id}`, {
@@ -81,6 +83,7 @@ export default function Admin() {
           { k: "maps", label: "🗺️ 地图", icon: GitBranch, load: loadMaps },
           { k: "announce", label: "📢 公告", icon: Settings, load: loadAnnounce },
           { k: "logs", label: "📝 日志", icon: Settings, load: loadLogs },
+          { k: "plans", label: "💎 套餐", icon: Dumbbell, load: loadPlans },
         ].map(t => (
           <button key={t.k} onClick={() => { setTab(t.k as any); t.load?.(); }}
             className={`px-4 py-2 rounded-lg text-sm transition flex items-center gap-1.5 ${tab === t.k ? "bg-indigo-600 text-white" : "glass-card text-gray-400 hover:text-white"}`}>
@@ -284,6 +287,30 @@ export default function Admin() {
             </div>
           ))}
           {logsData.length===0 && <div className="p-6 text-center text-gray-500">暂无操作日志</div>}
+        </div>
+      )}
+
+      {/* 套餐配置 */}{tab === "plans" && (
+        <div className="glass-card p-6">
+          <div className="grid grid-cols-5 gap-4 text-sm">
+            {Object.entries(planData).map(([plan, cfg]: [string, any]) => (
+              <div key={plan} className="bg-arena-bg rounded-xl p-4 text-center">
+                <div className="text-lg font-bold mb-3">{cfg.name || plan}</div>
+                {["maxAgents","apiPerMin","matchesPerHour","simulatesPerHour","pveRunsPerDay","tournamentEntries"].map(k => (
+                  <div key={k} className="flex justify-between text-xs py-1 border-b border-white/5">
+                    <span className="text-gray-500">{k.replace(/([A-Z])/g,' $1').trim()}</span>
+                    <input type="number" defaultValue={cfg[k]} className="w-16 bg-black/30 border border-white/10 rounded px-1.5 py-0.5 text-right text-white text-xs"
+                      onBlur={async e => {
+                        const v = parseInt(e.target.value);
+                        if (isNaN(v)) return;
+                        await fetch(`/api/v1/admin/plan-config/${plan}`, { method:"PATCH", headers:{"Content-Type":"application/json", Authorization:`Bearer ${localStorage.getItem("token")}`}, body:JSON.stringify({[k.replace(/([A-Z])/g,'_$1').toLowerCase()]:v}) });
+                        loadPlans();
+                      }} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

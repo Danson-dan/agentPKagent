@@ -107,4 +107,21 @@ export async function adminExtraRoutes(app: FastifyInstance): Promise<void> {
       uptime: process.uptime(),
     };
   });
+
+  /** 套餐配置 — 获取所有 */
+  app.get("/api/v1/admin/plan-config", { preHandler: [requireAdmin] }, async () => {
+    const { getAllPlanConfigs } = await import("../services/plan-limits");
+    return getAllPlanConfigs();
+  });
+
+  /** 套餐配置 — 更新 */
+  app.patch("/api/v1/admin/plan-config/:plan", { preHandler: [requireAdmin] }, async (req, reply) => {
+    const { plan } = req.params as any;
+    if (!["free","pro","king","enterprise"].includes(plan)) return reply.status(400).send({ error: "无效套餐" });
+    const { updatePlanConfig } = await import("../services/plan-limits");
+    const result = await updatePlanConfig(plan, (req.body as any) || {});
+    if (!result) return reply.status(400).send({ error: "无更新字段" });
+    await pool.query("INSERT INTO admin_logs (admin_id, action, detail) VALUES ($1,'update_plan',$2)", [(req as any).userId, plan]);
+    return result;
+  });
 }

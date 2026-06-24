@@ -341,6 +341,26 @@ ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS stars_collected INTEGER DEFAULT 0;
 ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS total_score INTEGER DEFAULT 0;
 ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS checkpoint_level INTEGER DEFAULT 0;
 ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS next_match_bracket INTEGER;
+
+-- ============ 订阅套餐配置 ============
+CREATE TABLE IF NOT EXISTS plan_config (
+    plan VARCHAR(20) PRIMARY KEY,          -- free | pro | king | enterprise
+    max_agents INTEGER DEFAULT 1,
+    api_per_min INTEGER DEFAULT 30,
+    matches_per_hour INTEGER DEFAULT 10,
+    simulates_per_hour INTEGER DEFAULT 20,
+    pve_runs_per_day INTEGER DEFAULT 3,
+    tournament_entries INTEGER DEFAULT 1,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 默认配置（幂等插入）
+INSERT INTO plan_config (plan, max_agents, api_per_min, matches_per_hour, simulates_per_hour, pve_runs_per_day, tournament_entries) VALUES
+  ('free', 1, 30, 10, 20, 3, 1),
+  ('pro', 5, 200, 50, 100, 20, 5),
+  ('king', 999, 500, 200, 500, 100, 20),
+  ('enterprise', 9999, 1000, 9999, 9999, 9999, 999)
+ON CONFLICT (plan) DO NOTHING;
 CREATE TABLE IF NOT EXISTS model_reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
