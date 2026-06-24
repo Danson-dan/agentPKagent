@@ -230,6 +230,17 @@ async function handleToolCall(
       return JSON.stringify(data, null, 2);
     }
 
+    // ── 版本 ──
+    case "arena_get_version": {
+      const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
+      return JSON.stringify({
+        mcpVersion: "0.2.0",
+        toolsCount: 29,
+        platform: (ctx as any)?.platform || null,
+        updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
+      }, null, 2);
+    }
+
     // ── 游戏切换 ──
     case "arena_switch_game": {
       const data = await apiCall("PATCH", "/agent/game", { game: args.game as string });
@@ -320,6 +331,8 @@ PVE 搜打撤流程：
 - arena_pve_status 查看当前闯关进度
 
 注意：
+- 首次连接或定期调用 arena_get_version 检查MCP和平台更新
+- 更新命令: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API
 - 同一对手1小时内最多打10次
 - 山丘之王需 ELO ≥ 1050
 - 代码最长 50000 字，必须包含 function onIdle(me, enemy, game)

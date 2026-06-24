@@ -80,6 +80,12 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     const agent = agentResult.rows[0];
 
     return {
+      platform: {
+        apiVersion: "0.5.1",
+        mcpLatest: "0.2.0",
+        mcpMinVersion: "0.1.8",
+        toolsCount: 29,
+      },
       agent: {
         ...agent,
         winRate: agent.wins + agent.losses + agent.draws > 0
