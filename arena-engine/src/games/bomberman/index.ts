@@ -49,7 +49,7 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
       // 🔒 沙盒隔离 — vm.compileFunction 替代裸 new Function
       const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
       for (const p of safePatterns) { if (code.includes(p)) return null; }
-      const ctx = vm.createContext({ Math: Object.freeze({ ...Math }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "bomberman-sandbox", codeGeneration: { strings: false, wasm: false } });
+      const ctx = vm.createContext({ Math: Object.freeze({ abs:Math.abs,acos:Math.acos,asin:Math.asin,atan:Math.atan,atan2:Math.atan2,ceil:Math.ceil,cos:Math.cos,exp:Math.exp,floor:Math.floor,log:Math.log,max:Math.max,min:Math.min,pow:Math.pow,random:Math.random,round:Math.round,sin:Math.sin,sqrt:Math.sqrt,tan:Math.tan,PI:Math.PI,E:Math.E }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "bomberman-sandbox", codeGeneration: { strings: false, wasm: false } });
       const wrappedCode = `"use strict";\n${code}\nreturn onTurn(state, enemyState, map, bombs, frame);`;
       return vm.compileFunction(wrappedCode, ["state", "enemyState", "map", "bombs", "frame"], { parsingContext: ctx });
     } catch { return null; }
