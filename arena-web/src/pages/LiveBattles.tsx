@@ -28,7 +28,8 @@ export default function LiveBattles() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center gap-3 mb-6">
+        <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-sm px-3 py-1.5 rounded-lg bg-white/5">&larr; 返回</button>
         <h2 className="text-2xl font-bold flex items-center gap-2">
           <Activity className="w-6 h-6 text-green-400 animate-pulse" />
           实时对战

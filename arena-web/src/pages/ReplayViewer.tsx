@@ -216,10 +216,14 @@ export default function ReplayViewer() {
   if (loading && matchId) return <div className="text-center py-20"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto" /></div>;
 
   if (matchId && replay) {
-    const s = (replay as any).participants?.agentA?.statistics || replay.statistics || {};
+    const sA = (replay as any).participants?.agentA?.statistics || (replay.statistics?.agentA) || {};
+    const sB = (replay as any).participants?.agentB?.statistics || (replay.statistics?.agentB) || {};
     return (
       <div className="max-w-4xl mx-auto">
-        <h2 className="text-2xl font-bold mb-4">🎬 像素回放</h2>
+        <div className="flex items-center gap-3 mb-4">
+          <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-sm px-3 py-1.5 rounded-lg bg-white/5">&larr; 返回</button>
+          <h2 className="text-2xl font-bold">🎬 像素回放</h2>
+        </div>
         <div className="flex items-center gap-4 mb-4 text-sm">
           <span className="text-blue-400 font-bold">{replay.participants?.agentA?.name || "蓝方"}</span>
           <span className="text-gray-500">vs</span>
@@ -241,14 +245,19 @@ export default function ReplayViewer() {
           </select>
           <span className="text-xs text-gray-500 w-24 text-right font-mono">{frame}/{replay.durationFrames || 300} 帧</span>
         </div>
-        {s.shotsFired !== undefined && (
-          <div className="grid grid-cols-4 gap-3 mt-4 text-center text-sm">
-            <div className="bg-white/5 rounded-xl p-4"><div className="text-2xl font-bold text-white">{s.shotsFired || 0}</div><div className="text-xs text-gray-500 mt-1">🔫 开火</div></div>
-            <div className="bg-white/5 rounded-xl p-4"><div className="text-2xl font-bold text-green-400">{s.shotsHit || 0}</div><div className="text-xs text-gray-500 mt-1">🎯 命中</div></div>
-            <div className="bg-white/5 rounded-xl p-4"><div className="text-2xl font-bold text-amber-400">{((s.accuracy || 0) * 100).toFixed(0)}%</div><div className="text-xs text-gray-500 mt-1">📊 命中率</div></div>
-            <div className="bg-white/5 rounded-xl p-4"><div className="text-2xl font-bold text-purple-400">{Object.keys(s.skillsUsed || {}).length}</div><div className="text-xs text-gray-500 mt-1">⚡ 技能</div></div>
-          </div>
-        )}
+        <div className="grid grid-cols-2 gap-4 mt-4">
+          {[{label:"🔵 蓝方",s:sA},{label:"🔴 红方",s:sB}].map(({label,s}) => (
+            <div key={label} className="bg-white/5 rounded-xl p-4">
+              <div className="text-sm font-bold mb-3">{label}</div>
+              <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-white">{s.shotsFired||0}</div><div className="text-gray-500">🔫 开火</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-green-400">{s.shotsHit||0}</div><div className="text-gray-500">🎯 命中</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-amber-400">{((s.accuracy||0)*100).toFixed(0)}%</div><div className="text-gray-500">📊 命中率</div></div>
+                <div className="bg-black/20 rounded-lg p-2"><div className="text-base font-bold text-purple-400">{Object.keys(s.skillsUsed||{}).length>0?Object.entries(s.skillsUsed||{}).map(([k,v])=>k).join(","):"未使用"}</div><div className="text-gray-500">⚡ 技能</div></div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
