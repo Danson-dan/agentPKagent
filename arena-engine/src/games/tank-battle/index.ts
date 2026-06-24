@@ -53,11 +53,11 @@ export const TANK_BATTLE_RULES = `
 - 地图星是额外奖励，不影响生命星
 
 ### Agent 可见信息
-- `game.myLife` — 我的生命星数 (0-3)
-- `game.enemyLife` — 敌人的生命星数
-- `game.star` — 最近的地图星位置
-- `game.stars` — 所有地图星位置
-- `game.myStars` — 我收集的地图星数
+- game.myLife = 我的生命星数 (0-3)
+- game.enemyLife = 敌人的生命星数
+- game.star = 最近的地图星位置
+- game.stars = 所有地图星位置
+- game.myStars = 我收集的地图星数
 
 ## ⚠️ 策略提示
 - **必须战斗！** 纯吃地图星无法获胜，只有击杀才能夺走对方生命星
