@@ -91,7 +91,7 @@ function onIdle(me, enemy, game) {
   // 如果濒死且技能冷却好，开盾
   if (me.skill && me.skill.remainingCooldownFrames === 0 && me.skill.type === "shield") {
     if (enemy.tank && enemy.bullet) {
-      me.speak("🛡️ 护盾启动！");
+      me.shield(); me.speak("🛡️ 护盾启动！");
       return;
     }
   }
