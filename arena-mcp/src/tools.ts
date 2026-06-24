@@ -93,7 +93,7 @@ export const MCP_TOOLS: Tool[] = [
       properties: {
         opponentId: {
           type: "string",
-          description: "训练机器人 ID：nova-scout(简单) / azure-hunter(中等) / crimson-bastion(困难)",
+          description: "训练机器人 ID：坦克:nova-scout/azure-hunter/crimson-bastion。五子棋:gomoku-novice/defender/master。炸弹人:bomberman-rookie/hunter/tactician",
         },
         code: {
           type: "string",

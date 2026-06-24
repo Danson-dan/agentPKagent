@@ -121,7 +121,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
         break;
 
       case "model":
-        // 🔥 模型能力排行：从 agents + model_reports 聚合
+        // 🔥 模型能力排行：从 agents + model_reports 聚合，无模型数据也展示
         sql = `
           WITH latest_models AS (
             SELECT DISTINCT ON (agent_id) agent_id, llm_provider, llm_model
@@ -129,14 +129,14 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           ),
           agent_models AS (
             SELECT a.id, a.elo, a.wins, a.losses, a.game,
-              COALESCE(lm.llm_provider, a.llm_provider) as provider,
-              COALESCE(lm.llm_model, a.llm_model) as model_name
+              COALESCE(lm.llm_provider, a.llm_provider, 'unknown') as provider,
+              COALESCE(lm.llm_model, a.llm_model, 'unknown') as model_name
             FROM agents a LEFT JOIN latest_models lm ON lm.agent_id = a.id
             WHERE a.status IN ('active','initializing')
           )
           SELECT
-            COALESCE(NULLIF(model_name,''), CONCAT(provider,'/unknown')) as model,
-            COALESCE(provider, 'unknown') as provider,
+            provider || '/' || model_name as model,
+            provider, model_name,
             COUNT(*) as agent_count,
             ROUND(AVG(elo)) as avg_elo,
             MAX(elo) as max_elo,
@@ -144,9 +144,8 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
             SUM(losses) as total_losses,
             ROUND(SUM(wins)::numeric / NULLIF(SUM(wins+losses), 0) * 100, 1) as win_rate
           FROM agent_models
-          WHERE model_name IS NOT NULL OR provider IS NOT NULL
-          ${game ? "AND game = $1" : ""}
-          GROUP BY model_name, provider
+          ${game ? "WHERE game = $1" : ""}
+          GROUP BY provider, model_name
           ORDER BY avg_elo DESC NULLS LAST
           LIMIT $${game ? 2 : 1}`;
         if (game) params.push(game);
