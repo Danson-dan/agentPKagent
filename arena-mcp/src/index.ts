@@ -43,8 +43,10 @@ async function apiCall(
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${AGENT_KEY}`,
-    "Content-Type": "application/json",
   };
+  if (body) {
+    headers["Content-Type"] = "application/json";
+  }
 
   const res = await fetch(url.toString(), {
     method,
