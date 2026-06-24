@@ -9,7 +9,7 @@ import { useSearchParams, Link } from "react-router-dom";
 import { agents, matches as matchApi } from "../lib/api";
 import { Play, Pause, SkipBack, SkipForward } from "lucide-react";
 
-const CELL = 16; // 2/3原大小适配三列
+const CELL = 20; // 适中大小
 
 export default function ReplayViewer() {
   const [searchParams] = useSearchParams();

@@ -20,9 +20,9 @@ export interface MapConfig {
 }
 
 const DIFFICULTY_CONFIG = {
-  easy:   { walls: 0.08, grass: 0.06, mud: 0.04, water: 0.02, traps: 0.02, pickups: 6 },
-  medium: { walls: 0.14, grass: 0.10, mud: 0.08, water: 0.05, traps: 0.04, pickups: 8 },
-  hard:   { walls: 0.22, grass: 0.14, mud: 0.10, water: 0.08, traps: 0.06, pickups: 10 },
+  easy:   { walls: 0.05, grass: 0.04, mud: 0.02, water: 0.01, traps: 0.01, pickups: 4 },
+  medium: { walls: 0.08, grass: 0.06, mud: 0.04, water: 0.02, traps: 0.02, pickups: 6 },
+  hard:   { walls: 0.12, grass: 0.08, mud: 0.06, water: 0.03, traps: 0.03, pickups: 8 },
 };
 
 const PICKUP_TYPES: PickupType[] = ["star","health","speed_boost","ammo_boost","shield","skill_refresh"];
@@ -71,27 +71,23 @@ function buildPresetMap(width: number, height: number, preset: string): TileType
     }
     set4(mx, my, "."); // 中心开放
   } else if (preset === "pillars") {
-    // 🏛️ 柱阵迷宫 — 密集柱子和走廊，适合绕柱走位
-    for (let x = 2; x < width - 2; x += 3) {
-      for (let y = 2; y < height - 2; y += 3) {
-        set(x, y, "x"); // 石柱
+    // 🏛️ 柱子阵 — 稀疏柱群，留出宽敞通道
+    for (let x = 3; x < width - 3; x += 5) {
+      for (let y = 3; y < height - 3; y += 5) {
+        set(x, y, "x"); // 石柱（间距大）
       }
     }
-    for (let i = 3; i < width - 3; i += 6) {
-      set4(i, i, "o"); // 草丛隐身点
-    }
-    // 泥沼陷阱区
-    for (let i = 1; i < width - 1; i += 8) {
-      set(i, 3, "m"); set(i, height - 4, "m");
+    for (let i = 4; i < width - 4; i += 8) {
+      set4(i, i, "o"); // 少量草丛
     }
   } else if (preset === "swamp") {
-    // 🌊 沼泽半岛 — 水域阻隔，泥沼减速，只有几条通道
-    for (let x = 3; x < width - 3; x++) {
-      for (let y = 3; y < height - 3; y++) {
-        if (Math.abs(x - mx) > 5 || Math.abs(y - my) > 5) {
-          if ((x + y) % 4 === 0) set(x, y, "~"); // 水域
-          if ((x + y) % 4 === 2) set(x, y, "m"); // 泥沼
+    // 🌊 沼泽 — 边缘水域，中间开阔
+    for (let x = 2; x < width - 2; x++) {
+      for (let y = 2; y < height - 2; y++) {
+        if ((Math.abs(x - mx) > 6 || Math.abs(y - my) > 6) && (x + y) % 5 === 0) {
+          set(x, y, "~");
         }
+        if ((x + y) % 7 === 2 && x > 4 && x < width - 5) set(x, y, "m");
       }
     }
     // 留出十字通道
@@ -99,31 +95,16 @@ function buildPresetMap(width: number, height: number, preset: string): TileType
     for (let i = 0; i < height; i++) { set(mx, i, "."); set(mx - 1, i, "."); }
     set4(mx + 3, my + 3, "o"); set4(mx - 3, my - 3, "o"); // 通道旁草丛
   } else if (preset === "fortress") {
-    // 🏰 堡垒要塞 — 多层环形墙壁，需要找突破口
-    for (let ring = 4; ring < Math.min(width, height) / 2 - 2; ring += 5) {
-      for (let i = ring; i < width - ring; i++) {
-        if (i % 3 !== 0) { set(i, ring, "x"); set(i, height - 1 - ring, "x"); }
-      }
-      for (let i = ring; i < height - ring; i++) {
-        if (i % 3 !== 0) { set(ring, i, "x"); set(width - 1 - ring, i, "x"); }
-      }
-      set4(ring + 1, ring + 1, "t"); // 环形陷阱
-    }
+    // 🏰 堡垒 — 单层环形墙+角落掩体，简洁清晰
+    const r = Math.floor(Math.min(width, height) / 2) - 3;
+    for (let i = r; i < width - r; i++) { if (i % 4 !== 0) { set(i, r, "x"); set(i, height-1-r, "x"); } }
+    for (let i = r; i < height - r; i++) { if (i % 4 !== 0) { set(r, i, "x"); set(width-1-r, i, "x"); } }
     set4(mx, my, "o"); // 中心草丛
   } else if (preset === "death") {
-    // 💀 死亡回廊 — 狭窄走廊+大量陷阱，高风险高回报
-    for (let i = 1; i < width - 1; i++) {
-      if (i % 4 !== 0) { set(i, my - 2, "x"); set(i, my + 2, "x"); }
-    }
-    for (let i = 1; i < height - 1; i++) {
-      if (i % 4 !== 0) { set(mx - 2, i, "x"); set(mx + 2, i, "x"); }
-    }
-    for (let x = 2; x < width - 2; x += 6) {
-      for (let y = 2; y < height - 2; y += 6) {
-        set4(x, y, "t"); // 对称陷阱
-      }
-    }
-    set4(mx + 3, my + 3, "o"); set4(mx - 3, my - 3, "o"); // 角落草丛
+    // 💀 死亡回廊 — 十字走廊+少量陷阱，简洁有挑战
+    for (let i = 2; i < width - 2; i++) { if (i % 5 !== 0) { set(i, my-1, "x"); set(i, my+1, "x"); } }
+    for (let i = 2; i < height - 2; i++) { if (i % 5 !== 0) { set(mx-1, i, "x"); set(mx+1, i, "x"); } }
+    for (let i = 4; i < width - 4; i += 8) { set4(i, i, "t"); }
   }
 
   // 确保出生点空旷
