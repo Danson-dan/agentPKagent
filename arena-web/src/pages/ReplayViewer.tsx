@@ -69,53 +69,23 @@ export default function ReplayViewer() {
       for (let y = 0; y < map.height; y++) {
         const t = map.grid[x]?.[y] || ".";
         const cx = x * CELL, cy = y * CELL;
+        const s = CELL, s2 = s/2, s4 = s/4, s8 = s/8;
         if (t === "x") {
-          // 🧱 石墙 — 深色石材纹理
-          ctx.fillStyle = "#2a2018"; ctx.fillRect(cx + 1, cy + 1, CELL - 2, CELL - 2);
-          ctx.fillStyle = "#3d2e20"; ctx.fillRect(cx + 3, cy + 3, CELL - 6, CELL - 6);
-          ctx.fillStyle = "#4a3828";
-          ctx.fillRect(cx + 4, cy + 4, 10, 10); ctx.fillRect(cx + 16, cy + 4, 10, 10);
-          ctx.fillRect(cx + 4, cy + 16, 10, 10); ctx.fillRect(cx + 16, cy + 16, 10, 10);
-          ctx.fillStyle = "#332418";
-          ctx.fillRect(cx + 8, cy + 8, 14, 2); ctx.fillRect(cx + 8, cy + 20, 14, 2);
-          ctx.fillRect(cx + 8, cy + 10, 2, 10); ctx.fillRect(cx + 20, cy + 10, 2, 10);
-          // 边缘高光
-          ctx.fillStyle = "rgba(255,255,255,0.05)";
-          ctx.fillRect(cx + 1, cy + 1, CELL - 2, 1); ctx.fillRect(cx + 1, cy + 1, 1, CELL - 2);
+          ctx.fillStyle = "#3a2a1a"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#5a4030"; ctx.fillRect(cx+s8, cy+s8, s-s4, s-s4);
+          ctx.fillStyle = "#2a1a10"; ctx.fillRect(cx+s8, cy+s8, s-s4, 1); ctx.fillRect(cx+s8, cy+s-s8-1, s-s4, 1);
         } else if (t === "o") {
-          // 🌿 草丛 — 翠绿像素草
-          ctx.fillStyle = "#0d2810"; ctx.fillRect(cx + 1, cy + 1, CELL - 2, CELL - 2);
-          ctx.fillStyle = "#1a4a1a"; ctx.fillRect(cx + 2, cy + 2, CELL - 4, CELL - 4);
-          ctx.fillStyle = "#2d6b2d"; ctx.fillRect(cx + 5, cy + 6, 3, 8); ctx.fillRect(cx + 14, cy + 4, 3, 6);
-          ctx.fillRect(cx + 22, cy + 10, 3, 7); ctx.fillRect(cx + 8, cy + 16, 4, 5);
-          ctx.fillRect(cx + 18, cy + 18, 3, 8); ctx.fillRect(cx + 10, cy + 22, 5, 3);
-          ctx.fillStyle = "#4a9a2a"; ctx.fillRect(cx + 6, cy + 8, 1, 5); ctx.fillRect(cx + 20, cy + 12, 1, 4);
+          ctx.fillStyle = "#0d2810"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#1a5a1a"; ctx.fillRect(cx+s4, cy+s4, s4, s-s2); ctx.fillRect(cx+s-s2, cy+s8, s4, s2);
         } else if (t === "m") {
-          // 🟤 泥沼 — 粘稠泥浆
-          ctx.fillStyle = "#2a2010"; ctx.fillRect(cx + 1, cy + 1, CELL - 2, CELL - 2);
-          ctx.fillStyle = "#4a3820"; ctx.fillRect(cx + 4, cy + 4, 10, 12); ctx.fillRect(cx + 16, cy + 8, 8, 10);
-          ctx.fillStyle = "#5a4530"; ctx.fillRect(cx + 8, cy + 12, 6, 4); ctx.fillRect(cx + 14, cy + 18, 10, 6);
-          ctx.fillStyle = "#6b5030"; ctx.fillRect(cx + 12, cy + 6, 4, 3); ctx.fillRect(cx + 20, cy + 16, 4, 4);
+          ctx.fillStyle = "#3a2810"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#5a4020"; ctx.fillRect(cx+s8, cy+s4, s-s4, s2);
         } else if (t === "~") {
-          // 🌊 水域 — 深蓝波纹
-          ctx.fillStyle = "#0a1628"; ctx.fillRect(cx + 1, cy + 1, CELL - 2, CELL - 2);
-          ctx.fillStyle = "#1a3060"; ctx.fillRect(cx + 3, cy + 3, CELL - 6, CELL - 6);
-          // 波纹
-          ctx.fillStyle = "#2a5090"; ctx.fillRect(cx + 6, cy + 8, 18, 2);
-          ctx.fillStyle = "#1a4080"; ctx.fillRect(cx + 4, cy + 16, 22, 2);
-          ctx.fillStyle = "rgba(100,180,255,0.2)"; ctx.fillRect(cx + 10, cy + 6, 8, 1);
-          ctx.fillRect(cx + 8, cy + 18, 12, 1);
+          ctx.fillStyle = "#0a1a3a"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#1a3a6a"; ctx.fillRect(cx+s4, cy+s8, s2, s4);
         } else if (t === "t") {
-          // ⚠️ 陷阱 — 暗红尖刺
-          ctx.fillStyle = "#1a0808"; ctx.fillRect(cx + 1, cy + 1, CELL - 2, CELL - 2);
-          ctx.fillStyle = "#3a1010"; ctx.fillRect(cx + 3, cy + 3, CELL - 6, CELL - 6);
-          // 十字尖刺
-          ctx.fillStyle = "#801010"; ctx.fillRect(cx + 14, cy + 6, 2, 18);
-          ctx.fillRect(cx + 6, cy + 14, 18, 2);
-          ctx.fillStyle = "#c02020"; ctx.fillRect(cx + 15, cy + 8, 1, 14);
-          ctx.fillRect(cx + 8, cy + 15, 14, 1);
-          // 中心红点
-          ctx.fillStyle = "#ff3030"; ctx.fillRect(cx + 14, cy + 14, 2, 2);
+          ctx.fillStyle = "#2a0808"; ctx.fillRect(cx, cy, s, s);
+          ctx.fillStyle = "#801010"; ctx.fillRect(cx+s2-2, cy+s8, 4, s-s4); ctx.fillRect(cx+s8, cy+s2-2, s-s4, 4);
         }
       }
     }
