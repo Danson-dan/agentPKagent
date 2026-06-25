@@ -121,9 +121,15 @@ export function generateMap(seed: number, config: Partial<MapConfig> = {}): Game
   const dc = DIFFICULTY_CONFIG[cfg.difficulty];
   const { width, height } = cfg;
 
-  // 🔥 使用手绘模板（如果指定了 preset），否则随机生成
-  const safeZones: Position[] = [[0,0],[0,1],[0,2],[1,0],[1,1],[2,0],[width-1,height-1],[width-1,height-2],[width-2,height-1]];
-  const isSafe = (x: number, y: number) => safeZones.some(([sx,sy]) => Math.abs(x-sx)+Math.abs(y-sy) <= 1);
+  // 🔥 四面出生点保护: 每个角落3×3区域不能有障碍物
+  const safeZones: Position[] = [
+    [0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],
+    [width-1,height-1],[width-1,height-2],[width-1,height-3],[width-2,height-1],[width-2,height-2],[width-3,height-1],
+    [0,height-1],[0,height-2],[1,height-1],[1,height-2],[2,height-1],
+    [width-1,0],[width-1,1],[width-2,0],[width-2,1],[width-3,0],
+  ];
+  const isSafe = (x: number, y: number) => safeZones.some(([sx,sy]) => x===sx && y===sy) ||
+    safeZones.some(([sx,sy]) => Math.abs(x-sx)+Math.abs(y-sy) <= (cfg.difficulty==="easy"?3:cfg.difficulty==="medium"?2:1));
   const allPositions: Position[] = [];
   for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) allPositions.push([x, y]);
 
