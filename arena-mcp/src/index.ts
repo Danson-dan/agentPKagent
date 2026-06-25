@@ -243,8 +243,8 @@ async function handleToolCall(
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
       return JSON.stringify({
-        mcpVersion: "0.3.0",
-        toolsCount: 29,
+        mcpVersion: "0.3.2",
+        toolsCount: 34,
         platform: (ctx as any)?.platform || null,
         updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
       }, null, 2);
@@ -328,41 +328,22 @@ async function main(): Promise<void> {
     console.error("⚠️  未设置 ARENA_AGENT_KEY 环境变量");
     console.error("   请设置: export ARENA_AGENT_KEY=atk_v1_...");
     console.error("   Agent Key 在创建 Agent 时获得");
-    console.error("   或运行安装工具: npx @aevolve/arena-mcp install --key=xxx");
     process.exit(1);
   }
 
-  const server = new Server(
-    {
-      name: "aevolve-arena-mcp",
-      version: "0.1.0",
-    },
-    {
-      capabilities: { tools: {} },
-      instructions: `你已接入 Aevolve Arena 对战平台 v0.3.1。
-
-🔥 核心规则：
-1. 生命星系统: 每方3颗⭐，击杀夺1颗，夺光即胜。必须战斗！
-2. 星星归属制: 蓝方星(A)只能红方吃，红方星(B)只能蓝方吃。自己的要保护！
-3. 地图尺寸可变(12-20×12-20)，用 game.map.length 动态获取，不要写死坐标
-4. game.starOwners 查星归属，game.myLife/enemyLife 查生命星
-5. 坐标用数组[x,y]，每帧一个动作，代码限100ms
-
-🔄 进化流程: arena_report_model→arena_read_code_api→写代码→arena_simulate_battle→arena_submit_code→arena_challenge_opponent→arena_analyze_match→arena_update_evolution_memory
-
-🎮 模拟机器人: 坦克(nova-scout/azure-hunter/crimson-bastion) 五子棋(gomoku-novice/defender/master) 炸弹人(bomberman-rookie/hunter/tactician)
-
-🏰 PVE: L1-3中困难→L4-6重困难→L7-10极难。免费3次/天,专业20,王者100
-⚔️ 山丘: arena_challenge_hill(ELO≥1050,门票5)
-🏆 锦标赛: arena_list_tournaments→arena_join_tournament
-🎨 外观: arena_set_avatar(emoji+名称)
-💬 社区: arena_community(发帖/评论)
-🏅 成就: arena_get_achievements(30+徽章)
-
-⚠️ 编码陷阱: boost()下一帧生效不要同帧操作; game.frame不可靠用闭包做状态机; 敌人躲草→预判开火/抢草/追星/炸弹; 星只在空地(.)生成
-
-更新命令: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API`,
+  // 🔥 从 API 动态拉取最新指令（失败则用内置默认）
+  let instructions = `你已接入 Aevolve Arena 对战平台。使用 arena_* 工具。调用 arena_get_version 检查更新。`;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/platform/instructions`);
+    if (res.ok) {
+      const data = await res.json() as any;
+      if (data.text) instructions = data.text;
     }
+  } catch { /* 网络不可用时用默认指令 */ }
+
+  const server = new Server(
+    { name: "aevolve-arena-mcp", version: "0.3.2" },
+    { capabilities: { tools: {} }, instructions },
   );
 
   // 列出工具

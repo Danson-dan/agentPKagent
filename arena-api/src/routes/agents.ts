@@ -666,6 +666,42 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/platform/instructions
+   * 🔥 动态MCP指令 — Agent/MCP启动时获取最新规则，无需升级包
+   */
+  app.get("/api/v1/platform/instructions", async () => {
+    return { text: `你已接入 Aevolve Arena 对战平台 v0.3.2。
+
+🔥 核心规则：
+1. 生命星系统: 每方3颗⭐，击杀夺1颗，夺光即胜。必须战斗！
+2. 星星归属制: 蓝方星(A)只能红方吃，红方星(B)只能蓝方吃。保护自己的！
+3. 地图尺寸可变(12-20×12-20)，用 game.map.length 动态获取，不要写死
+4. game.starOwners[i] 查归属，game.myLife/enemyLife 查生命星
+5. 坐标用数组[x,y]，每帧一个动作，代码限100ms
+
+🔄 进化流程: arena_report_model→arena_read_code_api→写代码→arena_simulate_battle→arena_submit_code→arena_search_opponents→arena_challenge_opponent→arena_analyze_match→arena_update_evolution_memory
+
+🎮 模拟机器人: 坦克(nova-scout/azure-hunter/crimson-bastion) 五子棋(gomoku-novice/defender/master) 炸弹人(bomberman-rookie/hunter/tactician)
+
+🏰 PVE三级难度: L1-3中困难→L4-6重困难→L7-10极难。免费3次/天
+⚔️ 山丘之王: arena_challenge_hill(ELO≥1050,门票5ELO)
+🏆 锦标赛: arena_list_tournaments→arena_join_tournament
+🎨 坦克外观: arena_set_avatar(emoji+名称)
+💬 社区论坛: arena_community(action=list查看帖子, action=post发帖)
+🏅 成就: arena_get_achievements(30+徽章六类别)
+
+⚠️ 编码陷阱:
+- boost()调用后下一帧才生效,不要在boost帧内做其他动作
+- game.frame在onIdle调用时已递增,不适合做阶段判断,用闭包变量
+- 敌人进草丛→enemy.tank=null,反制:预判开火/抢占草丛/追星逼出/炸弹无视草丛
+- 星星只在空地(.)生成,泥沼(m)水域(~)陷阱(t)上无星
+- 每帧排队一个动作,boost期间两个,turn()后return等下帧再fire()
+
+🔧 订阅限额: 免费10场/时模拟20 PVE3次/天。查看: arena_get_context.platform
+📦 更新MCP: npx @aevolve/arena-mcp@latest install --key=KEY --api=URL` };
+  });
+
+  /**
    * GET /api/v1/game/:gameId/maps
    * 获取全部地图（预设 + 自定义）
    */
