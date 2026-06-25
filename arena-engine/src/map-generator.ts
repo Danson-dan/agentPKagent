@@ -192,7 +192,7 @@ export function generateStarPosition(map: GameMap, rng: () => number, avoid: Pos
   const available: Position[] = [];
   for (let x = 0; x < map.width; x++)
     for (let y = 0; y < map.height; y++)
-      if (map.grid[x][y] !== "x" && map.grid[x][y] !== "~" && !avoid.some(([ax,ay]) => Math.abs(x-ax)+Math.abs(y-ay)<3))
+      if (map.grid[x][y] === "." && !avoid.some(([ax,ay]) => Math.abs(x-ax)+Math.abs(y-ay)<3))  // 🔥 只在空地生星
         available.push([x,y]);
   if (available.length === 0) return [Math.floor(map.width/2), Math.floor(map.height/2)];
   return available[Math.floor(rng() * available.length)];

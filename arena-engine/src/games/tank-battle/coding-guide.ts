@@ -29,6 +29,38 @@ if (needTurn) { me.turn("right"); return; }  // 先转向
 me.fire();  // 下帧才开火
 \`\`\`
 
+## 陷阱 9: boost() 不会立即生效
+
+❌ 错误: 调用 boost() 后同一帧就执行多个动作
+   → boost 在下一帧才生效，当前帧仍只有1个动作
+✅ 正确: boost 帧只做这一件事，下帧再双动作
+\`\`\`js
+if (shouldBoost) { me.boost(); return; }  // 本帧只boost
+// 下帧: maxSteps=2, 可以turn+go或go+fire
+\`\`\`
+
+## 陷阱 10: game.frame 不能用于阶段判断
+
+❌ 错误: if(game.frame < 100) { ... } else { ... }
+   → onIdle 调用时帧已递增，边界判断可能偏差1帧
+✅ 正确: 用闭包变量自己做计数器
+\`\`\`js
+var phase = 0; // 闭包变量,跨帧持久
+function onIdle(me,enemy,game) {
+  if (!me._init) { me._init=true; me._phase="explore"; }
+  // 用 me._phase 做阶段切换,不要用 game.frame
+}
+\`\`\`
+
+## 陷阱 11: 敌人躲草丛怎么打
+
+❌ 问题: 敌人进草 → enemy.tank=null → 不知道该往哪开枪
+✅ 应对:
+  1. 预判敌人最后出现的位置,朝那个方向开枪探草
+  2. 自己也进草,双方都看不见,拼预判
+  3. 用地形优势:追星时草丛无效(星在草外),逼敌人出草
+  4. 用炸弹:炸弹伤害无视草丛,可以炸出隐藏敌人
+
 ## 陷阱 1: 只对齐 X 轴就开火
 
 ❌ 错误:

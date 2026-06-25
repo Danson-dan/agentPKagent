@@ -539,7 +539,8 @@ export class TankBattleMatch {
    */
   private executeFire(tank: TankInstance): void {
     // 过载状态允许双发：如果已有子弹但未使用过载效果，清掉旧子弹
-    const overloadOk = tank.status.overloaded && tank.effects.overloaded && !tank.effects.overloaded.used;
+    const ov = tank.effects.overloaded as any;
+    const overloadOk = tank.status.overloaded && ov && !ov.used;
     if (tank.bullet && !overloadOk) return;
     if (tank.bullet && overloadOk) {
       tank.effects.overloaded.used = true;
