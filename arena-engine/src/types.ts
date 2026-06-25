@@ -117,8 +117,9 @@ export interface EnemyInfo {
 /** 游戏状态（传给 onIdle 的 game 对象） */
 export interface GameState {
   map: TileType[][];
-  star: Position | null;       // 🔥 最近的星星（向后兼容）
-  stars: Position[];            // 🔥 所有活跃的星星
+  star: Position | null;       // 最近的星星(兼容)
+  stars: Position[];            // 所有星星位置
+  starOwners: string[];         // 🔥 每颗星的归属(A=蓝方,B=红方)
   myLife: number;              // 🔥 我的生命星
   enemyLife: number;           // 🔥 对手的生命星
   myStars: number;             // 我收集的地图星

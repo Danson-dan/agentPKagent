@@ -80,6 +80,7 @@ export class TankBattleMatch {
   private frame: number;
   private maxFrames: number;
   private stars: Position[];           // 🔥 多星同存
+  private starOwners: string[];        // 🔥 星星归属(A方/B方)
   private starRespawnTimers: number[]; // 每颗星的独立重生计时器
   private pickups: any[];              // 🔥 地图拾取道具
   private rng: () => number;
@@ -116,6 +117,7 @@ export class TankBattleMatch {
     this.result = null;
     this.terminated = false;
     this.stars = [];
+    this.starOwners = [];
     this.starRespawnTimers = [];
     this.codeAError = null;
     this.codeBError = null;
@@ -148,14 +150,13 @@ export class TankBattleMatch {
       config.tankB.codeVersion
     );
 
-    // 🔥 生成中立奖励星（2颗）
+    // 🔥 生成双方星星: 1颗蓝方(A) + 1颗红方(B)
+    const owners = ["A", "B"];
     for (let i = 0; i < MAX_MAP_STARS; i++) {
       const starPos = generateStarPosition(this.map, this.rng, [
-        this.tankA.position,
-        this.tankB.position,
-        ...this.stars,
+        this.tankA.position, this.tankB.position, ...this.stars,
       ]);
-      if (starPos) this.stars.push(starPos);
+      if (starPos) { this.stars.push(starPos); this.starOwners.push(owners[i]); }
       this.starRespawnTimers.push(0);
     }
 
@@ -367,7 +368,9 @@ export class TankBattleMatch {
     const enemyInfo = buildEnemyInfo(enemyRuntime);
 
     // 🔥 构建游戏状态（多星+星数信息）
-    const activeStars = this.stars.filter((s): s is Position => s !== null);
+    const activeStars: [number, number][] = [];
+    const activeStarOwners: string[] = [];
+    for (let i = 0; i < this.stars.length; i++) { if (this.stars[i]) { activeStars.push(this.stars[i]! as [number,number]); activeStarOwners.push(this.starOwners[i]); } }
     const closestStar = activeStars.length > 0
       ? activeStars.reduce((a, b) => {
           const da = Math.abs(a[0] - tank.position[0]) + Math.abs(a[1] - tank.position[1]);
@@ -383,7 +386,8 @@ export class TankBattleMatch {
     const gameState = buildGameState(
       this.map.grid,
       closestStar as [number, number] | null,
-      activeStars as [number, number][],
+      activeStars,
+      activeStarOwners,
       myLife, enemyLife,
       myStars, enemyStars,
       this.pickups || [],
@@ -495,18 +499,23 @@ export class TankBattleMatch {
           }
         }
 
-        // 🔥 检测吃到星星（多星）
+        // 🔥 检测吃到星星（只能吃对方的星）
+        const mySide = tank.id === this.tankA.id ? "A" : "B";
         for (let si = 0; si < this.stars.length; si++) {
           const s = this.stars[si];
           if (s && tank.position[0] === s[0] && tank.position[1] === s[1]) {
+            if (this.starOwners[si] === mySide) break; // 🔥 不能吃自己的星
             tank.starsCollected++;
             this.recordTimeline("star_collected", {
               agent: tank.id,
               stars: tank.starsCollected,
               position: [...tank.position],
             });
+            // 🔥 重生时保持原归属
+            const owner = this.starOwners[si];
             this.stars[si] = null as any;
             this.starRespawnTimers[si] = STAR_RESPAWN_FRAMES;
+            this.starOwners[si] = owner;
             break; // 一帧最多吃一颗星
           }
         }
@@ -741,20 +750,20 @@ export class TankBattleMatch {
   /**
    * 检查星星刷新
    */
-  /** 🔥 多星独立重生 */
+  /** 🔥 多星独立重生（保持归属） */
   private checkStarRespawn(): void {
     for (let i = 0; i < this.stars.length; i++) {
       if (!this.stars[i]) {
         this.starRespawnTimers[i]--;
         if (this.starRespawnTimers[i] <= 0) {
           this.stars[i] = generateStarPosition(this.map, this.rng, [
-            this.tankA.position,
-            this.tankB.position,
+            this.tankA.position, this.tankB.position,
             ...this.stars.filter((s): s is Position => s !== null && s !== undefined),
           ]);
           this.starRespawnTimers[i] = 0;
+          // 保持原归属（已在收集时保留）
           if (this.stars[i]) {
-            this.recordTimeline("star_spawned", { position: [...this.stars[i]!] });
+            this.recordTimeline("star_spawned", { position: [...this.stars[i]!], owner: this.starOwners[i] });
           }
         }
       }

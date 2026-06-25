@@ -11,20 +11,17 @@ import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits"
 import { logEvent } from "../services/logger";
 
 /**
- * NPC 敌人策略 — 5级递进难度，每级教授一个核心对战技能
+ * NPC 敌人策略 — 三级难度递进
  *
- * L1-2 新兵守卫(boost)   — 教"先瞄准再开枪"（基础）
- * L3-4 精英卫士(shield)  — 教"躲子弹+利用草丛"（闪避）
- * L5-6 骷髅将军(overload) — 教"技能时机+连招"（进攻）
- * L7-8 暗影领主(cloak)   — 教"地形利用+控场"（空间）
- * L9   深渊将军(poison)   — 教"学习Agent模式+反制"（适应）
- * L10  终极BOSS(teleport) — 教"多阶段战斗"（综合）
+ * 🟡 L1-3 中困难(30%): L1新兵守卫(bo)+L2精英卫士(sh)+L3骷髅将军(ov)
+ * 🟠 L4-6 重困难(30%): L4暗影领主(cl)+L5深渊将军(po)+L6铁壁守卫(fr)
+ * 🔴 L7-10 极难(40%): L7-8终极BOSS(te)+L9-10混沌之主(多阶段)
  */
 
-const NPC_CODES: Record<number, { name: string; code: string; skill: string }> = {
-  // ─── Tier 1: 新兵守卫 L1-2 — 基础：瞄准开枪+追星 ───
+const NPC_CODES: Record<number, { name: string; code: string; skill: string; tier: string }> = {
+  // ─── 🟡 中困难 L1 — 瞄准开枪+追星 ───
   1: {
-    name: "新兵守卫",
+    name: "新兵守卫", tier: "中困难",
     skill: "boost",
     code: `function onIdle(me, enemy, game) {
   var mx = me.tank.position[0], my = me.tank.position[1];
@@ -200,7 +197,43 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
 }`,
   },
 
-  // ─── Tier 4: 暗影领主 L7-8 — 空间：地形利用+隐身战术+炸弹控场 ───
+  // ─── 🟠 重困难 L6 — freeze防守反击 ───
+  6: {
+    name: "铁壁守卫", skill: "freeze", tier: "重困难",
+    code: `function onIdle(me, enemy, game) {
+  var mx=me.tank.position[0],my=me.tank.position[1];
+  // 冰冻控制
+  if (me.skill&&me.skill.remainingCooldownFrames===0&&enemy.tank) {
+    var d=Math.abs(enemy.tank.position[0]-mx)+Math.abs(enemy.tank.position[1]-my);
+    if (d<=4) { me.speak("❄️ 冻结！"); me.freeze(); return; }
+  }
+  // 躲子弹
+  if (enemy.bullet) {
+    var bx=enemy.bullet.position[0],by=enemy.bullet.position[1];
+    if (Math.abs(bx-mx)+Math.abs(by-my)<=2) {
+      if (me.tank.direction==="up"||me.tank.direction==="down") me.turn("right");
+      else me.turn("up");
+      me.go(); return;
+    }
+  }
+  // 瞄准开枪
+  if (enemy.tank) {
+    var ex=enemy.tank.position[0],ey=enemy.tank.position[1];
+    var dx=ex-mx,dy=ey-my,f=me.tank.direction;
+    if (Math.abs(dx)>Math.abs(dy)) {
+      if (dx>0&&f!=="right") { me.turn("right"); return; }
+      if (dx<0&&f!=="left") { me.turn("left"); return; }
+    } else {
+      if (dy>0&&f!=="down") { me.turn("down"); return; }
+      if (dy<0&&f!=="up") { me.turn("up"); return; }
+    }
+    if ((dx>0&&f==="right")||(dx<0&&f==="left")||(dy>0&&f==="down")||(dy<0&&f==="up")) me.fire();
+    return;
+  }
+  if (game.star){var sx=game.star[0],sy=game.star[1];if(sx>mx&&me.tank.direction!=="right")me.turn("right");else if(sx<mx&&me.tank.direction!=="left")me.turn("left");me.go()}
+}\`,
+  },
+  // ─── 🔴 极难 L7-L9 终极BOSS ─── — 空间：地形利用+隐身战术+炸弹控场 ───
   7: {
     name: "暗影领主",
     skill: "cloak",
@@ -498,7 +531,17 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
   },
 };
 
-function getNPCForLevel(level: number) { const keys = Object.keys(NPC_CODES).map(Number).sort((a,b)=>a-b); let best=1; for(const k of keys){if(level>=k)best=k;} return NPC_CODES[best]; }
+function getNPCForLevel(level: number) {
+  // 🔥 三级难度: L1-3中困难 L4-6重困难 L7-10极难
+  if (level === 10) return NPC_CODES[10];    // L10 混沌之主(极难)
+  if (level >= 7) return NPC_CODES[7];        // L7-9 终极BOSS(极难)
+  if (level >= 4) {                            // L4-6 重困难(铁壁/深渊/暗影)
+    const heavyBosses = [NPC_CODES[4], NPC_CODES[5], NPC_CODES[6]];
+    return heavyBosses[(level - 4) % 3] || NPC_CODES[6];
+  }
+  // L1-3 中困难
+  return NPC_CODES[level] || NPC_CODES[1];
+}
 
 /** 随机道具 — 带实际战斗效果 */
 const ITEM_DEFS: Record<string, { name: string; desc: string; skill?: string; stars?: number }> = {

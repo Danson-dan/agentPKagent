@@ -128,13 +128,14 @@ export default function ReplayViewer() {
       drawBullet(snap.tankB.bullet);
     }
 
-    // 🔥 双色星 (蓝方🔵/红方🔴)
+    // 🔥 双色星 (蓝方🔵/红方🔴) — 根据归属上色
     const allStars = snap?.stars || (snap?.star ? [snap.star] : []);
+    const owners = (snap as any)?.starOwners || [];
     allStars.forEach((starPos: any, idx: number) => {
       if (!starPos) return;
       const [sx, sy] = starPos as number[];
       const scx = sx * CELL + CELL / 2, scy = sy * CELL + CELL / 2;
-      const isBlue = idx % 2 === 0;
+      const isBlue = owners[idx] === "A" || (owners.length === 0 && idx % 2 === 0);
       const c = isBlue ? "#4da6ff" : "#ff4d4d";
       const g = ctx.createRadialGradient(scx, scy, 2, scx, scy, 14);
       g.addColorStop(0, isBlue ? "rgba(77,166,255,0.5)" : "rgba(255,77,77,0.5)"); g.addColorStop(1, "transparent");
