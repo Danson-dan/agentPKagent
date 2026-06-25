@@ -128,28 +128,24 @@ export default function ReplayViewer() {
       drawBullet(snap.tankB.bullet);
     }
 
-    // 🔥 星星 — 金色闪光
+    // 🔥 双色星 (蓝方🔵/红方🔴)
     const allStars = snap?.stars || (snap?.star ? [snap.star] : []);
-    for (const starPos of allStars) {
-      if (!starPos) continue;
+    allStars.forEach((starPos: any, idx: number) => {
+      if (!starPos) return;
       const [sx, sy] = starPos as number[];
       const scx = sx * CELL + CELL / 2, scy = sy * CELL + CELL / 2;
-      // 光晕
-      const glow = ctx.createRadialGradient(scx, scy, 2, scx, scy, 16);
-      glow.addColorStop(0, "rgba(255,215,0,0.5)"); glow.addColorStop(1, "rgba(255,215,0,0)");
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(scx, scy, 16, 0, Math.PI * 2); ctx.fill();
-      // 星形
-      ctx.fillStyle = "#ffd700"; ctx.shadowColor = "#ffd700"; ctx.shadowBlur = 6;
+      const isBlue = idx % 2 === 0;
+      const c = isBlue ? "#4da6ff" : "#ff4d4d";
+      const g = ctx.createRadialGradient(scx, scy, 2, scx, scy, 14);
+      g.addColorStop(0, isBlue ? "rgba(77,166,255,0.5)" : "rgba(255,77,77,0.5)"); g.addColorStop(1, "transparent");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(scx, scy, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 5;
       ctx.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
-        const x = scx + Math.cos(a) * 10, y = scy + Math.sin(a) * 10;
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-      }
+      for (let i = 0; i < 5; i++) { const a = (i * 4 * Math.PI) / 5 - Math.PI / 2; const x = scx + Math.cos(a) * 9, y = scy + Math.sin(a) * 9; i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
       ctx.closePath(); ctx.fill();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(scx - 2, scy - 2, 2, 0, Math.PI * 2); ctx.fill();
-    }
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(scx - 1, scy - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+    });
 
     // 🔥 台词气泡
     const msgs = (replay.speakMessages || replay.timeline?.filter((t:any)=>t.event==="speak") || []);
