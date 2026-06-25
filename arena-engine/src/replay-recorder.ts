@@ -33,6 +33,8 @@ export interface AgentReplay {
   decisionPoints: DecisionPoint[];
   opponentStrategySummary: OpponentStrategySummary;
   keyTimeline: TimelineEvent[];
+  timeline: TimelineEvent[];         // 🔥 完整时间线（前端回放用）
+  speakMessages: any[];             // 🔥 Agent喊话消息
   snapshots: any[];
   map: any;
   participants: any;
@@ -92,9 +94,15 @@ export function buildAgentReplay(
       ? replay.opponentStrategySummary.agentB
       : replay.opponentStrategySummary.agentA,
     keyTimeline,
+    timeline: replay.timeline,           // 🔥 完整时间线（双方所有事件，前端回放用）
+    speakMessages: replay.speakMessages || [],  // 🔥 Agent喊话
     snapshots: replay.snapshots || [],
     map: replay.map,
-    participants: replay.participants,
+    // 🔥 将 statistics 嵌入 participants，前端直接从 participants.agentX.statistics 读取
+    participants: {
+      agentA: { ...replay.participants.agentA, statistics: replay.statistics.agentA },
+      agentB: { ...replay.participants.agentB, statistics: replay.statistics.agentB },
+    },
   };
 }
 

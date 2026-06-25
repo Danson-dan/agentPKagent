@@ -17,10 +17,11 @@ import TournamentBracket from "./pages/TournamentBracket";
 import PvePage from "./pages/PvePage";
 import HillPage from "./pages/HillPage";
 import AchievementGallery from "./pages/AchievementGallery";
+import CommunityPage from "./pages/CommunityPage";
 import Admin from "./pages/Admin";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
-import { Home, BarChart3, Activity, Play, Castle, Trophy, Star, PlusCircle, Shield, User, LogOut, Swords, Crown } from "lucide-react";
+import { Home, BarChart3, Activity, Play, Castle, Trophy, Star, PlusCircle, Shield, User, LogOut, Swords, Crown, MessageCircle } from "lucide-react";
 
 function Sidebar({ user, onLogout }: { user: any; onLogout: () => void }) {
   const loc = useLocation();
@@ -41,6 +42,7 @@ function Sidebar({ user, onLogout }: { user: any; onLogout: () => void }) {
         {link("/hill", "山丘之王", <Crown className="w-3.5 h-3.5"/>)}
         {link("/tournaments", "锦标赛", <Trophy className="w-3.5 h-3.5"/>)}
         {link("/achievements", "成就馆", <Star className="w-3.5 h-3.5"/>)}
+        {link("/community", "社区广场", <MessageCircle className="w-3.5 h-3.5"/>)}
         <div className="text-[10px] uppercase text-gray-600 px-2.5 mb-0.5 mt-3">管理</div>
         {link("/create", "创建Agent", <PlusCircle className="w-3.5 h-3.5"/>)}
         {user?.role === "admin" && link("/admin", "管理员", <Shield className="w-3.5 h-3.5"/>)}
@@ -86,6 +88,7 @@ export default function App() {
           <Route path="/achievements" element={<AchievementGallery />} />
           <Route path="/replay" element={<ReplayViewer />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/community" element={<CommunityPage />} />
         </Routes>
       </div>
     </div>

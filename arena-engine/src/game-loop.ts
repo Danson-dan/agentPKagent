@@ -483,9 +483,17 @@ export class TankBattleMatch {
     const actualSteps = Math.min(steps, Math.floor(maxSteps * speedMul));
 
     for (let i = 0; i < actualSteps; i++) {
+      const fromPos = [...tank.position];
       const next = nextPosition(tank.position, tank.direction);
       if (isWalkable(this.map, next)) {
         tank.position = next;
+        // 🔥 记录移动事件
+        this.recordTimeline("tank_move", {
+          agent: tank.id,
+          from: fromPos,
+          to: [...tank.position],
+          direction: tank.direction,
+        });
 
         // 🔥 陷阱伤害：踩到陷阱扣血
         if (isTrapTile(this.map, tank.position)) {
@@ -529,6 +537,7 @@ export class TankBattleMatch {
    * 执行转向
    */
   private executeTurn(tank: TankInstance, dir: "left" | "right" | "up" | "down"): void {
+    const oldDir = tank.direction;
     // 🔥 支持绝对方向 "up"/"down" — 转换为最短路程的相对转向
     if (dir === "down") {
       const map: Record<string, "left"|"right"> = { up: "right", right: "right", left: "left", down: "right" };
@@ -541,6 +550,15 @@ export class TankBattleMatch {
     tank.direction = dir === "right"
       ? DIRECTION_RIGHT[tank.direction]
       : DIRECTION_LEFT[tank.direction];
+    // 🔥 记录转向事件
+    if (tank.direction !== oldDir) {
+      this.recordTimeline("tank_turn", {
+        agent: tank.id,
+        from: oldDir,
+        to: tank.direction,
+        position: [...tank.position],
+      });
+    }
   }
 
   /**
@@ -552,7 +570,7 @@ export class TankBattleMatch {
     const overloadOk = tank.status.overloaded && ov && !ov.used;
     if (tank.bullet && !overloadOk) return;
     if (tank.bullet && overloadOk) {
-      tank.effects.overloaded.used = true;
+      tank.effects.overloaded!.used = true;
       tank.bullet = null; // 允许第二发
     }
 
@@ -588,6 +606,10 @@ export class TankBattleMatch {
       position: [...tank.position],
       ownerId: tank.id,
       countdown: 10,
+    });
+    this.recordTimeline("bomb_placed", {
+      agent: tank.id,
+      position: [...tank.position],
     });
   }
 
@@ -1097,6 +1119,7 @@ export class TankBattleMatch {
       },
       decisionPoints: this.decisionPoints,
       timeline: this.timeline,
+      speakMessages: this.speakMessages,
       opponentStrategySummary: {
         agentA: buildSummary(this.tankA, this.tankB),
         agentB: buildSummary(this.tankB, this.tankA),

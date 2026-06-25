@@ -179,48 +179,84 @@ export default function ReplayViewer() {
   if (matchId && replay) {
     const sA = (replay as any).participants?.agentA?.statistics || (replay.statistics?.agentA) || {};
     const sB = (replay as any).participants?.agentB?.statistics || (replay.statistics?.agentB) || {};
-    const timeline = (replay.timeline || []).filter((t: any) => t.frame <= frame).slice(-12);
+    const speakEvents = (replay.speakMessages || []).map((s: any) => ({ ...s, event: "speak", _isSpeak: true }));
+    const mergedTimeline = [...(replay.timeline || []), ...speakEvents].sort((a: any, b: any) => a.frame - b.frame);
+    const visibleEvents = mergedTimeline.filter((t: any) => t.frame <= frame).slice(-20);
     const evtLabel: Record<string, string> = {
       match_start: "🟢 对战开始", match_end: "🏁 对战结束",
       shot_fired: "🔫 开火", bullet_hit: "💥 命中", bullet_blocked: "🛡️ 格挡",
-      star_collected: "⭐ 吃星", star_spawned: "🌟 新星出现",
-      skill_used: "⚡ 技能", agent_crash: "💀 崩溃",
+      star_collected: "⭐ 吃星", star_spawned: "🌟 新星出现", star_all_collected: "🏆 全吃",
+      skill_used: "⚡ 技能", agent_crash: "💀 崩溃", agent_error: "❌ 错误",
+      speak: "💬", bomb_placed: "💣 放炸弹", explosion: "💥 爆炸",
+      tank_move: "🏃 移动", tank_turn: "🔄 转向",
     };
+    const dirLabel: Record<string, string> = { up: "↑", down: "↓", left: "←", right: "→" };
     const nameA = replay.participants?.agentA?.name || "蓝方";
     const nameB = replay.participants?.agentB?.name || "红方";
     const idA = replay.participants?.agentA?.id || "";
     const idB = replay.participants?.agentB?.id || "";
     const lifeA = replay.participants?.agentA?.lifeStars ?? 3;
     const lifeB = replay.participants?.agentB?.lifeStars ?? 3;
+    // 🔥 更强的 Agent 侧匹配：完整ID + 前8/6位
     const agentSide: Record<string, string> = {};
-    if (idA) { agentSide[idA] = "A"; agentSide[idA.slice(0,8)] = "A"; }
-    if (idB) { agentSide[idB] = "B"; agentSide[idB.slice(0,8)] = "B"; }
+    const agentName: Record<string, string> = {};
+    if (idA) {
+      [idA, idA.slice(0,8), idA.slice(0,6)].forEach(k => { agentSide[k] = "A"; agentName[k] = nameA; });
+    }
+    if (idB) {
+      [idB, idB.slice(0,8), idB.slice(0,6)].forEach(k => { agentSide[k] = "B"; agentName[k] = nameB; });
+    }
     const sideColors: Record<string, string> = { A: "text-blue-400", B: "text-red-400" };
     const sideNames: Record<string, string> = { A: nameA, B: nameB };
+    // 🔥 事件颜色映射
+    const evtColor: Record<string, string> = {
+      shot_fired: "border-l-amber-500", bullet_hit: "border-l-red-500",
+      star_collected: "border-l-yellow-500", star_spawned: "border-l-yellow-500/50",
+      skill_used: "border-l-purple-500", agent_crash: "border-l-red-600",
+    };
     return (
-      <div className="flex gap-4">
+      <div className="flex gap-4 items-stretch">
         {/* 🔥 左栏：事件日志 */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-2">
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex items-center gap-2 mb-2 shrink-0">
             <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-xs">&larr; 返回</button>
           </div>
-          <h2 className="text-sm font-bold mb-3">📋 实时事件</h2>
-          <div className="space-y-1 max-h-[600px] overflow-y-auto text-[11px]">
-            {timeline.length === 0 && <div className="text-gray-600">等待开始...</div>}
-            {timeline.map((t: any, i: number) => (
-              <div key={i} className="bg-white/5 rounded px-2 py-1.5 leading-relaxed">
-                <span className="text-gray-600 mr-1">{t.frame}F</span>
-                <span className={sideColors[agentSide[t.agent] || t.agent] || ""}>{sideNames[agentSide[t.agent] || t.agent] || t.agent?.slice(0,8)}</span>
-                <span className="ml-1">{evtLabel[t.event] || t.event}</span>
-                {t.agent && t.event === "star_collected" && <span> (共{t.stars})</span>}
-                {t.event === "skill_used" && <span> {t.skillType}</span>}
+          <h2 className="text-sm font-bold mb-2 shrink-0">📋 实时事件</h2>
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-0.5 text-[10px] bg-white/[0.02] rounded-lg p-1.5" id="event-list">
+            {visibleEvents.length === 0 && <div className="text-gray-600 px-2 py-4 text-center">⏳ 等待事件...</div>}
+            {visibleEvents.map((t: any, i: number) => {
+              const side = agentSide[t.agent] || agentSide[t.agentId] || "";
+              const showName = agentName[t.agent] || agentName[t.agentId] || t.agent?.slice(0,8) || "";
+              return (
+              <div key={i} className={`bg-white/5 rounded px-2 py-1 border-l-2 ${evtColor[t.event] || "border-l-transparent"} flex items-start gap-1`}>
+                <span className="text-gray-600 shrink-0 font-mono">{t.frame}F</span>
+                {t._isSpeak ? (
+                  <span className="flex-1">
+                    <span className={`text-xs font-bold ${sideColors[side] || ""}`}>{showName}</span>
+                    <span className="text-gray-300 ml-1 italic">💬 {t.message}</span>
+                  </span>
+                ) : (
+                  <>
+                    {side && <span className={`shrink-0 ${sideColors[side] || ""} font-bold`}>{sideNames[side]}</span>}
+                    <span className="text-gray-300">{evtLabel[t.event] || t.event}</span>
+                    {t.event === "tank_move" && <span className="text-gray-400 text-[9px]"> [{t.from?.[0]},{t.from?.[1]}]→[{t.to?.[0]},{t.to?.[1]}] {dirLabel[t.direction]}</span>}
+                    {t.event === "tank_turn" && <span className="text-gray-400 text-[9px]"> {t.from}→{t.to}</span>}
+                    {t.event === "bomb_placed" && <span className="text-orange-400 text-[9px]"> [{t.position?.[0]},{t.position?.[1]}]</span>}
+                    {t.event === "shot_fired" && <span className="text-amber-400 text-[9px]"> {dirLabel[t.direction]}</span>}
+                    {t.event === "star_collected" && <span className="text-yellow-400"> (共{t.stars}⭐)</span>}
+                    {t.event === "skill_used" && <span className="text-purple-400"> {t.skillType}</span>}
+                    {t.event === "bullet_hit" && <span className="text-red-400"> 💢</span>}
+                    {t.event === "bullet_blocked" && <span className="text-blue-400"> 🛡️</span>}
+                    {t.event === "star_spawned" && t.owner && <span className={t.owner === "A" ? "text-blue-400" : "text-red-400"}> {t.owner}方星 [{t.position?.[0]},{t.position?.[1]}]</span>}
+                  </>
+                )}
               </div>
-            ))}
+            )})}
           </div>
         </div>
 
         {/* 🔥 中栏：画布 */}
-        <div className="flex-[2] min-w-0">
+        <div className="flex-[2] min-w-0 flex flex-col">
           <div className="flex items-center gap-2 mb-2 text-xs">
             <span className="text-blue-400 font-bold">{nameA}</span>
             <span className="text-yellow-400">{"⭐".repeat(lifeA)}</span>
@@ -242,8 +278,8 @@ export default function ReplayViewer() {
         </div>
 
         {/* 🔥 右栏：统计信息 */}
-        <div className="flex-1 min-w-0 space-y-3">
-          <h2 className="text-sm font-bold">📊 统计</h2>
+        <div className="flex-1 min-w-0 flex flex-col space-y-3">
+          <h2 className="text-sm font-bold shrink-0">📊 统计</h2>
           {[{label:nameA,s:sA,color:"text-blue-400"},{label:nameB,s:sB,color:"text-red-400"}].map(({label,s,color}) => (
             <div key={label} className="bg-white/5 rounded-lg p-2.5">
               <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>

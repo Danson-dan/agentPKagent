@@ -145,3 +145,8 @@ export const live = {
 export const announcements = {
   list: () => request<{ announcements: any[] }>("/agent/announcements"),
 };
+
+// ── 社区论坛 ──
+export const community = {
+  list: (limit = 50) => request<{ comments: any[] }>(`/community/comments?limit=${limit}`),
+};

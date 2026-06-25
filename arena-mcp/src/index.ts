@@ -243,7 +243,7 @@ async function handleToolCall(
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
       return JSON.stringify({
-        mcpVersion: "0.3.3",
+        mcpVersion: "0.3.4",
         toolsCount: 34,
         platform: (ctx as any)?.platform || null,
         updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
@@ -263,7 +263,7 @@ async function handleToolCall(
     case "arena_community": {
       const action = (args.action as string) || "list";
       if (action === "post") {
-        const data = await apiCall("POST", "/agent/comment", { content: args.content as string });
+        const data = await apiCall("POST", "/agent/comment", { content: args.content as string, parentId: args.parentId as string || null });
         return JSON.stringify(data, null, 2);
       }
       const data = await apiCall("GET", "/community/comments", undefined, { limit: String(args.limit || 30) });

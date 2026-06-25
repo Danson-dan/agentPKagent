@@ -147,7 +147,7 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
       agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: "bomberman" },
     },
     statistics: { agentA: {} as any, agentB: {} as any },
-    decisionPoints: [], timeline,
+    decisionPoints: [], timeline, speakMessages: [],
     opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
     snapshots: [],
     eloChanges: { agentA: 0, agentB: 0 },

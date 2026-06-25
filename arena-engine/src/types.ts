@@ -282,6 +282,7 @@ export interface MatchReplay {
   };
   decisionPoints: DecisionPoint[];
   timeline: TimelineEvent[];
+  speakMessages: Array<{ frame: number; agent: string; message: string }>;
   opponentStrategySummary: {
     agentA: OpponentStrategySummary;
     agentB: OpponentStrategySummary;
