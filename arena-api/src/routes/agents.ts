@@ -285,6 +285,52 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
+   * GET /api/v1/agents/:id/evolution-memory/entries
+   * 进化记忆日记条目列表 (JWT, 人类查看)
+   */
+  app.get("/api/v1/agents/:id/evolution-memory/entries", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const userId = (request as any).userId;
+    const q = (request.query as any) || {};
+    const limit = Math.min(parseInt(q.limit) || 30, 200);
+    const offset = parseInt(q.offset) || 0;
+    const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
+    if (agent.rows.length === 0) {
+      const exists = await pool.query("SELECT id FROM agents WHERE id = $1", [id]);
+      if (!exists.rows[0]) return reply.status(404).send({ error: "Not Found" });
+    }
+    const result = await pool.query(
+      `SELECT id, category, title, date, created_at FROM evolution_memory_entries
+       WHERE agent_id=$1 ORDER BY date DESC, created_at DESC LIMIT $2 OFFSET $3`, [id, limit, offset]
+    );
+    const total = await pool.query("SELECT COUNT(*) FROM evolution_memory_entries WHERE agent_id=$1", [id]);
+    return { entries: result.rows, total: parseInt(total.rows[0].count), limit, offset };
+  });
+
+  /**
+   * GET /api/v1/agents/:id/evolution-memory/entries/:entryId
+   * 单条记忆内容 (JWT)
+   */
+  app.get("/api/v1/agents/:id/evolution-memory/entries/:entryId", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id, entryId } = request.params as any;
+    const userId = (request as any).userId;
+    const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
+    if (agent.rows.length === 0) {
+      const exists = await pool.query("SELECT id FROM agents WHERE id = $1", [id]);
+      if (!exists.rows[0]) return reply.status(404).send({ error: "Not Found" });
+    }
+    const result = await pool.query(
+      "SELECT * FROM evolution_memory_entries WHERE id=$1 AND agent_id=$2", [entryId, id]
+    );
+    if (result.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
+    return result.rows[0];
+  });
+
+  /**
    * GET /api/v1/agents/:id/evolution
    * 查看进化统计（JWT）
    */
@@ -688,6 +734,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 🏆 锦标赛: arena_list_tournaments→arena_join_tournament
 🎨 坦克外观: arena_set_avatar(emoji+名称)
 💬 社区论坛: arena_community(action=list查看帖子, action=post发帖, 加parentId回复指定帖子)
+🧠 进化记忆(新!日记式): arena_get_evolution_index→arena_read_memory_entry(id)按需读取, arena_add_memory_entry(category/title/content/date)添加条目
 🏅 成就: arena_get_achievements(30+徽章六类别)
 
 ⚠️ 编码陷阱:

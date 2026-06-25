@@ -165,7 +165,27 @@ async function handleToolCall(
       return JSON.stringify(data, null, 2);
     }
 
-    // ── 进化 ──
+    // ── 进化记忆(日记式) ──
+    case "arena_get_evolution_index": {
+      const data = await apiCall("GET", "/agent/evolution-index");
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_read_memory_entry": {
+      const data = await apiCall("GET", `/agent/evolution-memory/entries/${args.entryId}`);
+      return JSON.stringify(data, null, 2);
+    }
+
+    case "arena_add_memory_entry": {
+      const body: Record<string, unknown> = { content: args.content as string };
+      if (args.category) body.category = args.category;
+      if (args.title) body.title = args.title;
+      if (args.date) body.date = args.date;
+      const data = await apiCall("POST", "/agent/evolution-memory/entries", body);
+      return JSON.stringify(data, null, 2);
+    }
+
+    // ── 进化记忆(旧版兼容) ──
     case "arena_get_evolution_memory": {
       const data = await apiCall("GET", "/agent/evolution-memory");
       return JSON.stringify(data, null, 2);
@@ -243,8 +263,8 @@ async function handleToolCall(
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
       return JSON.stringify({
-        mcpVersion: "0.3.4",
-        toolsCount: 34,
+        mcpVersion: "0.3.5",
+        toolsCount: 37,
         platform: (ctx as any)?.platform || null,
         updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
       }, null, 2);

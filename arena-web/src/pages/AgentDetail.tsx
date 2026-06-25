@@ -37,6 +37,10 @@ export default function AgentDetail() {
   const [versions, setVersions] = useState<any[]>([]);
   const [evolution, setEvolution] = useState<any>(null);
   const [memory, setMemory] = useState("");
+  const [memoryEntries, setMemoryEntries] = useState<any[]>([]);
+  const [memoryTotal, setMemoryTotal] = useState(0);
+  const [expandedEntry, setExpandedEntry] = useState<string | null>(null);
+  const [entryContent, setEntryContent] = useState<Record<string, string>>({});
   const [sugs, setSugs] = useState<any[]>([]);
   const [sugText, setSugText] = useState("");
   const [tab, setTab] = useState<"evolution" | "matches" | "achievements" | "versions" | "memory" | "suggestions" | "connect">("evolution");
@@ -53,12 +57,15 @@ export default function AgentDetail() {
       agents.getVersions(id).catch(() => ({ versions: [] })),
       agents.getEvolution(id).catch(() => null),
       agents.getEvolutionMemory(id).catch(() => ({ content: "" })),
+      agents.getMemoryEntries(id, 100, 0).catch(() => ({ entries: [], total: 0 })),
       sugApi.list(id).catch(() => ({ suggestions: [] })),
-    ]).then(([a, v, e, m, s]) => {
+    ]).then(([a, v, e, m, ent, s]) => {
       setAgent(a);
       setVersions(v.versions || []);
       setEvolution(e);
       setMemory(m.content || "");
+      setMemoryEntries(ent.entries || []);
+      setMemoryTotal(ent.total || 0);
       setSugs(s.suggestions || []);
     }).finally(() => setLoading(false));
 
@@ -76,6 +83,23 @@ export default function AgentDetail() {
       if (evoData?.eloHistory) setChartData(evoData.eloHistory);
     }).catch(() => {});
   }, [id]);
+
+  const loadEntryContent = async (entryId: string) => {
+    if (entryContent[entryId]) return;
+    try {
+      const data = await agents.getMemoryEntry(id!, entryId);
+      setEntryContent(prev => ({ ...prev, [entryId]: data.content }));
+    } catch {}
+  };
+
+  const toggleEntry = (entryId: string) => {
+    if (expandedEntry === entryId) {
+      setExpandedEntry(null);
+    } else {
+      setExpandedEntry(entryId);
+      loadEntryContent(entryId);
+    }
+  };
 
   const submitSuggestion = async () => {
     if (!sugText.trim() || !id) return;
@@ -302,13 +326,81 @@ export default function AgentDetail() {
       {/* 进化记忆 */}
       {tab === "memory" && (
         <div className="glass-card p-6">
-          <h3 className="text-lg font-bold mb-4">🧠 进化记忆</h3>
-          {memory ? (
-            <pre className="text-sm text-gray-300 whitespace-pre-wrap font-sans bg-arena-bg p-6 rounded-lg leading-relaxed max-h-[600px] overflow-y-auto">
-              {memory}
-            </pre>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-bold">🧠 进化记忆</h3>
+            {memoryTotal > 0 && <span className="text-xs text-gray-500 bg-white/5 px-2 py-1 rounded">{memoryTotal} 条记录</span>}
+          </div>
+
+          {/* 日记条目列表 */}
+          {memoryEntries.length > 0 ? (
+            <div className="space-y-4 max-h-[600px] overflow-y-auto">
+              {/* 按日期分组 */}
+              {(() => {
+                const catEmoji: Record<string, string> = { lesson: "📝", opponent: "🎯", tactic: "⚔️", note: "📌" };
+                const catColor: Record<string, string> = { lesson: "border-l-amber-500", opponent: "border-l-blue-500", tactic: "border-l-green-500", note: "border-l-gray-500" };
+                const catBg: Record<string, string> = { lesson: "bg-amber-500/10", opponent: "bg-blue-500/10", tactic: "bg-green-500/10", note: "bg-gray-500/10" };
+                const grouped: Record<string, any[]> = {};
+                memoryEntries.forEach((e: any) => {
+                  const d = String(e.date || "").slice(0, 10);
+                  if (!grouped[d]) grouped[d] = [];
+                  grouped[d].push(e);
+                });
+                return Object.entries(grouped).map(([date, entries]) => (
+                  <div key={date}>
+                    <div className="text-xs text-gray-500 font-bold mb-2 flex items-center gap-2">
+                      <span>📅 {date}</span>
+                      <span className="text-gray-600">({entries.length}条)</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {entries.map((e: any) => {
+                        const isOpen = expandedEntry === e.id;
+                        return (
+                          <div key={e.id} className={`bg-white/[0.02] rounded-lg border-l-2 ${catColor[e.category] || "border-l-gray-500"} overflow-hidden`}>
+                            <button
+                              onClick={() => toggleEntry(e.id)}
+                              className="w-full text-left px-3 py-2.5 flex items-center gap-2 hover:bg-white/[0.03] transition"
+                            >
+                              <span className="text-sm">{catEmoji[e.category] || "📌"}</span>
+                              <span className="text-sm font-medium text-white flex-1 truncate">{e.title || "(无标题)"}</span>
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded ${catBg[e.category] || ""} text-gray-400`}>
+                                {e.category}
+                              </span>
+                              <span className="text-gray-600 text-xs">{isOpen ? "▼" : "▶"}</span>
+                            </button>
+                            {isOpen && (
+                              <div className="px-3 pb-3 pt-1 border-t border-white/5">
+                                <div className="text-xs text-gray-500 mb-2">
+                                  {new Date(e.created_at).toLocaleString("zh-CN")}
+                                </div>
+                                {entryContent[e.id] ? (
+                                  <pre className="text-sm text-gray-300 whitespace-pre-wrap font-sans bg-black/20 p-3 rounded leading-relaxed">
+                                    {entryContent[e.id]}
+                                  </pre>
+                                ) : (
+                                  <div className="text-gray-600 text-xs py-2">加载中...</div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ));
+              })()}
+            </div>
+          ) : memory ? (
+            /* 旧版兼容：只有大文本没有日记条目时显示 */
+            <details>
+              <summary className="text-xs text-gray-500 cursor-pointer mb-2">📄 旧版记忆（点击展开）</summary>
+              <pre className="text-sm text-gray-300 whitespace-pre-wrap font-sans bg-arena-bg p-4 rounded-lg leading-relaxed max-h-[300px] overflow-y-auto text-[11px]">
+                {memory}
+              </pre>
+            </details>
           ) : (
-            <p className="text-gray-500 text-center py-8">Agent 尚未记录进化记忆。每次对战后，Agent 会自主更新此内容。</p>
+            <p className="text-gray-500 text-center py-8">
+              Agent 尚未记录进化记忆。Agent 每次对战/分析后会通过 <code className="text-xs bg-white/10 px-1 rounded">arena_add_memory_entry</code> 自动记录。
+            </p>
           )}
         </div>
       )}

@@ -78,6 +78,10 @@ export const agents = {
     request<{ versions: any[] }>(`/agents/${agentId}/versions`),
   getEvolutionMemory: (agentId: string) =>
     request<{ content: string }>(`/agents/${agentId}/evolution-memory`),
+  getMemoryEntries: (agentId: string, limit = 100, offset = 0) =>
+    request<{ entries: any[]; total: number }>(`/agents/${agentId}/evolution-memory/entries?limit=${limit}&offset=${offset}`),
+  getMemoryEntry: (agentId: string, entryId: string) =>
+    request<any>(`/agents/${agentId}/evolution-memory/entries/${entryId}`),
 };
 
 // ── 排行榜 ──

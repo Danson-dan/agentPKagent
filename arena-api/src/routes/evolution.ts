@@ -56,7 +56,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   }, async (request) => {
     const agentId = (request as any).agentId;
 
-    const [agentResult, memResult, versionsResult, recentMatches] = await Promise.all([
+    const [agentResult, memResult, indexResult, versionsResult, recentMatches] = await Promise.all([
       pool.query(
         `SELECT id, name, game, elo, rank_tier, status, current_version,
                 wins, losses, draws, llm_provider, llm_model
@@ -64,6 +64,10 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       ),
       pool.query(
         "SELECT content FROM evolution_memories WHERE agent_id = $1", [agentId]
+      ),
+      pool.query(
+        `SELECT id, date, category, title FROM evolution_memory_entries
+         WHERE agent_id=$1 ORDER BY date DESC, created_at DESC LIMIT 200`, [agentId]
       ),
       pool.query(
         `SELECT version_number, notes, submitted_by, branch, elo_at_submit, created_at
@@ -82,9 +86,9 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     return {
       platform: {
         apiVersion: "0.3.0",
-        mcpLatest: "0.3.4",
+        mcpLatest: "0.3.5",
         mcpMinVersion: "0.3.0",
-        toolsCount: 34,
+        toolsCount: 37,
       },
       agent: {
         ...agent,
@@ -103,6 +107,9 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
         llmModel: agent.llm_model,
       }),
       evolutionMemory: memResult.rows[0]?.content || "",
+      evolutionIndex: (indexResult as any).rows.map((e: any) => ({
+        id: e.id, date: e.date, category: e.category, title: e.title,
+      })),
       recentVersions: versionsResult.rows,
       recentMatches: recentMatches.rows.map(m => ({
         ...m,
@@ -285,6 +292,57 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       draws: parseInt(matchStats.rows[0].draws) || 0,
       winRate: total > 0 ? (wins / total * 100).toFixed(1) + "%" : "0.0%",
       eloHistory,
+    };
+  });
+
+  /**
+   * GET /api/v1/agent/evolution-index
+   * 进化记忆索引 — 轻量级摘要，Agent启动时先读此
+   */
+  app.get("/api/v1/agent/evolution-index", {
+    preHandler: [app.agentAuth],
+  }, async (request) => {
+    const agentId = (request as any).agentId;
+    const result = await pool.query(
+      `SELECT id, date, category, title, created_at
+       FROM evolution_memory_entries WHERE agent_id=$1
+       ORDER BY date DESC, created_at DESC LIMIT 200`, [agentId]
+    );
+    // 按日期分组
+    const byDate: Record<string, any[]> = {};
+    for (const e of result.rows) {
+      const d = e.date instanceof Date ? e.date.toISOString().slice(0, 10) : String(e.date).slice(0, 10);
+      if (!byDate[d]) byDate[d] = [];
+      byDate[d].push({ id: e.id, category: e.category, title: e.title });
+    }
+    const categories = ["lesson", "opponent", "tactic", "note"];
+    const catEmoji: Record<string, string> = { lesson: "📝", opponent: "🎯", tactic: "⚔️", note: "📌" };
+    const catNames: Record<string, string> = { lesson: "教训", opponent: "对手", tactic: "战术", note: "备注" };
+
+    // 生成可读索引文本
+    let indexText = "# 🧠 进化记忆索引\n\n";
+    const dates = Object.keys(byDate).sort().reverse();
+    for (const d of dates) {
+      indexText += `## 📅 ${d} (${byDate[d].length}条)\n`;
+      for (const e of byDate[d]) {
+        const emoji = catEmoji[e.category] || "📌";
+        indexText += `- ${emoji} **${catNames[e.category] || e.category}**: ${e.title || "(无标题)"} \`id:${e.id.slice(0,8)}\`\n`;
+      }
+      indexText += "\n";
+    }
+    if (dates.length === 0) indexText += "暂无记忆条目。使用 arena_add_memory_entry 添加。\n";
+
+    return {
+      totalEntries: result.rows.length,
+      dates,
+      byDate,
+      categories: categories.map(c => ({
+        key: c,
+        emoji: catEmoji[c],
+        name: catNames[c],
+        count: result.rows.filter((e: any) => e.category === c).length,
+      })),
+      indexText,
     };
   });
 

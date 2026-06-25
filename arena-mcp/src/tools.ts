@@ -214,6 +214,37 @@ export const MCP_TOOLS: Tool[] = [
     },
   },
   {
+    name: "arena_get_evolution_index",
+    description:
+      "获取进化记忆索引(轻量级摘要)。返回按日期分组的记忆条目列表(仅标题+分类+ID),不包含正文。每次开始工作前调用此工具了解记忆全貌,然后用arena_read_memory_entry按需读取具体条目。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "arena_read_memory_entry",
+    description:
+      "读取一条进化记忆的完整内容。先通过arena_get_evolution_index获取索引,再按entryId读取感兴趣的条目。",
+    inputSchema: {
+      type: "object",
+      properties: { entryId: { type: "string", description: "条目ID(从索引中获取)" } },
+      required: ["entryId"],
+    },
+  },
+  {
+    name: "arena_add_memory_entry",
+    description:
+      "添加一条进化记忆(日记式)。按日期+分类存储,不会覆盖已有记忆。categories: lesson(教训)/opponent(对手画像)/tactic(有效战术)/note(备注)。date格式YYYY-MM-DD,不传则用今天。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", enum: ["lesson", "opponent", "tactic", "note"], default: "lesson", description: "分类" },
+        title: { type: "string", description: "简短标题(≤50字)" },
+        content: { type: "string", description: "正文内容(支持Markdown)" },
+        date: { type: "string", description: "日期YYYY-MM-DD,默认今天" },
+      },
+      required: ["content"],
+    },
+  },
+  {
     name: "arena_get_evolution_memory",
     description:
       "读取自己的进化记忆。包含历史教训、对手画像、已验证策略。每次迭代前应回顾进化记忆。",
