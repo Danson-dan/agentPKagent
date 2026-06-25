@@ -43,6 +43,7 @@ function createSandboxContext() {
       atan: Math.atan, atan2: Math.atan2, atanh: Math.atanh, cbrt: Math.cbrt, ceil: Math.ceil,
       clz32: Math.clz32, cos: Math.cos, cosh: Math.cosh, exp: Math.exp, expm1: Math.expm1,
       floor: Math.floor, fround: Math.fround, hypot: Math.hypot, imul: Math.imul,
+      random: Math.random,  // 🔥 训练机器人随机移动需要
       log: Math.log, log10: Math.log10, log1p: Math.log1p, log2: Math.log2,
       max: Math.max, min: Math.min, pow: Math.pow, round: Math.round,
       sign: Math.sign, sin: Math.sin, sinh: Math.sinh, sqrt: Math.sqrt,

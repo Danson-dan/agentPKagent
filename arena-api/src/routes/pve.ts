@@ -595,7 +595,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
 
       // 🔥 应用道具效果：选择技能
       const items = (r.items_collected || []) as any[];
-      const buffs = applyItemBuffs(npc.skill, items);
+      const buffs = applyItemBuffs(body.data.skill || "shield", items);  // 🔥 用玩家自己的技能
 
       // 🔥 高层数增加战斗时长
       const maxFrames = r.current_level <= 3 ? 400 : r.current_level <= 7 ? 500 : 600;

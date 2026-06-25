@@ -192,25 +192,27 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // 运行对战
-    const replay = await runTankBattle({
-      game: agentA.game,
-      mapSeed,
-      maxFrames: 600,
-      tankA: {
-        id: agentA.id,
-        name: agentA.name,
-        code: codeAResult.rows[0].code,
-        codeVersion: agentA.current_version,
-        skill: body.data.skill || "shield",  // 🔥 Agent可自选技能
-      },
-      tankB: {
-        id: agentB.id,
-        name: agentB.name,
-        code: codeBResult.rows[0].code,
-        codeVersion: agentB.current_version,
-        skill: "random",
-      },
-    });
+    // 🔥 按游戏分发
+    let replay: any;
+    if (agentA.game === "gomoku") {
+      replay = await GomokuGame.runBattle({
+        game: "gomoku", mapSeed,
+        tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: "gomoku" as any },
+        tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "gomoku" as any },
+      } as any);
+    } else if (agentA.game === "bomberman") {
+      replay = await BombermanGame.runBattle({
+        game: "bomberman", mapSeed, maxFrames: 1000,
+        tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: "bomberman" as any },
+        tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "bomberman" as any },
+      } as any);
+    } else {
+      replay = await runTankBattle({
+        game: agentA.game, mapSeed, maxFrames: 600,
+        tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: body.data.skill || "shield" },
+        tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "random" },
+      });
+    }
 
     // 计算 ELO 变化
     const kA = getKFactor(agentA.wins + agentA.losses + agentA.draws);

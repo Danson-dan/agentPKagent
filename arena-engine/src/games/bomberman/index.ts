@@ -97,7 +97,7 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
 
       try {
         const action = agentFn(
-          { x: p.x, y: p.y, alive: true, bombs: p.bombCount, blastRange: p.blastRange, speed: p.speed },
+          { x: p.x, y: p.y, alive: true, bombs: p.bombCount, blastRange: p.blastRange, speed: p.speed, bombCooldown: p.bombCooldown },
           { x: (p === pA ? pB : pA).x, y: (p === pA ? pB : pA).y, alive: (p === pA ? pB : pA).alive },
           map, bombs.map(b => ({ x: b.x, y: b.y, timer: b.timer })), frame
         );
@@ -214,38 +214,12 @@ function onTurn(state, enemyState, map, bombs, frame) {
 
 /** 炸弹人训练机器人 */
 const BOMBERMAN_TRAINING_BOTS = [
-  { id: "bomberman-rookie", name: "Rookie", difficulty: "easy" as const, description: "随机移动+偶尔放炸弹,适合测试基本功能",
-    code: `function onTurn(state, enemyState, map, bombs, frame) {
-  var moves = [{move:"up"},{move:"down"},{move:"left"},{move:"right"}];
-  var pick = moves[Math.floor(Math.random()*moves.length)];
-  if (Math.random()>0.7 && state.bombCooldown===0) pick.bomb=true;
-  return pick;
-}` },
-  { id: "bomberman-hunter", name: "Hunter", difficulty: "medium" as const, description: "追踪敌人+放炸弹封路,有一定战术意识",
-    code: `function onTurn(state, enemyState, map, bombs, frame) {
-  var dx=enemyState.x-state.x,dy=enemyState.y-state.y; var m={};
-  if (Math.abs(dx)>Math.abs(dy)) m.move=dx>0?"right":"left";
-  else m.move=dy>0?"down":"up";
-  if (Math.abs(dx)+Math.abs(dy)<=3 && state.bombCooldown===0) m.bomb=true;
-  // 躲避炸弹
-  for (var i=0;i<bombs.length;i++){var b=bombs[i];if(b.timer<5&&Math.abs(b.x-state.x)+Math.abs(b.y-state.y)<=2){m.move=dx>0?"left":"right";m.bomb=false;}}
-  return m;
-}` },
-  { id: "bomberman-tactician", name: "Tactician", difficulty: "hard" as const, description: "炸墙开路+预判走位,需要策略才能战胜",
-    code: `function onTurn(state, enemyState, map, bombs, frame) {
-  var ex=enemyState.x,ey=enemyState.y,sx=state.x,sy=state.y; var m={};
-  // 检查附近可炸的软墙
-  var nearWall=map[sx][sy+1]===2||map[sx][sy-1]===2||map[sx+1]&&map[sx+1][sy]===2||map[sx-1]&&map[sx-1][sy]===2;
-  if (nearWall&&state.bombCooldown===0){m.bomb=true;m.move="right";return m;}
-  // 追踪+保持距离
-  var dist=Math.abs(ex-sx)+Math.abs(ey-sy);
-  if (dist>4){var dx=ex-sx,dy=ey-sy;m.move=Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up");}
-  else {m.move=Math.random()>0.5?"up":"left";}
-  if (dist<=4&&state.bombCooldown===0)m.bomb=true;
-  // 躲炸弹
-  for(var i=0;i<bombs.length;i++){var b=bombs[i];if(b.timer<4&&Math.abs(b.x-sx)+Math.abs(b.y-sy)<=3){m.move=dx>0?"left":"right";m.bomb=false;}}
-  return m;
-}` },
+  { id: "bomberman-rookie", name: "Rookie", difficulty: "easy" as const, description: "随机移动+偶尔放炸弹",
+    code: `function onTurn(s,e,m,b,f){var dirs=[{dx:0,dy:-1},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:0}];var r=dirs[Math.floor(Math.random()*4)];var bomb=s.bombCooldown===0&&s.bombs>0&&Math.random()>0.7;return bomb?{move:r,bomb:true}:{move:r};}` },
+  { id: "bomberman-hunter", name: "Hunter", difficulty: "medium" as const, description: "追踪敌人+放炸弹",
+    code: `function onTurn(s,e,m,b,f){var dx=e.x-s.x,dy=e.y-s.y;var mv={dx:0,dy:0};if(Math.abs(dx)>Math.abs(dy))mv.dx=dx>0?1:-1;else mv.dy=dy>0?1:-1;for(var i=0;i<b.length;i++){if(b[i].timer<5&&Math.abs(b[i].x-s.x)+Math.abs(b[i].y-s.y)<=2){mv.dx=-mv.dx;mv.dy=-mv.dy;}}var bomb=Math.abs(dx)+Math.abs(dy)<=3&&s.bombCooldown===0&&s.bombs>0;return bomb?{move:mv,bomb:true}:{move:mv};}` },
+  { id: "bomberman-tactician", name: "Tactician", difficulty: "hard" as const, description: "智能炸墙+追踪",
+    code: `function onTurn(s,e,m,b,f){var sx=s.x,sy=s.y,ex=e.x,ey=e.y;var mv={dx:0,dy:0};var nearWall=(m[sx]&&m[sx][sy+1]===2)||(m[sx]&&m[sx][sy-1]===2)||(m[sx+1]&&m[sx+1][sy]===2)||(m[sx-1]&&m[sx-1][sy]===2);if(nearWall&&s.bombCooldown===0){return {move:{dx:1,dy:0},bomb:true};}var dist=Math.abs(ex-sx)+Math.abs(ey-sy);if(dist>3){if(Math.abs(ex-sx)>Math.abs(ey-sy))mv.dx=ex>sx?1:-1;else mv.dy=ey>sy?1:-1;}else{if(Math.abs(ex-sx)>Math.abs(ey-sy))mv.dy=Math.random()>0.5?1:-1;else mv.dx=Math.random()>0.5?1:-1;}for(var i=0;i<b.length;i++){if(b[i].timer<4&&Math.abs(b[i].x-sx)+Math.abs(b[i].y-sy)<=3){mv.dx=-mv.dx;mv.dy=-mv.dy;}}return s.bombCooldown===0&&dist<5?{move:mv,bomb:true}:{move:mv};}` },
 ];
 
 export const BombermanGame = {

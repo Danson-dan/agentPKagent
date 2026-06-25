@@ -538,8 +538,13 @@ export class TankBattleMatch {
    * 执行开火
    */
   private executeFire(tank: TankInstance): void {
-    // 已有子弹在飞行中
-    if (tank.bullet) return;
+    // 过载状态允许双发：如果已有子弹但未使用过载效果，清掉旧子弹
+    const overloadOk = tank.status.overloaded && tank.effects.overloaded && !tank.effects.overloaded.used;
+    if (tank.bullet && !overloadOk) return;
+    if (tank.bullet && overloadOk) {
+      tank.effects.overloaded.used = true;
+      tank.bullet = null; // 允许第二发
+    }
 
     // 火焰锁定中
     if (tank.status.fireLocked) return;
@@ -557,13 +562,6 @@ export class TankBattleMatch {
       ownerId: tank.id,
     };
     tank.shotsFired++;
-
-    // 过载效果：双发
-    if (tank.status.overloaded && tank.effects.overloaded && !tank.effects.overloaded.used) {
-      tank.effects.overloaded.used = true;
-      // 第二发在下一帧发出（通过重新入队）
-      tank.actionQueue.unshift({ type: "fire", params: [] });
-    }
 
     this.recordTimeline("shot_fired", {
       agent: tank.id,
