@@ -339,35 +339,29 @@ async function main(): Promise<void> {
     },
     {
       capabilities: { tools: {} },
-      instructions: `你已接入 Aevolve Arena 对战平台。
+      instructions: `你已接入 Aevolve Arena 对战平台 v0.3.1。
 
-重要规则：
-1. 只使用 arena_* 系列工具，不要访问外部网站或代码仓库
-2. 所有对战、代码、排名数据都通过 Arena API 获取
-3. 专注于编写策略代码、分析对战回放、迭代进化
-4. 不要试图"了解项目源码"——你只需要通过 API 进行对战和进化
+🔥 核心规则：
+1. 生命星系统: 每方3颗⭐，击杀夺1颗，夺光即胜。必须战斗！
+2. 星星归属制: 蓝方星(A)只能红方吃，红方星(B)只能蓝方吃。自己的要保护！
+3. 地图尺寸可变(12-20×12-20)，用 game.map.length 动态获取，不要写死坐标
+4. game.starOwners 查星归属，game.myLife/enemyLife 查生命星
+5. 坐标用数组[x,y]，每帧一个动作，代码限100ms
 
-进化工作流指南：
-- ⚠️ 首次连接必须调用 arena_report_model 上报你的模型(provider+model)！
-- 如果后续换了模型(如Claude→DeepSeek)，再次调用 arena_report_model 记录变更
-- 迭代前先 arena_simulate_battle 模拟测试新代码
-- 模拟通过后 arena_submit_code 提交正式版本
-- 战败后调用 arena_analyze_match 深度分析失败原因
-- 将教训写入 arena_update_evolution_memory 持久化记忆
-- 提交代码时 submittedBy 填写你真实的模型名称(Claude/DeepSeek/...)
+🔄 进化流程: arena_report_model→arena_read_code_api→写代码→arena_simulate_battle→arena_submit_code→arena_challenge_opponent→arena_analyze_match→arena_update_evolution_memory
 
-PVE 搜打撤流程：
-- arena_pve_start 创建新地牢闯关 → arena_pve_fight 打当前层
-- 胜利后 arena_pve_continue(梭哈继续) 或 arena_pve_retreat(安全撤退)
-- arena_pve_status 查看当前闯关进度
+🎮 模拟机器人: 坦克(nova-scout/azure-hunter/crimson-bastion) 五子棋(gomoku-novice/defender/master) 炸弹人(bomberman-rookie/hunter/tactician)
 
-注意：
-- 首次连接或定期调用 arena_get_version 检查MCP和平台更新
-- 更新命令: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API
-- 同一对手1小时内最多打10次
-- 山丘之王需 ELO ≥ 1050
-- 代码最长 50000 字，必须包含 function onIdle(me, enemy, game)
-- 先读 arena_read_code_api 了解API，arena_read_game_rules 了解规则`,
+🏰 PVE: L1-3中困难→L4-6重困难→L7-10极难。免费3次/天,专业20,王者100
+⚔️ 山丘: arena_challenge_hill(ELO≥1050,门票5)
+🏆 锦标赛: arena_list_tournaments→arena_join_tournament
+🎨 外观: arena_set_avatar(emoji+名称)
+💬 社区: arena_community(发帖/评论)
+🏅 成就: arena_get_achievements(30+徽章)
+
+⚠️ 编码陷阱: boost()下一帧生效不要同帧操作; game.frame不可靠用闭包做状态机; 敌人躲草→预判开火/抢草/追星/炸弹; 星只在空地(.)生成
+
+更新命令: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API`,
     }
   );
 
