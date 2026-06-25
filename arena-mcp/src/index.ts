@@ -243,7 +243,7 @@ async function handleToolCall(
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
       return JSON.stringify({
-        mcpVersion: "0.3.2",
+        mcpVersion: "0.3.3",
         toolsCount: 34,
         platform: (ctx as any)?.platform || null,
         updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
