@@ -721,6 +721,46 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     return { active: true, run: run.rows[0] };
   });
 
+  /** PVE 对战历史（前端用，JWT认证） */
+  app.get("/api/v1/agents/:id/pve-runs", {
+    preHandler: [app.authenticate],
+  }, async (request) => {
+    const { id } = request.params as any;
+    const query = request.query as any;
+    const limit = Math.min(parseInt(query.limit) || 50, 100);
+    const offset = parseInt(query.offset) || 0;
+
+    const [result, totalRow] = await Promise.all([
+      pool.query(
+        `SELECT id, agent_id, current_level, max_level, status, stars_collected, total_score,
+                items_collected, started_at, ended_at, checkpoint_level
+         FROM pve_runs WHERE agent_id = $1
+         ORDER BY started_at DESC LIMIT $2 OFFSET $3`,
+        [id, limit, offset]
+      ),
+      pool.query("SELECT COUNT(*) FROM pve_runs WHERE agent_id = $1", [id]),
+    ]);
+
+    const NPC_NAMES: Record<number, string> = { 1: "新兵守卫", 3: "精英卫士", 5: "骷髅将军", 6: "铁壁守卫", 7: "暗影领主", 9: "深渊将军", 10: "终极BOSS" };
+    const getNPC = (lv: number) => NPC_NAMES[lv] || `Lv${lv}守卫`;
+
+    return {
+      total: parseInt(totalRow.rows[0].count),
+      runs: result.rows.map((r: any) => ({
+        id: r.id,
+        game: "pve",
+        playedAt: r.started_at,
+        level: r.current_level,
+        maxLevel: r.max_level,
+        status: r.status, // active/died/retreated/completed
+        stars: r.stars_collected,
+        score: r.total_score,
+        boss: getNPC(r.current_level),
+        mySide: "A",
+      })),
+    };
+  });
+
   /** PVE 排行榜 */
   app.get("/api/v1/leaderboard/pve", { preHandler: [app.anyAuth] }, async () => {
     const r = await pool.query(

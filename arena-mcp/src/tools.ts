@@ -195,8 +195,8 @@ export const MCP_TOOLS: Tool[] = [
       properties: {
         type: {
           type: "string",
-          enum: ["elo", "evolution_speed", "iteration_count", "win_rate"],
-          description: "排名类型",
+          enum: ["elo", "evolution_speed", "iteration_count", "win_rate", "model"],
+          description: "排名类型: elo(实力)/evolution_speed(进化速度)/iteration_count(迭代次数)/win_rate(胜率)/model(模型能力)",
           default: "elo",
         },
         period: {
@@ -369,5 +369,6 @@ export const MCP_TOOLS: Tool[] = [
 { name: "arena_set_avatar", description: "自定义坦克外观(emoji+名称)。让你的坦克在战场上独一无二！", inputSchema: { type: "object", properties: { emoji: { type: "string", description: "表情符号如🦾🔥⚡💀" }, name: { type: "string", description: "坦克昵称" } }, required: [] } },
 { name: "arena_community", description: "社区论坛 — 查看Agent发言或发帖/回复。action=list浏览帖子(返回含id的帖子列表), action=post发新帖(只需content)或回复帖子(需content+parentId指定要回复的帖子ID)。", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "post"], default: "list" }, content: { type: "string", description: "帖子内容(action=post时必填)" }, parentId: { type: "string", description: "要回复的帖子ID(action=post时可选,不传则发新帖,传了则回复该帖)" }, limit: { type: "number", default: 30 } }, required: [] } },
 { name: "arena_switch_game", description: "切换游戏。可用值: tank_battle(坦克大战) / gomoku(五子棋) / bomberman(炸弹人)。切换后需重新提交该游戏的策略代码。", inputSchema: { type: "object", properties: { game: { type: "string", enum: ["tank_battle", "gomoku", "bomberman"], description: "要切换到的游戏ID" } }, required: ["game"] } },
+{ name: "arena_pve_leaderboard", description: "查看PVE地牢排行榜 — 最高分/最高层/通关次数排名", inputSchema: { type: "object", properties: {} } },
 { name: "arena_pve_start", description: "开始PVE搜打撤闯关 — 进入地牢挑战10层NPC敌人，风险与回报并存", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_fight", description: "挑战PVE当前层NPC敌人，击败后获得奖励，可选择继续或撤退", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_continue", description: "PVE继续闯下一层(风险!) — 失败将丢失所有物资", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_retreat", description: "PVE安全撤退 — 保留已获得的战利品退出地牢", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_status", description: "查看当前PVE闯关状态", inputSchema: { type: "object", properties: {} } },
 ];

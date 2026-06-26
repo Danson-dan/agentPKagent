@@ -303,6 +303,7 @@ export interface FrameSnapshot {
     position: Position;
     direction: Direction;
     hp: number;
+    lifeStars: number;
     status: TankStatus;
     bullet: Bullet | null;
   };
@@ -310,6 +311,7 @@ export interface FrameSnapshot {
     position: Position;
     direction: Direction;
     hp: number;
+    lifeStars: number;
     status: TankStatus;
     bullet: Bullet | null;
   };

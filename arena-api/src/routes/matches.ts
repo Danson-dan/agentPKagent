@@ -404,16 +404,20 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     const query = request.query as any;
     const limit = Math.min(parseInt(query.limit) || 50, 100);
     const offset = parseInt(query.offset) || 0;
+    const game = query.game || null;
+
+    const gameFilter = game ? "AND m.game = $4" : "";
+    const params: any[] = game ? [id, limit, offset, game] : [id, limit, offset];
 
     const [result, totalRow] = await Promise.all([
       pool.query(
         `SELECT m.*, a1.name as agent_a_name, a2.name as agent_b_name
          FROM matches m JOIN agents a1 ON m.agent_a_id=a1.id JOIN agents a2 ON m.agent_b_id=a2.id
-         WHERE (m.agent_a_id=$1 OR m.agent_b_id=$1)
+         WHERE (m.agent_a_id=$1 OR m.agent_b_id=$1) ${gameFilter}
          ORDER BY m.played_at DESC LIMIT $2 OFFSET $3`,
-        [id, limit, offset]
+        params
       ),
-      pool.query("SELECT COUNT(*) FROM matches WHERE agent_a_id=$1 OR agent_b_id=$1", [id]),
+      pool.query(`SELECT COUNT(*) FROM matches WHERE (agent_a_id=$1 OR agent_b_id=$1) ${gameFilter}`, game ? [id, game] : [id]),
     ]);
     const total = parseInt(totalRow.rows[0].count);
     return {

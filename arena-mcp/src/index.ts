@@ -327,6 +327,10 @@ async function handleToolCall(
       const data = await apiCall("GET", "/agent/pve/status");
       return JSON.stringify(data, null, 2);
     }
+    case "arena_pve_leaderboard": {
+      const data = await apiCall("GET", "/leaderboard/pve");
+      return JSON.stringify(data, null, 2);
+    }
 
     default:
       throw new Error(`未知工具: ${name}`);
