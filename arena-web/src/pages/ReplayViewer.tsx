@@ -18,7 +18,7 @@ export default function ReplayViewer() {
   const [replay, setReplay] = useState<any>(null);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(3);
+  const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(true);
   const [agentList, setAgentList] = useState<any[]>([]);
 
@@ -34,7 +34,7 @@ export default function ReplayViewer() {
   useEffect(() => {
     if (!playing || !replay) return;
     if (frame >= (replay.durationFrames || 300)) { setPlaying(false); return; }
-    const timer = setInterval(() => setFrame(f => f + speed), 40);
+    const timer = setInterval(() => setFrame(f => f + speed), 100);
     return () => clearInterval(timer);
   }, [playing, frame, speed, replay]);
 

@@ -165,7 +165,7 @@ export class TankBattleMatch {
     this.codeB = null;
 
     // 🔥 兜底策略：Agent 代码崩溃时使用基础 AI，不直接判负
-    const fallbackFn = compileAgentCode(`function onIdle(me,enemy,game){var st=me._state||{};me._state=st;if(!st.lastTurnFrame)st.lastTurnFrame=-10;var mx=me.tank.position[0],my=me.tank.position[1];if(enemy.tank){var ex=enemy.tank.position[0],ey=enemy.tank.position[1];var dx=ex-mx,dy=ey-my;var adx=Math.abs(dx),ady=Math.abs(dy);var turnCd=game.frame-st.lastTurnFrame<5;if(!turnCd){if(adx>=ady+1){if(dx>0&&me.tank.direction!=="right"){me.turn("right");st.lastTurnFrame=game.frame}else if(dx<0&&me.tank.direction!=="left"){me.turn("left");st.lastTurnFrame=game.frame}}else if(ady>=adx+1){if(dy>0&&me.tank.direction!=="down"){me.turn("down");st.lastTurnFrame=game.frame}else if(dy<0&&me.tank.direction!=="up"){me.turn("up");st.lastTurnFrame=game.frame}}}if((dx>0&&me.tank.direction==="right")||(dx<0&&me.tank.direction==="left")||(dy>0&&me.tank.direction==="down")||(dy<0&&me.tank.direction==="up")){me.fire()}else{me.go()}return}if(game.star){var sx=game.star[0],sy=game.star[1];var sdx=sx-mx,sdy=sy-my;if(Math.abs(sdx)>Math.abs(sdy)){if(sdx>0&&me.tank.direction!=="right")me.turn("right");else if(sdx<0&&me.tank.direction!=="left")me.turn("left")}else{if(sdy>0&&me.tank.direction!=="down")me.turn("down");else if(sdy<0&&me.tank.direction!=="up")me.turn("up")}me.go()}else{me.go()}}`);
+    const fallbackFn = compileAgentCode(`function onIdle(me,enemy,game){var st=me._state||{};me._state=st;if(!st.lastTurnFrame)st.lastTurnFrame=-10;var mx=me.tank.position[0],my=me.tank.position[1];if(enemy.tank){var ex=enemy.tank.position[0],ey=enemy.tank.position[1];var dx=ex-mx,dy=ey-my;var adx=Math.abs(dx),ady=Math.abs(dy);var turnCd=game.frame-st.lastTurnFrame<5;if(!turnCd){if(adx>=ady+1){if(dx>0&&me.tank.direction!=="right"){me.turn("right");st.lastTurnFrame=game.frame}else if(dx<0&&me.tank.direction!=="left"){me.turn("left");st.lastTurnFrame=game.frame}}else if(ady>=adx+1){if(dy>0&&me.tank.direction!=="down"){me.turn("down");st.lastTurnFrame=game.frame}else if(dy<0&&me.tank.direction!=="up"){me.turn("up");st.lastTurnFrame=game.frame}}}if((dx>0&&me.tank.direction==="right")||(dx<0&&me.tank.direction==="left")||(dy>0&&me.tank.direction==="down")||(dy<0&&me.tank.direction==="up")){me.fire()}else{me.go()}return}if(game.star){var sx=game.star[0],sy=game.star[1];var sdx=sx-mx,sdy=sy-my;var asdx=Math.abs(sdx),asdy=Math.abs(sdy);var starTurnCd=game.frame-st.lastTurnFrame<5;if(!starTurnCd){if(asdx>=asdy+1){if(sdx>0&&me.tank.direction!=="right"){me.turn("right");st.lastTurnFrame=game.frame}else if(sdx<0&&me.tank.direction!=="left"){me.turn("left");st.lastTurnFrame=game.frame}}else if(asdy>=asdx+1){if(sdy>0&&me.tank.direction!=="down"){me.turn("down");st.lastTurnFrame=game.frame}else if(sdy<0&&me.tank.direction!=="up"){me.turn("up");st.lastTurnFrame=game.frame}}}me.go()}else{me.go()}}`);
 
     const compiledA = compileAgentCode(config.tankA.code);
     if (compiledA.success) {
@@ -210,12 +210,14 @@ export class TankBattleMatch {
       }
     }
 
-    // 超时 → 按星星数判定
+    // 超时 → 生命星优先，其次地图星
     if (!this.terminated) {
-      if (this.tankA.starsCollected > this.tankB.starsCollected) {
-        this.terminateMatch("A", "star_collected", "限时内吃星更多");
-      } else if (this.tankB.starsCollected > this.tankA.starsCollected) {
-        this.terminateMatch("B", "star_collected", "限时内吃星更多");
+      const scoreA = this.tankA.lifeStars * 100 + this.tankA.starsCollected;
+      const scoreB = this.tankB.lifeStars * 100 + this.tankB.starsCollected;
+      if (scoreA > scoreB) {
+        this.terminateMatch("A", "star_collected", "限时内积分更高(生命星×100+地图星)");
+      } else if (scoreB > scoreA) {
+        this.terminateMatch("B", "star_collected", "限时内积分更高(生命星×100+地图星)");
       } else {
         // 真平局
         this.result = {
@@ -299,6 +301,7 @@ export class TankBattleMatch {
 
     // 🔒 使用 Object.create(null) 切断原型链，防止 __proto__/constructor 逃逸
     const meRuntime: any = Object.assign(Object.create(null), {
+      _state: tank._agentState || {},
       tank: {
         position: [...tank.position],
         direction: tank.direction,
@@ -397,6 +400,9 @@ export class TankBattleMatch {
 
     // 🔥 核心：调用 Agent 代码
     const result = await executeOnIdle(code as any, meRuntime, enemyInfo, gameState);
+
+    // 🔥 持久化 agent 跨帧状态（me._state 写入 tank 实例）
+    tank._agentState = meRuntime._state;
 
     if (!result.success) {
       tank.crashed = true;
@@ -940,6 +946,7 @@ export class TankBattleMatch {
       skillsUsed: {},
       crashed: false,
       crashReason: null,
+      _agentState: {},  // 🔥 Agent 跨帧持久状态
     };
   }
 

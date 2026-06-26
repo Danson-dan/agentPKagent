@@ -163,6 +163,7 @@ export interface TankInstance {
   skillsUsed: Record<string, number>;
   crashed: boolean;
   crashReason: string | null;
+  _agentState?: Record<string, any>;  // 🔥 Agent 跨帧持久状态（me._state）
 }
 
 /** 排队动作 */

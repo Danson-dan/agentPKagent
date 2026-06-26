@@ -40,17 +40,19 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
       </div>
 
     <div className="glass-card overflow-hidden">
-      <div className="grid grid-cols-[1fr_120px_80px_80px_100px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
+      <div className="grid grid-cols-[1fr_80px_100px_70px_80px_80px] gap-3 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
         <span>时间</span>
+        <span className="text-center">方向</span>
         <span className="text-center">对手</span>
         <span className="text-center">结果</span>
         <span className="text-center">ELO</span>
         <span className="text-center">操作</span>
       </div>
       {matches.map(m => (
-        <div key={m.id} className="grid grid-cols-[1fr_120px_80px_80px_100px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm">
-          <span className="text-gray-400">{new Date(m.played_at).toLocaleString()}</span>
-          <span className="text-center text-gray-300">{m.agent_a_name === m.opponentName ? m.agent_b_name : m.agent_a_name || "—"}</span>
+        <div key={m.id} className="grid grid-cols-[1fr_80px_100px_70px_80px_80px] gap-3 px-6 py-3 hover:bg-white/5 items-center text-sm">
+          <span className="text-gray-400 text-xs">{new Date(m.played_at).toLocaleString()}</span>
+          <span className="text-center text-[11px]">{m.mySide === "A" ? <span className="text-amber-400">⚔️ 挑战</span> : <span className="text-blue-400">🛡️ 应战</span>}</span>
+          <span className="text-center text-gray-300 text-xs">{m.mySide === "A" ? m.agent_b_name : m.agent_a_name || "—"}</span>
           <span className={`text-center font-bold ${m.result === "win" ? "text-green-400" : m.result === "loss" ? "text-red-400" : "text-gray-400"}`}>
             {m.result === "win" ? "🏆 胜" : m.result === "loss" ? "💀 负" : "🤝 平"}
           </span>

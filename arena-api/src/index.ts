@@ -70,6 +70,11 @@ async function main() {
   await app.register(rateLimit, {
     max: 100,
     timeWindow: "1 minute",
+    errorResponseBuilder: (_req, ctx) => ({
+      statusCode: 429,
+      error: "请求过于频繁",
+      message: `请等待 ${Math.ceil(ctx.ttl / 1000)} 秒后重试`,
+    }),
   });
 
   await app.register(fjwt, {
