@@ -97,7 +97,11 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
             <span className={`text-center text-[11px] ${PVE_STATUS[r.status]?.color || "text-gray-400"}`}>{PVE_STATUS[r.status]?.label || r.status}</span>
             <span className="text-center text-xs text-yellow-400">{r.score || 0}</span>
             <div className="text-center">
-              {r.status === "active" ? (
+              {r.matchId ? (
+                <a href={`/app/replay?id=${r.matchId}`} className="inline-flex items-center gap-1 text-[11px] text-indigo-400 hover:text-indigo-300 border border-indigo-800 rounded px-2 py-1">
+                  <Play className="w-3 h-3"/> 回放
+                </a>
+              ) : r.status === "active" ? (
                 <span className="text-[10px] text-amber-400">进行中</span>
               ) : (
                 <span className="text-[10px] text-gray-600">—</span>

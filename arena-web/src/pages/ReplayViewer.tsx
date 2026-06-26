@@ -224,9 +224,9 @@ export default function ReplayViewer() {
 
     } // end tank_battle
 
-    // ============ ♟️ 五子棋渲染 ============
+    // ============ ♟️ 五子棋渲染（逐帧回放） ============
     else if (replay.game === "gomoku") {
-      const SIZE = map.width; // 15
+      const SIZE = map.width;
       const CELL_G = Math.floor(Math.min(canvas.width / SIZE, canvas.height / SIZE));
       const pad = CELL_G;
       canvas.width = SIZE * CELL_G + pad * 2;
@@ -237,60 +237,85 @@ export default function ReplayViewer() {
       // 网格线
       ctx.strokeStyle = "#333"; ctx.lineWidth = 1;
       for (let i = 0; i < SIZE; i++) {
-        ctx.beginPath();
-        ctx.moveTo(pad + i * CELL_G, pad);
-        ctx.lineTo(pad + i * CELL_G, pad + (SIZE - 1) * CELL_G);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(pad, pad + i * CELL_G);
-        ctx.lineTo(pad + (SIZE - 1) * CELL_G, pad + i * CELL_G);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad + i * CELL_G, pad); ctx.lineTo(pad + i * CELL_G, pad + (SIZE - 1) * CELL_G); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad, pad + i * CELL_G); ctx.lineTo(pad + (SIZE - 1) * CELL_G, pad + i * CELL_G); ctx.stroke();
       }
       // 星位
       [3, 7, 11].forEach(x => [3, 7, 11].forEach(y => {
         ctx.fillStyle = "#333"; ctx.beginPath();
         ctx.arc(pad + x * CELL_G, pad + y * CELL_G, 3, 0, Math.PI * 2); ctx.fill();
       }));
-      // 棋子
-      const grid = map.grid || [];
-      const moves: Array<{ x: number; y: number; color: string; num: number }> = [];
+
+      // 🔥 根据timeline逐帧重建棋子（event为"move"）
+      const gomokuTL = (replay.timeline || []).filter((t: any) => (t.event === "move" || t.event === "stone_placed") && t.frame <= frame);
+      const board: Record<string, { color: string; num: number }> = {};
       let moveNum = 0;
-      for (let y = 0; y < SIZE; y++) {
-        for (let x = 0; x < SIZE; x++) {
-          const cell = grid[x]?.[y];
-          if (cell === "x" || cell === "o") {
-            moveNum++;
-            moves.push({ x, y, color: cell === "x" ? "#111" : "#fff", num: moveNum });
-          }
-        }
+      for (const evt of gomokuTL) {
+        moveNum++;
+        const px = evt.position?.[0] ?? evt.x ?? 0;
+        const py = evt.position?.[1] ?? evt.y ?? 0;
+        const isBlack = evt.color === 1 || evt.color === "black" || evt.color === "x";
+        board[`${px}_${py}`] = { color: isBlack ? "#111" : "#fff", num: moveNum };
       }
-      for (const m of moves) {
-        const cx = pad + m.x * CELL_G, cy = pad + m.y * CELL_G, r = CELL_G * 0.42;
-        // 阴影
+
+      // 渲染棋子
+      for (const [key, stone] of Object.entries(board)) {
+        const [sx, sy] = key.split("_").map(Number);
+        const cx = pad + sx * CELL_G, cy = pad + sy * CELL_G, r = CELL_G * 0.42;
         ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath();
         ctx.arc(cx + 1.5, cy + 1.5, r, 0, Math.PI * 2); ctx.fill();
-        // 棋子
         const grad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
-        grad.addColorStop(0, m.color === "#111" ? "#555" : "#fff");
-        grad.addColorStop(1, m.color);
+        grad.addColorStop(0, stone.color === "#111" ? "#555" : "#fff");
+        grad.addColorStop(1, stone.color);
         ctx.fillStyle = grad; ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-        // 手数
-        if (m.num <= 99) {
-          ctx.fillStyle = m.color === "#111" ? "#fff" : "#111";
+        if (stone.num <= 99) {
+          ctx.fillStyle = stone.color === "#111" ? "#fff" : "#111";
           ctx.font = `bold ${Math.max(8, CELL_G * 0.4)}px sans-serif`;
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(String(m.num), cx, cy);
+          ctx.fillText(String(stone.num), cx, cy);
         }
       }
-      // 最后落子标记
-      if (moves.length > 0) {
-        const last = moves[moves.length - 1];
-        const lx = pad + last.x * CELL_G, ly = pad + last.y * CELL_G;
+      // 最后一手黄圈标记
+      const lastEvt = gomokuTL[gomokuTL.length - 1];
+      if (lastEvt) {
+        const lx = pad + (lastEvt.position?.[0] ?? lastEvt.x ?? 0) * CELL_G;
+        const ly = pad + (lastEvt.position?.[1] ?? lastEvt.y ?? 0) * CELL_G;
         ctx.strokeStyle = "#ff0"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(lx, ly, CELL_G * 0.45, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+
+      // 🔥 结束提示
+      const endEvents = (replay.timeline || []).filter((t: any) => (t.event === "win" || t.event === "draw") && t.frame > frame - 40 && t.frame <= frame);
+      endEvents.forEach((evt: any, idx: number) => {
+        const age = frame - evt.frame;
+        const alpha = Math.max(0, 1 - age / 40);
+        const isDraw = evt.event === "draw";
+        const winnerName = isDraw ? "" : (evt.agentId === (replay.participants?.agentA?.id) ? (replay.participants?.agentA?.name || "蓝方") : (replay.participants?.agentB?.name || "红方"));
+        const text = isDraw ? "🤝 平局!" : `🏆 ${winnerName} 获胜!`;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = "bold 30px sans-serif";
+        const tw = ctx.measureText(text).width;
+        const tx = canvas.width / 2 - tw / 2;
+        const ty = canvas.height / 2 - 30 - age * 2;
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+        ctx.fillRect(tx - 14, ty - 26, tw + 28, 46);
+        ctx.fillStyle = isDraw ? "#fbbf24" : "#4ade80";
+        ctx.shadowColor = isDraw ? "#f59e0b" : "#22c55e";
+        ctx.shadowBlur = 14;
+        ctx.textAlign = "center";
+        ctx.fillText(text, canvas.width / 2, ty + 10);
+        ctx.textAlign = "start";
+        ctx.shadowBlur = 0;
+        ctx.restore();
+      });
+
+      // 进度条
+      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(0, canvas.height - 4, canvas.width, 4);
+      const maxF = replay.durationFrames || (gomokuTL.length > 0 ? gomokuTL[gomokuTL.length - 1]?.frame || 50 : 50);
+      ctx.fillStyle = "#6366f1"; ctx.fillRect(0, canvas.height - 4, (frame / maxF) * canvas.width, 4);
     }
 
     // ============ 💣 炸弹人渲染 ============
@@ -372,11 +397,16 @@ export default function ReplayViewer() {
       tank_move: "🏃 移动", tank_turn: "🔄 转向",
       tank_killed: "💀 击杀", tank_respawned: "♻️ 重生",
       stone_placed: "♟️ 落子", player_move: "🏃 移动",
+      move: "♟️ 落子", win: "🏆 获胜", draw: "🤝 平局",
+      invalid_move: "❌ 无效落子", crash: "💥 崩溃",
     };
     const isTankBattle = replay.game === "tank_battle";
+    const isGomoku = replay.game === "gomoku";
+    const isPVE = replay.participants?.agentB?.id === "00000000-0000-0000-0000-000000000000";
+    const hasPlayback = isTankBattle || isGomoku;
     const dirLabel: Record<string, string> = { up: "↑", down: "↓", left: "←", right: "→" };
     const nameA = replay.participants?.agentA?.name || "蓝方";
-    const nameB = replay.participants?.agentB?.name || "红方";
+    const nameB = isPVE ? (replay.participants?.agentB?.name || "NPC") : (replay.participants?.agentB?.name || "红方");
     const idA = replay.participants?.agentA?.id || "";
     const idB = replay.participants?.agentB?.id || "";
     const currentSnap = replay.snapshots?.filter((s: any) => s.frame <= frame).pop();
@@ -435,6 +465,8 @@ export default function ReplayViewer() {
                     {t.event === "star_spawned" && t.owner && <span className={t.owner === "A" ? "text-blue-400" : "text-red-400"}> {t.owner}方星 [{t.position?.[0]},{t.position?.[1]}]</span>}
                 {t.event === "tank_killed" && <span className="text-red-400 text-[9px]"> 剩余❤️:{t.killerLife}|💔:{t.loserLife}</span>}
                 {t.event === "tank_respawned" && <span className="text-green-400 text-[9px]"> ❤️剩{t.remainingLife}</span>}
+                {(t.event === "move" || t.event === "stone_placed") && <span className="text-gray-400 text-[9px]"> [{t.position?.[0]},{t.position?.[1]}] {t.color === 1 || t.color === "black" ? "⚫" : "⚪"}</span>}
+                {t.event === "win" && <span className="text-yellow-400"> 🏆</span>}
                   </>
                 )}
               </div>
@@ -447,16 +479,18 @@ export default function ReplayViewer() {
           <div className="flex items-center gap-2 mb-2 text-xs">
             <span className="text-blue-400 font-bold">{nameA}</span>
             {isTankBattle && <span className="text-yellow-400">{"⭐".repeat(lifeA)}</span>}
+            {isGomoku && <span className="text-gray-500 text-[10px] ml-1">⚫先手</span>}
             <span className="text-gray-500">vs</span>
             <span className="text-red-400 font-bold">{nameB}</span>
             {isTankBattle && <span className="text-yellow-400">{"⭐".repeat(lifeB)}</span>}
+            {isGomoku && <span className="text-gray-500 text-[10px] ml-1">⚪后手</span>}
             <span className="text-gray-500 px-1.5 py-0.5 rounded bg-white/5 text-[10px]">
-              {replay.game === "tank_battle" ? "🎯 坦克大战" : replay.game === "gomoku" ? "♟️ 五子棋" : replay.game === "bomberman" ? "💣 炸弹人" : replay.game || "🎮"}
+              {isPVE ? `🏰 PVE · ${nameB}` : isTankBattle ? "🎯 坦克大战" : isGomoku ? "♟️ 五子棋" : replay.game === "bomberman" ? "💣 炸弹人" : replay.game || "🎮"}
             </span>
-            {isTankBattle && <span className="ml-auto text-gray-500">F {frame}/{replay.durationFrames||300}</span>}
+            {hasPlayback && <span className="ml-auto text-gray-500">F {frame}/{replay.durationFrames||300}</span>}
           </div>
           <canvas ref={canvasRef} className="w-full rounded-lg border border-white/10 shadow-2xl" />
-          {isTankBattle && (
+          {hasPlayback && (
           <div className="flex items-center gap-2 mt-2 p-2 bg-white/5 rounded-lg">
             <button onClick={() => setFrame(0)} className="text-gray-400 hover:text-white p-1"><SkipBack className="w-3 h-3"/></button>
             <button onClick={() => setPlaying(!playing)} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs py-1 px-3 font-bold">{playing ? "⏸" : "▶"}</button>
@@ -486,11 +520,34 @@ export default function ReplayViewer() {
               </div>
             </div>
           ))
-          ) : (
+          ) : isGomoku ? (() => {
+            // 五子棋统计：从timeline计算双方落子数
+            const tl = replay.timeline || [];
+            const movesA = tl.filter((t: any) => (t.event === "move" || t.event === "stone_placed") && t.agentId === idA).length;
+            const movesB = tl.filter((t: any) => (t.event === "move" || t.event === "stone_placed") && t.agentId === idB).length;
+            const totalMoves = movesA + movesB;
+            const winner = replay.result?.winner;
+            const resultA = winner === null ? "draw" : winner === idA ? "win" : "loss";
+            const resultB = winner === null ? "draw" : winner === idB ? "win" : "loss";
+            const gomokuStats = [
+              { label: nameA, color: "text-blue-400", moves: movesA, result: resultA },
+              { label: nameB, color: "text-red-400", moves: movesB, result: resultB },
+            ];
+            return gomokuStats.map(({label, color, moves, result}) => (
+              <div key={label} className="bg-white/5 rounded-lg p-2.5">
+                <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>
+                <div className="grid grid-cols-2 gap-1 text-[10px]">
+                  <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-white">{moves}</div><div className="text-gray-500">落子</div></div>
+                  <div className="bg-black/20 rounded p-1.5 text-center"><div className={`font-bold ${result === "win" ? "text-green-400" : result === "loss" ? "text-red-400" : "text-gray-400"}`}>{result === "win" ? "🏆 胜" : result === "loss" ? "💀 负" : "🤝 平"}</div><div className="text-gray-500">结果</div></div>
+                  <div className="bg-black/20 rounded p-1.5 text-center col-span-2"><div className="font-bold text-purple-400">{totalMoves}</div><div className="text-gray-500">总手数</div></div>
+                </div>
+              </div>
+            ));
+          })() : (
           [{label:nameA,color:"text-blue-400"},{label:nameB,color:"text-red-400"}].map(({label,color}) => (
             <div key={label} className="bg-white/5 rounded-lg p-2.5">
               <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>
-              <div className="text-[10px] text-gray-500 text-center py-2">棋类对战统计</div>
+              <div className="text-[10px] text-gray-500 text-center py-2">无详细统计</div>
             </div>
           ))
           )}

@@ -5,6 +5,7 @@
  */
 
 import { FastifyInstance } from "fastify";
+import { v4 as uuidv4 } from "uuid";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
@@ -613,11 +614,23 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       // 🔥 高层数增加战斗时长
       const maxFrames = r.current_level <= 3 ? 400 : r.current_level <= 7 ? 500 : 600;
 
+      const NPC_UUID = "00000000-0000-0000-0000-000000000000";
+      const battleSeed = Date.now();
       const replay = await runTankBattle({
-        game: "tank_battle", mapSeed: Date.now(), maxFrames,
+        game: "tank_battle", mapSeed: battleSeed, maxFrames,
         tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: buffs.skill || "shield" },
-        tankB: { id: "npc", name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
+        tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
       });
+
+      // 🔥 存储回放到 matches 表
+      const agentVer = agent.rows[0].version_number || 0;
+      const pveMatchId = uuidv4();
+      const winnerId = replay.result.winner === NPC_UUID ? NPC_UUID : replay.result.winner;
+      await client.query(
+        `INSERT INTO matches (id, game, agent_a_id, agent_b_id, agent_a_version, agent_b_version, winner_id, result_reason, duration_frames, map_seed, replay_data)
+         VALUES ($1, 'pve', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [pveMatchId, agentId, NPC_UUID, agentVer, 0, winnerId, replay.result.reason || 'combat_kill', replay.durationFrames, battleSeed, JSON.stringify(replay)]
+      );
 
       if (replay.result.winner === agentId) {
         // 获胜 → 获得奖励（高层高回报）
@@ -732,10 +745,13 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
 
     const [result, totalRow] = await Promise.all([
       pool.query(
-        `SELECT id, agent_id, current_level, max_level, status, stars_collected, total_score,
-                items_collected, started_at, ended_at, checkpoint_level
-         FROM pve_runs WHERE agent_id = $1
-         ORDER BY started_at DESC LIMIT $2 OFFSET $3`,
+        `SELECT r.id, r.agent_id, r.current_level, r.max_level, r.status, r.stars_collected, r.total_score,
+                r.items_collected, r.started_at, r.ended_at, r.checkpoint_level,
+                (SELECT m.id FROM matches m WHERE m.agent_a_id = r.agent_id AND m.game = 'pve'
+                 AND m.played_at >= r.started_at AND m.played_at <= COALESCE(r.ended_at, NOW())
+                 ORDER BY m.played_at DESC LIMIT 1) as match_id
+         FROM pve_runs r WHERE r.agent_id = $1
+         ORDER BY r.started_at DESC LIMIT $2 OFFSET $3`,
         [id, limit, offset]
       ),
       pool.query("SELECT COUNT(*) FROM pve_runs WHERE agent_id = $1", [id]),
@@ -748,11 +764,12 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       total: parseInt(totalRow.rows[0].count),
       runs: result.rows.map((r: any) => ({
         id: r.id,
+        matchId: r.match_id || null,
         game: "pve",
         playedAt: r.started_at,
         level: r.current_level,
         maxLevel: r.max_level,
-        status: r.status, // active/died/retreated/completed
+        status: r.status,
         stars: r.stars_collected,
         score: r.total_score,
         boss: getNPC(r.current_level),
