@@ -27,6 +27,12 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     const period = query.period || "weekly";
     const game = query.game || null;
     const limit = Math.min(parseInt(query.limit) || 20, 100);
+    const offset = parseInt(query.offset) || 0;
+    // 总数
+    const totalSql = `SELECT COUNT(*) FROM agents WHERE status IN ('active','initializing') ${game ? "AND game = $1" : ""}`;
+    const totalParams: any[] = game ? [game] : [];
+    const totalResult = await pool.query(totalSql, totalParams);
+    const total = parseInt(totalResult.rows[0].count);
 
     let sql = "";
     const params: any[] = [];
@@ -42,7 +48,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  FROM agents a
                  LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '1 day'
                  WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
-                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1}`;
+                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         } else if (period === "weekly") {
           sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
                         a.current_version, a.llm_provider, a.llm_model, ${winRateExpr} as win_rate,
@@ -50,16 +56,17 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  FROM agents a
                  LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '7 days'
                  WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
-                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1}`;
+                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         } else {
           sql = `SELECT id, name, game, elo, rank_tier, wins, losses, draws,
                         current_version, llm_provider, llm_model,
                         CASE WHEN wins + losses + draws > 0 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1) ELSE 0 END as win_rate
                  FROM agents WHERE status IN ('active','initializing')
-                 ${game ? "AND game = $1" : ""} ORDER BY elo DESC LIMIT $${game ? 2 : 1}`;
+                 ${game ? "AND game = $1" : ""} ORDER BY elo DESC LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         }
         if (game) params.push(game);
         params.push(limit);
+        params.push(offset);
         break;
       }
 
@@ -84,9 +91,10 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           WHERE a.status = 'active'
           ${game ? "AND a.game = $1" : ""}
           ORDER BY evolution_speed DESC NULLS LAST
-          LIMIT $${game ? 2 : 1}`;
+          LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         if (game) params.push(game);
         params.push(limit);
+        params.push(offset);
         break;
 
       case "iteration_count":
@@ -101,9 +109,10 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           ${game ? "AND a.game = $1" : ""}
           GROUP BY a.id
           ORDER BY iteration_count DESC
-          LIMIT $${game ? 2 : 1}`;
+          LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         if (game) params.push(game);
         params.push(limit);
+        params.push(offset);
         break;
 
       case "win_rate":
@@ -115,9 +124,10 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           WHERE status = 'active' AND (wins + losses + draws) >= 10
           ${game ? "AND game = $1" : ""}
           ORDER BY win_rate DESC
-          LIMIT $${game ? 2 : 1}`;
+          LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         if (game) params.push(game);
         params.push(limit);
+        params.push(offset);
         break;
 
       case "model":
@@ -156,22 +166,25 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           ${game ? "WHERE game = $1" : ""}
           GROUP BY provider, model_name
           ORDER BY avg_elo DESC NULLS LAST
-          LIMIT $${game ? 2 : 1}`;
+          LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         if (game) params.push(game);
         params.push(limit);
+        params.push(offset);
         break;
 
       default:
         sql = `
           SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version
           FROM agents WHERE status = 'active'
-          ORDER BY elo DESC LIMIT $1`;
+          ORDER BY elo DESC LIMIT $1 OFFSET $2`;
         params.push(limit);
+        params.push(offset);
     }
 
     const result = await pool.query(sql, params);
 
     return {
+      total,
       type,
       period,
       game: game || "all",

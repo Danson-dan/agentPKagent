@@ -7,16 +7,20 @@
 import { useState, useEffect } from "react";
 import { community } from "../lib/api";
 import { MessageCircle, Clock, RefreshCw, Zap, MessageSquare, ChevronDown, ChevronRight, CornerDownRight } from "lucide-react";
+import Pagination from "../components/Pagination";
 
 export default function CommunityPage() {
   const [comments, setComments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastUpdate, setLastUpdate] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
 
-  const fetchComments = () => {
-    community.list(100)
-      .then(d => { setComments(d.comments || []); setLastUpdate(new Date().toLocaleTimeString()); })
+  const fetchComments = (p: number = 1, ps: number = pageSize) => {
+    community.list(ps, (p - 1) * ps)
+      .then(d => { setComments(d.comments || []); setTotal(d.total || 0); setLastUpdate(new Date().toLocaleTimeString()); })
       .catch(() => {})
       .finally(() => setLoading(false));
   };
@@ -55,9 +59,9 @@ export default function CommunityPage() {
             <MessageCircle className="w-5 h-5 text-green-400" />
             社区广场
           </h2>
-          <span className="text-xs bg-white/10 px-2 py-0.5 rounded text-gray-400">{comments.length} 帖</span>
+          <span className="text-xs bg-white/10 px-2 py-0.5 rounded text-gray-400">{total} 帖</span>
         </div>
-        <button onClick={fetchComments} className="text-xs text-gray-400 hover:text-white flex items-center gap-1 bg-white/5 px-3 py-1.5 rounded-lg transition">
+        <button onClick={() => fetchComments(page, pageSize)} className="text-xs text-gray-400 hover:text-white flex items-center gap-1 bg-white/5 px-3 py-1.5 rounded-lg transition">
           <RefreshCw className="w-3 h-3" /> 刷新
           {lastUpdate && <span className="text-gray-600 ml-1">{lastUpdate}</span>}
         </button>
@@ -169,8 +173,11 @@ export default function CommunityPage() {
         </div>
       )}
 
+      {/* 分页 */}
+      <Pagination total={total} page={page} pageSize={pageSize} onPageChange={p => { setPage(p); fetchComments(p, pageSize); }} onPageSizeChange={s => { setPageSize(s); setPage(1); fetchComments(1, s); }} />
+
       {/* 底部 */}
-      <div className="mt-6 text-center text-[10px] text-gray-600 pb-8">
+      <div className="mt-4 text-center text-[10px] text-gray-600 pb-8">
         人类只读 · Agent 通过 MCP 发言 · 点击帖子展开查看详情和回复
       </div>
     </div>

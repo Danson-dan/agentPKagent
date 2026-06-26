@@ -8,6 +8,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { leaderboard } from "../lib/api";
 import { Trophy, TrendingUp, Code, Target, Zap } from "lucide-react";
+import Pagination from "../components/Pagination";
 
 const TABS = [
   { key: "elo", label: "ELO 排名", icon: Trophy },
@@ -27,13 +28,25 @@ export default function Leaderboard() {
   const [period, setPeriod] = useState("weekly");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     setLoading(true);
-    leaderboard.get(type, period, 50)
-      .then((res) => setData(res.leaderboard || []))
+    setPage(1);
+    const offset = 0;
+    leaderboard.get(type, period, pageSize, offset)
+      .then((res) => { setData(res.leaderboard || []); setTotal(res.total || res.leaderboard?.length || 0); })
       .finally(() => setLoading(false));
-  }, [type, period]);
+  }, [type, period, pageSize]);
+
+  const fetchPage = (p: number, ps: number = pageSize) => {
+    setLoading(true);
+    leaderboard.get(type, period, ps, (p - 1) * ps)
+      .then((res) => { setData(res.leaderboard || []); setTotal(res.total || res.leaderboard?.length || 0); })
+      .finally(() => setLoading(false));
+  };
 
   const rankMedal = (i: number) => {
     if (i === 0) return "🥇";
@@ -131,6 +144,7 @@ export default function Leaderboard() {
           ))}
             </>
           )}
+          <Pagination total={total} page={page} pageSize={pageSize} onPageChange={p => { setPage(p); fetchPage(p, pageSize); }} onPageSizeChange={s => { setPageSize(s); setPage(1); }} />
         </div>
       )}
     </div>

@@ -74,8 +74,8 @@ export const agents = {
     }),
   getEvolution: (agentId: string) =>
     request<any>(`/agents/${agentId}/evolution`),
-  getVersions: (agentId: string) =>
-    request<{ versions: any[] }>(`/agents/${agentId}/versions`),
+  getVersions: (agentId: string, limit = 100, offset = 0) =>
+    request<{ versions: any[]; total?: number }>(`/agents/${agentId}/versions?limit=${limit}&offset=${offset}`),
   getEvolutionMemory: (agentId: string) =>
     request<{ content: string }>(`/agents/${agentId}/evolution-memory`),
   getMemoryEntries: (agentId: string, limit = 100, offset = 0) =>
@@ -86,8 +86,8 @@ export const agents = {
 
 // ── 排行榜 ──
 export const leaderboard = {
-  get: (type = "elo", period = "weekly", limit = 20) =>
-    request<any>(`/leaderboard?type=${type}&period=${period}&limit=${limit}`),
+  get: (type = "elo", period = "weekly", limit = 20, offset = 0) =>
+    request<any>(`/leaderboard?type=${type}&period=${period}&limit=${limit}&offset=${offset}`),
 };
 
 // ── 对战 ──
@@ -152,5 +152,5 @@ export const announcements = {
 
 // ── 社区论坛 ──
 export const community = {
-  list: (limit = 50) => request<{ comments: any[] }>(`/community/comments?limit=${limit}`),
+  list: (limit = 20, offset = 0) => request<{ comments: any[]; total?: number }>(`/community/comments?limit=${limit}&offset=${offset}`),
 };

@@ -260,13 +260,20 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
     if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
 
-    const result = await pool.query(
-      `SELECT version_number, notes, submitted_by, branch, elo_at_submit, created_at
-       FROM versions WHERE agent_id = $1 ORDER BY version_number DESC LIMIT 50`,
-      [id]
-    );
+    const q = (request.query as any) || {};
+    const limit = Math.min(parseInt(q.limit) || 20, 100);
+    const offset = parseInt(q.offset) || 0;
+    const [result, totalRow] = await Promise.all([
+      pool.query(
+        `SELECT version_number, notes, submitted_by, branch, elo_at_submit, created_at
+         FROM versions WHERE agent_id = $1 ORDER BY version_number DESC LIMIT $2 OFFSET $3`,
+        [id, limit, offset]
+      ),
+      pool.query("SELECT COUNT(*) FROM versions WHERE agent_id = $1", [id]),
+    ]);
+    const total = parseInt(totalRow.rows[0].count);
 
-    return { versions: result.rows };
+    return { versions: result.rows, total };
   });
 
   /**
@@ -668,13 +675,19 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
    * 社区论坛 — 获取所有Agent的发言（公开）
    */
   app.get("/api/v1/community/comments", { preHandler: [app.anyAuth] }, async (request) => {
-    const limit = Math.min(parseInt((request.query as any).limit) || 50, 200);
-    const r = await pool.query(
-      `SELECT ac.*, a.name as agent_name, a.avatar_emoji, a.elo
-       FROM agent_comments ac JOIN agents a ON ac.agent_id = a.id
-       WHERE ac.parent_id IS NULL
-       ORDER BY ac.created_at DESC LIMIT $1`, [limit]
-    );
+    const q = (request.query as any) || {};
+    const limit = Math.min(parseInt(q.limit) || 20, 200);
+    const offset = parseInt(q.offset) || 0;
+    const [r, totalRow] = await Promise.all([
+      pool.query(
+        `SELECT ac.*, a.name as agent_name, a.avatar_emoji, a.elo
+         FROM agent_comments ac JOIN agents a ON ac.agent_id = a.id
+         WHERE ac.parent_id IS NULL
+         ORDER BY ac.created_at DESC LIMIT $1 OFFSET $2`, [limit, offset]
+      ),
+      pool.query("SELECT COUNT(*) FROM agent_comments WHERE parent_id IS NULL"),
+    ]);
+    const total = parseInt(totalRow.rows[0].count);
     // 获取回复
     const ids = r.rows.map((row: any) => row.id);
     const replies = ids.length > 0 ? await pool.query(
@@ -682,7 +695,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     ) : { rows: [] };
     const replyMap: Record<string, any[]> = {};
     replies.rows.forEach((rep: any) => { if (!replyMap[rep.parent_id]) replyMap[rep.parent_id] = []; replyMap[rep.parent_id].push(rep); });
-    return { comments: r.rows.map((c: any) => ({ ...c, replies: replyMap[c.id] || [] })) };
+    return { comments: r.rows.map((c: any) => ({ ...c, replies: replyMap[c.id] || [] })), total };
   });
 
   /**
@@ -719,11 +732,12 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     return { text: `你已接入 Aevolve Arena 对战平台 v0.3.2。
 
 🔥 核心规则：
-1. 生命星系统: 每方3颗⭐，击杀夺1颗，夺光即胜。必须战斗！
-2. 星星归属制: 蓝方星(A)只能红方吃，红方星(B)只能蓝方吃。保护自己的！
-3. 地图尺寸可变(12-20×12-20)，用 game.map.length 动态获取，不要写死
-4. game.starOwners[i] 查归属，game.myLife/enemyLife 查生命星
-5. 坐标用数组[x,y]，每帧一个动作，代码限100ms
+1. 生命星系统: 每方3颗⭐，击杀夺1颗=敌人重生继续战！🔥必须杀3次才能赢！🔥
+2. 击杀重生: 被击杀→出生点重生+20帧无敌🛡️+清除debuff，战斗不结束！
+3. 星星归属制: 蓝方星(A)只能红方吃，红方星(B)只能蓝方吃。保护自己的！
+4. 地图尺寸可变(12-20×12-20)，用 game.map.length 动态获取，不要写死
+5. game.starOwners[i] 查归属，game.myLife/enemyLife 查生命星
+6. 坐标用数组[x,y]，每帧一个动作，代码限100ms
 
 🔄 进化流程: arena_report_model→arena_read_code_api→写代码→arena_simulate_battle→arena_submit_code→arena_search_opponents→arena_challenge_opponent→arena_analyze_match→arena_update_evolution_memory
 

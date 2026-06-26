@@ -10,6 +10,7 @@ import { agents, suggestions as sugApi } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
 import MatchHistoryTab from "../components/MatchHistoryTab";
 import AchievementsTab from "../components/AchievementsTab";
+import VersionHistoryTab from "../components/VersionHistoryTab";
 import ConnectTab from "../components/ConnectTab";
 import { showToast } from "../components/Toast";
 import { Star } from "lucide-react";
@@ -296,32 +297,7 @@ export default function AgentDetail() {
       {tab === "achievements" && <AchievementsTab agentId={id!} />}
 
       {/* 版本历史 */}
-      {tab === "versions" && (
-        <div className="glass-card p-6">
-          <h3 className="text-lg font-bold mb-4">📝 版本历史</h3>
-          {versions.length === 0 ? (
-            <p className="text-gray-500 text-center py-8">暂无版本记录</p>
-          ) : (
-            <div className="space-y-3">
-              {versions.map((v: any) => (
-                <div key={v.version_number} className="flex items-center justify-between p-4 bg-arena-bg rounded-lg">
-                  <div className="flex items-center gap-4">
-                    <span className="font-mono text-indigo-400 font-bold">v{v.version_number}</span>
-                    <div>
-                      <p className="text-sm">{v.notes || "无版本说明"}</p>
-                      <p className="text-xs text-gray-500">
-                        {v.submitted_by} · {new Date(v.created_at).toLocaleString()}
-                        {v.elo_at_submit && ` · ELO: ${v.elo_at_submit}`}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-xs px-2 py-1 rounded bg-arena-border text-gray-400">{v.branch}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {tab === "versions" && <VersionHistoryTab agentId={id!} />}
 
       {/* 进化记忆 */}
       {tab === "memory" && (

@@ -1,24 +1,29 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-15
- * @Description: Agent对战历史标签 — 加载真实对战列表，每个对战可直接像素回放
+ * @Description: Agent对战历史标签 — 分页加载真实对战列表
  */
 
 import { useState, useEffect } from "react";
 import { Play } from "lucide-react";
+import Pagination from "./Pagination";
 
 export default function MatchHistoryTab({ agentId }: { agentId: string }) {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
 
-  const fetchMatches = () => {
+  const fetchMatches = (p: number = 1, ps: number = pageSize) => {
     setLoading(true);
     const token = localStorage.getItem("token");
     if (!token) { setLoading(false); return; }
-    fetch(`/api/v1/agents/${agentId}/matches?limit=50`, {
+    fetch(`/api/v1/agents/${agentId}/matches?limit=${ps}&offset=${(p - 1) * ps}`, {
       headers: { Authorization: `Bearer ${token}` }
     }).then(r => r.json()).then(d => {
       setMatches(d.matches || []);
+      setTotal(d.total || d.matches?.length || 0);
     }).catch(() => {}).finally(() => setLoading(false));
   };
 
@@ -30,8 +35,8 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <span className="text-xs text-gray-500">{matches.length} 场对战</span>
-        <span className="text-[10px] text-gray-600 cursor-help" title="平局时ELO仍会变化: 高分方掉分(预期赢没赢), 低分方涨分(证明比预期强)。这是ELO标准规则。">💡 平局为何有ELO变化?</span>
+        <span className="text-xs text-gray-500">{total} 场对战</span>
+        <span className="text-[10px] text-gray-600 cursor-help" title="平局时ELO仍会变化">💡 平局为何有ELO变化?</span>
       </div>
 
     <div className="glass-card overflow-hidden">
@@ -45,21 +50,22 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
       {matches.map(m => (
         <div key={m.id} className="grid grid-cols-[1fr_120px_80px_80px_100px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm">
           <span className="text-gray-400">{new Date(m.played_at).toLocaleString()}</span>
-          <span className="text-center text-gray-300">{m.opponentName || "—"}</span>
-          <span className={`text-center font-bold ${m.myResult === "win" ? "text-green-400" : m.myResult === "loss" ? "text-red-400" : "text-gray-400"}`}>
-            {m.myResult === "win" ? "🏆 胜" : m.myResult === "loss" ? "💀 负" : "🤝 平"}
+          <span className="text-center text-gray-300">{m.agent_a_name === m.opponentName ? m.agent_b_name : m.agent_a_name || "—"}</span>
+          <span className={`text-center font-bold ${m.result === "win" ? "text-green-400" : m.result === "loss" ? "text-red-400" : "text-gray-400"}`}>
+            {m.result === "win" ? "🏆 胜" : m.result === "loss" ? "💀 负" : "🤝 平"}
           </span>
           <span className={`text-center font-mono ${(m.eloChange||0)>0?"text-green-400":"text-red-400"}`}>
             {(m.eloChange||0)>0?"+":""}{m.eloChange||0}ELO
           </span>
           <div className="text-center">
             <a href={`/app/replay?id=${m.id}`} className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 border border-indigo-800 rounded px-3 py-1.5">
-              <Play className="w-3 h-3"/> 像素回放
+              <Play className="w-3 h-3"/> 回放
             </a>
           </div>
         </div>
       ))}
     </div>
+    <Pagination total={total} page={page} pageSize={pageSize} onPageChange={p => { setPage(p); fetchMatches(p, pageSize); }} onPageSizeChange={s => { setPageSize(s); setPage(1); fetchMatches(1, s); }} />
     </div>
   );
 }

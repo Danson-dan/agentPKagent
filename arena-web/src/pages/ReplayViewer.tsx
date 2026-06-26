@@ -189,6 +189,7 @@ export default function ReplayViewer() {
       skill_used: "⚡ 技能", agent_crash: "💀 崩溃", agent_error: "❌ 错误",
       speak: "💬", bomb_placed: "💣 放炸弹", explosion: "💥 爆炸",
       tank_move: "🏃 移动", tank_turn: "🔄 转向",
+      tank_killed: "💀 击杀", tank_respawned: "♻️ 重生",
     };
     const dirLabel: Record<string, string> = { up: "↑", down: "↓", left: "←", right: "→" };
     const nameA = replay.participants?.agentA?.name || "蓝方";
@@ -248,6 +249,8 @@ export default function ReplayViewer() {
                     {t.event === "bullet_hit" && <span className="text-red-400"> 💢</span>}
                     {t.event === "bullet_blocked" && <span className="text-blue-400"> 🛡️</span>}
                     {t.event === "star_spawned" && t.owner && <span className={t.owner === "A" ? "text-blue-400" : "text-red-400"}> {t.owner}方星 [{t.position?.[0]},{t.position?.[1]}]</span>}
+                {t.event === "tank_killed" && <span className="text-red-400 text-[9px]"> 剩余❤️:{t.killerLife}|💔:{t.loserLife}</span>}
+                {t.event === "tank_respawned" && <span className="text-green-400 text-[9px]"> ❤️剩{t.remainingLife}</span>}
                   </>
                 )}
               </div>

@@ -17,7 +17,7 @@ import {
   AgentStatistics, OpponentStrategySummary, MatchResultReason,
   EnemyInfo, TankRuntime, GameState,
 } from "./types";
-import { generateMap, generateStarPosition, isInBounds, isWalkable, isGrass, tileSpeedMultiplier, isTrapTile } from "./map-generator";
+import { generateMap, generateStarPosition, isInBounds, isWalkable, isGrass, isTrapTile } from "./map-generator";
 import {
   compileAgentCode, executeOnIdle,
   buildTankRuntime, buildEnemyInfo, buildGameState,
@@ -165,7 +165,7 @@ export class TankBattleMatch {
     this.codeB = null;
 
     // 🔥 兜底策略：Agent 代码崩溃时使用基础 AI，不直接判负
-    const fallbackFn = compileAgentCode(`function onIdle(me,enemy,game){var mx=me.tank.position[0],my=me.tank.position[1];if(enemy.tank){var ex=enemy.tank.position[0],ey=enemy.tank.position[1];var dx=ex-mx,dy=ey-my;if(Math.abs(dx)>Math.abs(dy)){if(dx>0&&me.tank.direction!=="right")me.turn("right");else if(dx<0&&me.tank.direction!=="left")me.turn("left")}else{if(dy>0&&me.tank.direction!=="down")me.turn("down");else if(dy<0&&me.tank.direction!=="up")me.turn("up")}if((dx>0&&me.tank.direction==="right")||(dx<0&&me.tank.direction==="left")||(dy>0&&me.tank.direction==="down")||(dy<0&&me.tank.direction==="up"))me.fire();return}if(game.star){var sx=game.star[0],sy=game.star[1];if(sx>mx&&me.tank.direction!=="right")me.turn("right");else if(sx<mx&&me.tank.direction!=="left")me.turn("left");else if(sy>my&&me.tank.direction!=="down")me.turn("down");else if(sy<my&&me.tank.direction!=="up")me.turn("up");me.go()}else{me.go()}}`);
+    const fallbackFn = compileAgentCode(`function onIdle(me,enemy,game){var st=me._state||{};me._state=st;if(!st.lastTurnFrame)st.lastTurnFrame=-10;var mx=me.tank.position[0],my=me.tank.position[1];if(enemy.tank){var ex=enemy.tank.position[0],ey=enemy.tank.position[1];var dx=ex-mx,dy=ey-my;var adx=Math.abs(dx),ady=Math.abs(dy);var turnCd=game.frame-st.lastTurnFrame<5;if(!turnCd){if(adx>=ady+1){if(dx>0&&me.tank.direction!=="right"){me.turn("right");st.lastTurnFrame=game.frame}else if(dx<0&&me.tank.direction!=="left"){me.turn("left");st.lastTurnFrame=game.frame}}else if(ady>=adx+1){if(dy>0&&me.tank.direction!=="down"){me.turn("down");st.lastTurnFrame=game.frame}else if(dy<0&&me.tank.direction!=="up"){me.turn("up");st.lastTurnFrame=game.frame}}}if((dx>0&&me.tank.direction==="right")||(dx<0&&me.tank.direction==="left")||(dy>0&&me.tank.direction==="down")||(dy<0&&me.tank.direction==="up")){me.fire()}else{me.go()}return}if(game.star){var sx=game.star[0],sy=game.star[1];var sdx=sx-mx,sdy=sy-my;if(Math.abs(sdx)>Math.abs(sdy)){if(sdx>0&&me.tank.direction!=="right")me.turn("right");else if(sdx<0&&me.tank.direction!=="left")me.turn("left")}else{if(sdy>0&&me.tank.direction!=="down")me.turn("down");else if(sdy<0&&me.tank.direction!=="up")me.turn("up")}me.go()}else{me.go()}}`);
 
     const compiledA = compileAgentCode(config.tankA.code);
     if (compiledA.success) {
@@ -478,9 +478,14 @@ export class TankBattleMatch {
    */
   private executeMove(tank: TankInstance, steps: number): void {
     const maxSteps = tank.status.boosted ? 2 : 1;
-    // 🔥 mud(泥沼)减速 — 0.5x速度
-    const speedMul = tileSpeedMultiplier(this.map, tank.position);
-    const actualSteps = Math.min(steps, Math.floor(maxSteps * speedMul));
+    // 🔥 mud(泥沼)减速 — 每2帧只能移动1次(坦克不会完全卡住)
+    const onMud = this.map.grid[tank.position[0]]?.[tank.position[1]] === "m";
+    let actualMoves = maxSteps;
+    if (onMud) {
+      // 按坦克ID+帧号取模: 每个坦克独立判定, 50%帧可移动
+      actualMoves = (this.frame + (tank.id.charCodeAt(0) || 0)) % 2 === 0 ? 0 : 1;
+    }
+    const actualSteps = Math.min(steps, actualMoves);
 
     for (let i = 0; i < actualSteps; i++) {
       const fromPos = [...tank.position];
@@ -674,7 +679,8 @@ export class TankBattleMatch {
             position: [...this.tankA.bullet.position],
           });
           this.tankA.bullet = null;
-          this.terminateMatch("A", "combat_kill", "战斗击杀");
+          this.tankA.shotsHit++;
+          this.handleKill("A", "B", "combat_kill");
           return;
         }
         this.tankA.bullet = null;
@@ -688,7 +694,7 @@ export class TankBattleMatch {
             this.tankB.effects.shield = undefined;
           } else {
             this.tankA.shotsHit++;
-            this.terminateMatch("A", "combat_kill", "战斗击杀");
+            this.handleKill("A", "B", "combat_kill");
           }
           this.tankA.bullet = null;
         }
@@ -715,7 +721,8 @@ export class TankBattleMatch {
             position: [...this.tankB.bullet.position],
           });
           this.tankB.bullet = null;
-          this.terminateMatch("B", "combat_kill", "战斗击杀");
+          this.tankB.shotsHit++;
+          this.handleKill("B", "A", "combat_kill");
           return;
         }
         this.tankB.bullet = null;
@@ -727,7 +734,7 @@ export class TankBattleMatch {
             this.tankA.effects.shield = undefined;
           } else {
             this.tankB.shotsHit++;
-            this.terminateMatch("B", "combat_kill", "战斗击杀");
+            this.handleKill("B", "A", "combat_kill");
           }
           this.tankB.bullet = null;
         }
@@ -753,11 +760,9 @@ export class TankBattleMatch {
               tank.status.shield = false;
               tank.effects.shield = undefined;
             } else {
-              this.terminateMatch(
-                tank.id === this.tankA.id ? "B" : "A",
-                "bomb_kill",
-                "炸弹击杀"
-              );
+              const loser = tank.id === this.tankA.id ? "A" : "B";
+              const winner = loser === "A" ? "B" : "A";
+              this.handleKill(winner, loser, "bomb_kill");
               return;
             }
           }
@@ -834,6 +839,49 @@ export class TankBattleMatch {
   }
 
   /**
+   * 🔥 击杀处理：夺1星+重生，不结束战斗（直到一方生命星全丢）
+   */
+  private handleKill(killerId: "A" | "B", loserId: "A" | "B", killType: string): void {
+    if (this.terminated) return;
+    const killer = killerId === "A" ? this.tankA : this.tankB;
+    const loser = loserId === "A" ? this.tankA : this.tankB;
+
+    // 夺星
+    loser.lifeStars = Math.max(0, loser.lifeStars - 1);
+    killer.lifeStars = Math.min(6, killer.lifeStars + 1);
+    killer.starsCollected += loser.starsCollected;
+    loser.starsCollected = 0;
+
+    this.recordTimeline("tank_killed", {
+      killer: killer.id, loser: loser.id,
+      killerLife: killer.lifeStars, loserLife: loser.lifeStars,
+    });
+
+    // 生命星全丢 → 真正结束
+    if (loser.lifeStars <= 0) {
+      this.terminateMatch(killerId, killType as any, "生命星全夺");
+      return;
+    }
+
+    // 🔥 重生：回到出生点，清除一切状态
+    const spawnPos = loserId === "A" ? [0, this.map.height - 1] as [number,number] : [this.map.width - 1, 0] as [number,number];
+    loser.position = [spawnPos[0], spawnPos[1]];
+    loser.hp = 1;
+    loser.bullet = null;
+    loser.bombs = [];
+    loser.status = { shield: false, cloak: false, frozen: false, stunned: false, poisoned: false, boosted: false, overloaded: false, fireLocked: false };
+    loser.effects = {};
+    // 🔥 短暂无敌护盾(防连续被杀)
+    loser.status.shield = true;
+    loser.effects.shield = { remainingFrames: 20 };
+
+    this.recordTimeline("tank_respawned", {
+      agent: loser.id, position: [...loser.position],
+      remainingLife: loser.lifeStars,
+    });
+  }
+
+  /**
    * 终止对局
    */
   private terminateMatch(winner: "A" | "B", reason: MatchResultReason, desc: string): void {
@@ -844,16 +892,7 @@ export class TankBattleMatch {
     const winnerTank = winner === "A" ? this.tankA : this.tankB;
     const loserTank = winner === "A" ? this.tankB : this.tankA;
 
-    // 🔥 击杀夺命：击杀者夺取对方1颗生命星
-    if (reason === "combat_kill" || reason === "bomb_kill") {
-      loserTank.lifeStars = Math.max(0, loserTank.lifeStars - 1);
-      winnerTank.lifeStars = Math.min(6, winnerTank.lifeStars + 1); // 最多6颗
-      // 也夺取收集的地图星星
-      if (loserTank.starsCollected > 0) {
-        winnerTank.starsCollected += loserTank.starsCollected;
-        loserTank.starsCollected = 0;
-      }
-    }
+    // 🔥 handleKill已处理生命星转移,此处不再重复
 
     this.result = {
       matchId: "",
