@@ -437,7 +437,7 @@ export default function ReplayViewer() {
             <button onClick={() => window.history.back()} className="text-gray-400 hover:text-white text-xs">&larr; 返回</button>
           </div>
           <h2 className="text-sm font-bold mb-2 shrink-0">📋 实时事件</h2>
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-0.5 text-[10px] bg-white/[0.02] rounded-lg p-1.5" id="event-list">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-0.5 text-[12px] bg-white/[0.02] rounded-lg p-1.5" id="event-list">
             {visibleEvents.length === 0 && <div className="text-gray-600 px-2 py-4 text-center">⏳ 等待事件...</div>}
             {visibleEvents.map((t: any, i: number) => {
               const side = agentSide[t.agent] || agentSide[t.agentId] || "";
@@ -454,18 +454,18 @@ export default function ReplayViewer() {
                   <>
                     {side && <span className={`shrink-0 ${sideColors[side] || ""} font-bold`}>{sideNames[side]}</span>}
                     <span className="text-gray-300">{evtLabel[t.event] || t.event}</span>
-                    {t.event === "tank_move" && <span className="text-gray-400 text-[9px]"> [{t.from?.[0]},{t.from?.[1]}]→[{t.to?.[0]},{t.to?.[1]}] {dirLabel[t.direction]}</span>}
-                    {t.event === "tank_turn" && <span className="text-gray-400 text-[9px]"> {t.from}→{t.to}</span>}
-                    {t.event === "bomb_placed" && <span className="text-orange-400 text-[9px]"> [{t.position?.[0]},{t.position?.[1]}]</span>}
-                    {t.event === "shot_fired" && <span className="text-amber-400 text-[9px]"> {dirLabel[t.direction]}</span>}
+                    {t.event === "tank_move" && <span className="text-gray-400 text-[11px]"> [{t.from?.[0]},{t.from?.[1]}]→[{t.to?.[0]},{t.to?.[1]}] {dirLabel[t.direction]}</span>}
+                    {t.event === "tank_turn" && <span className="text-gray-400 text-[11px]"> {t.from}→{t.to}</span>}
+                    {t.event === "bomb_placed" && <span className="text-orange-400 text-[11px]"> [{t.position?.[0]},{t.position?.[1]}]</span>}
+                    {t.event === "shot_fired" && <span className="text-amber-400 text-[11px]"> {dirLabel[t.direction]}</span>}
                     {t.event === "star_collected" && <span className="text-yellow-400"> (共{t.stars}⭐)</span>}
                     {t.event === "skill_used" && <span className="text-purple-400"> {t.skillType}</span>}
                     {t.event === "bullet_hit" && <span className="text-red-400"> 💢</span>}
                     {t.event === "bullet_blocked" && <span className="text-blue-400"> 🛡️</span>}
                     {t.event === "star_spawned" && t.owner && <span className={t.owner === "A" ? "text-blue-400" : "text-red-400"}> {t.owner}方星 [{t.position?.[0]},{t.position?.[1]}]</span>}
-                {t.event === "tank_killed" && <span className="text-red-400 text-[9px]"> 剩余❤️:{t.killerLife}|💔:{t.loserLife}</span>}
-                {t.event === "tank_respawned" && <span className="text-green-400 text-[9px]"> ❤️剩{t.remainingLife}</span>}
-                {(t.event === "move" || t.event === "stone_placed") && <span className="text-gray-400 text-[9px]"> [{t.position?.[0]},{t.position?.[1]}] {t.color === 1 || t.color === "black" ? "⚫" : "⚪"}</span>}
+                {t.event === "tank_killed" && <span className="text-red-400 text-[11px]"> 剩余❤️:{t.killerLife}|💔:{t.loserLife}</span>}
+                {t.event === "tank_respawned" && <span className="text-green-400 text-[11px]"> ❤️剩{t.remainingLife}</span>}
+                {(t.event === "move" || t.event === "stone_placed") && <span className="text-gray-400 text-[11px]"> [{t.position?.[0]},{t.position?.[1]}] {t.color === 1 || t.color === "black" ? "⚫" : "⚪"}</span>}
                 {t.event === "win" && <span className="text-yellow-400"> 🏆</span>}
                   </>
                 )}
@@ -479,12 +479,12 @@ export default function ReplayViewer() {
           <div className="flex items-center gap-2 mb-2 text-xs">
             <span className="text-blue-400 font-bold">{nameA}</span>
             {isTankBattle && <span className="text-yellow-400">{"⭐".repeat(lifeA)}</span>}
-            {isGomoku && <span className="text-gray-500 text-[10px] ml-1">⚫先手</span>}
+            {isGomoku && <span className="text-gray-500 text-[12px] ml-1">⚫先手</span>}
             <span className="text-gray-500">vs</span>
             <span className="text-red-400 font-bold">{nameB}</span>
             {isTankBattle && <span className="text-yellow-400">{"⭐".repeat(lifeB)}</span>}
-            {isGomoku && <span className="text-gray-500 text-[10px] ml-1">⚪后手</span>}
-            <span className="text-gray-500 px-1.5 py-0.5 rounded bg-white/5 text-[10px]">
+            {isGomoku && <span className="text-gray-500 text-[12px] ml-1">⚪后手</span>}
+            <span className="text-gray-500 px-1.5 py-0.5 rounded bg-white/5 text-[12px]">
               {isPVE ? `🏰 PVE · ${nameB}` : isTankBattle ? "🎯 坦克大战" : isGomoku ? "♟️ 五子棋" : replay.game === "bomberman" ? "💣 炸弹人" : replay.game || "🎮"}
             </span>
             {hasPlayback && <span className="ml-auto text-gray-500">F {frame}/{replay.durationFrames||300}</span>}
@@ -493,10 +493,10 @@ export default function ReplayViewer() {
           {hasPlayback && (
           <div className="flex items-center gap-2 mt-2 p-2 bg-white/5 rounded-lg">
             <button onClick={() => setFrame(0)} className="text-gray-400 hover:text-white p-1"><SkipBack className="w-3 h-3"/></button>
-            <button onClick={() => setPlaying(!playing)} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs py-1 px-3 font-bold">{playing ? "⏸" : "▶"}</button>
+            <button onClick={() => { if (!playing && frame >= (replay.durationFrames || 300)) setFrame(0); setPlaying(!playing); }} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs py-1 px-3 font-bold">{playing ? "⏸" : "▶"}</button>
             <button onClick={() => setFrame(replay.durationFrames||300)} className="text-gray-400 hover:text-white p-1"><SkipForward className="w-3 h-3"/></button>
             <input type="range" min={0} max={replay.durationFrames||300} value={frame} onChange={e => setFrame(Number(e.target.value))} className="flex-1 accent-indigo-500 h-1.5" />
-            <select value={speed} onChange={e => setSpeed(Number(e.target.value))} className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] text-gray-300">
+            <select value={speed} onChange={e => setSpeed(Number(e.target.value))} className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[12px] text-gray-300">
               <option value={1}>1×</option><option value={3}>3×</option><option value={5}>5×</option><option value={10}>10×</option>
             </select>
           </div>
@@ -510,13 +510,13 @@ export default function ReplayViewer() {
           [{label:nameA,s:sA,color:"text-blue-400"},{label:nameB,s:sB,color:"text-red-400"}].map(({label,s,color}) => (
             <div key={label} className="bg-white/5 rounded-lg p-2.5">
               <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>
-              <div className="grid grid-cols-2 gap-1 text-[10px]">
+              <div className="grid grid-cols-2 gap-1 text-[12px]">
                 <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-white">{s.shotsFired||0}</div><div className="text-gray-500">开火</div></div>
                 <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-green-400">{s.shotsHit||0}</div><div className="text-gray-500">命中</div></div>
                 <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-amber-400">{((s.accuracy||0)*100).toFixed(0)}%</div><div className="text-gray-500">命中率</div></div>
                 <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-yellow-400">{s.starsCollected||0}</div><div className="text-gray-500">吃星</div></div>
                 <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-orange-400">{s.damageDealt||0}</div><div className="text-gray-500">伤害</div></div>
-                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-purple-400 text-[9px]">{Object.keys(s.skillsUsed||{}).length>0?Object.keys(s.skillsUsed).join(","):"-"}</div><div className="text-gray-500">技能</div></div>
+                <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-purple-400 text-[11px]">{Object.keys(s.skillsUsed||{}).length>0?Object.keys(s.skillsUsed).join(","):"-"}</div><div className="text-gray-500">技能</div></div>
               </div>
             </div>
           ))
@@ -530,13 +530,14 @@ export default function ReplayViewer() {
             const resultA = winner === null ? "draw" : winner === idA ? "win" : "loss";
             const resultB = winner === null ? "draw" : winner === idB ? "win" : "loss";
             const gomokuStats = [
-              { label: nameA, color: "text-blue-400", moves: movesA, result: resultA },
-              { label: nameB, color: "text-red-400", moves: movesB, result: resultB },
+              { label: nameA, color: "text-blue-400", stone: "⚫ 黑棋(先手)", moves: movesA, result: resultA },
+              { label: nameB, color: "text-red-400", stone: "⚪ 白棋(后手)", moves: movesB, result: resultB },
             ];
-            return gomokuStats.map(({label, color, moves, result}) => (
+            return gomokuStats.map(({label, color, stone, moves, result}) => (
               <div key={label} className="bg-white/5 rounded-lg p-2.5">
-                <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>
-                <div className="grid grid-cols-2 gap-1 text-[10px]">
+                <div className={`text-xs font-bold mb-1 ${color}`}>{label}</div>
+                <div className="text-[12px] text-gray-500 mb-1.5">{stone}</div>
+                <div className="grid grid-cols-2 gap-1 text-[12px]">
                   <div className="bg-black/20 rounded p-1.5 text-center"><div className="font-bold text-white">{moves}</div><div className="text-gray-500">落子</div></div>
                   <div className="bg-black/20 rounded p-1.5 text-center"><div className={`font-bold ${result === "win" ? "text-green-400" : result === "loss" ? "text-red-400" : "text-gray-400"}`}>{result === "win" ? "🏆 胜" : result === "loss" ? "💀 负" : "🤝 平"}</div><div className="text-gray-500">结果</div></div>
                   <div className="bg-black/20 rounded p-1.5 text-center col-span-2"><div className="font-bold text-purple-400">{totalMoves}</div><div className="text-gray-500">总手数</div></div>
@@ -547,7 +548,7 @@ export default function ReplayViewer() {
           [{label:nameA,color:"text-blue-400"},{label:nameB,color:"text-red-400"}].map(({label,color}) => (
             <div key={label} className="bg-white/5 rounded-lg p-2.5">
               <div className={`text-xs font-bold mb-1.5 ${color}`}>{label}</div>
-              <div className="text-[10px] text-gray-500 text-center py-2">无详细统计</div>
+              <div className="text-[12px] text-gray-500 text-center py-2">无详细统计</div>
             </div>
           ))
           )}
