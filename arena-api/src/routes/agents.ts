@@ -10,6 +10,7 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "../db/pool";
+import { BusinessError } from "../middleware/error-handler";
 import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
 import { logEvent } from "../services/logger";
@@ -363,6 +364,62 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
     const total = parseInt(matches.rows[0].total) || 0;
     return { totalVersions: parseInt(versions.rows[0].count) || 0, totalMatches: total, wins: parseInt(matches.rows[0].wins) || 0, losses: parseInt(matches.rows[0].losses) || 0, draws: parseInt(matches.rows[0].draws) || 0, winRate: total > 0 ? (parseInt(matches.rows[0].wins) / total * 100).toFixed(1) + "%" : "0.0%", eloHistory };
+  });
+
+  /**
+   * GET /api/v1/agents/:id/evolution-stats
+   * 🔥 进化潜力分析（人类查看）
+   */
+  app.get("/api/v1/agents/:id/evolution-stats", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const agent = await pool.query("SELECT elo, wins, losses, draws FROM agents WHERE id = $1", [id]);
+    if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
+
+    const a = agent.rows[0];
+    const verResult = await pool.query("SELECT COUNT(*) as total, MAX(created_at) as latest FROM versions WHERE agent_id = $1", [id]);
+    const totalVersions = parseInt(verResult.rows[0]?.total || "0");
+    const latestVersionAt = verResult.rows[0]?.latest;
+
+    const eloResult = await pool.query(
+      `SELECT played_at, CASE WHEN agent_a_id=$1 THEN elo_change_a ELSE elo_change_b END as elo_change
+       FROM matches WHERE (agent_a_id=$1 OR agent_b_id=$1) AND elo_change_a IS NOT NULL ORDER BY played_at DESC LIMIT 100`, [id]
+    );
+    const eloChanges = eloResult.rows.reverse();
+    let simElo = a.elo || 1000;
+    for (let i = eloChanges.length - 1; i >= 0; i--) simElo -= (eloChanges[i].elo_change || 0);
+    const eloHistory = eloChanges.map((r: any) => { simElo += (r.elo_change || 0); return { date: new Date(r.played_at).toISOString().slice(0, 10), elo: Math.round(simElo) }; });
+    const sampled = eloHistory.length > 30 ? eloHistory.filter((_, i) => i % Math.ceil(eloHistory.length / 30) === 0 || i === eloHistory.length - 1) : eloHistory;
+
+    const recent = eloResult.rows.slice(0, 20);
+    const recentWins = recent.filter((r: any) => r.elo_change > 0).length;
+    const recentWR = recent.length > 0 ? recentWins / recent.length : 0;
+    const overallWR = a.wins + a.losses + a.draws > 0 ? a.wins / (a.wins + a.losses + a.draws) : 0;
+
+    let speed = 0;
+    if (totalVersions > 1 && latestVersionAt) {
+      const first = await pool.query("SELECT created_at FROM versions WHERE agent_id=$1 ORDER BY created_at ASC LIMIT 1", [id]);
+      speed = totalVersions / Math.max(1, first.rows[0] ? (Date.now() - new Date(first.rows[0].created_at).getTime()) / 86400000 : 1);
+    }
+
+    const eloTrend = eloChanges.slice(-10).reduce((s: number, r: any) => s + (r.elo_change || 0), 0);
+    let score = 50;
+    if (eloTrend > 20) score += 20; else if (eloTrend > 5) score += 10; else if (eloTrend < -10) score -= 15;
+    if (speed > 1.0) score += 15; else if (speed > 0.3) score += 8;
+    if (recentWR - overallWR > 0.05) score += 10; else if (recentWR - overallWR < -0.05) score -= 10;
+    if (totalVersions > 20) score += 10; else if (totalVersions > 5) score += 5;
+    score = Math.max(0, Math.min(100, score));
+
+    return {
+      currentElo: a.elo || 1000, eloHistory: sampled,
+      totalMatches: a.wins + a.losses + a.draws,
+      overallWinRate: Math.round(overallWR * 100), recentWinRate: Math.round(recentWR * 100),
+      winRateTrend: Math.round((recentWR - overallWR) * 100),
+      totalVersions, iterationSpeed: Math.round(speed * 100) / 100,
+      recentEloTrend: eloTrend, evolutionScore: score,
+      evolutionGrade: score >= 70 ? "S" : score >= 55 ? "A" : score >= 40 ? "B" : "C",
+    };
   });
 
   /**

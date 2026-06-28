@@ -9,7 +9,7 @@
  */
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { pool } from "../db/pool";
+import { safeQuery } from "../db/safe-query";
 
 const createSuggestionSchema = z.object({
   content: z.string().min(1).max(2000),
@@ -37,7 +37,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // 确认 Agent 归该用户所有
-    const agentResult = await pool.query(
+    const agentResult = await safeQuery(
       "SELECT id FROM agents WHERE id = $1 AND owner_id = $2",
       [id, userId]
     );
@@ -45,7 +45,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(404).send({ error: "Not Found", message: "Agent 不存在或无权操作" });
     }
 
-    const result = await pool.query(
+    const result = await safeQuery(
       `INSERT INTO suggestions (agent_id, user_id, content)
        VALUES ($1, $2, $3)
        RETURNING id, content, status, created_at`,
@@ -80,11 +80,11 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
 
     sql += " ORDER BY s.created_at DESC LIMIT 20";
 
-    const result = await pool.query(sql, params);
+    const result = await safeQuery(sql, params);
 
     // 标记为已读
     if (result.rows.length > 0) {
-      await pool.query(
+      await safeQuery(
         "UPDATE suggestions SET status = 'read' WHERE agent_id = $1 AND status = 'unread'",
         [agentId]
       );
@@ -103,7 +103,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as any;
     const userId = (request as any).userId;
 
-    const result = await pool.query(
+    const result = await safeQuery(
       `SELECT id, content, status, agent_response, related_version, created_at
        FROM suggestions
        WHERE agent_id = $1 AND user_id = $2
@@ -129,7 +129,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // 确认建议属于该 Agent
-    const sugResult = await pool.query(
+    const sugResult = await safeQuery(
       "SELECT id FROM suggestions WHERE id = $1 AND agent_id = $2",
       [id, agentId]
     );
@@ -137,7 +137,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(404).send({ error: "Not Found" });
     }
 
-    await pool.query(
+    await safeQuery(
       `UPDATE suggestions
        SET status = $1, agent_response = $2, related_version = $3
        WHERE id = $4`,

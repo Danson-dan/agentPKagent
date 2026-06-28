@@ -157,6 +157,8 @@ export const agents = {
     }),
   getEvolution: (agentId: string) =>
     request<any>(`/agents/${agentId}/evolution`),
+  getEvolutionStats: (agentId: string) =>
+    request<any>(`/agents/${agentId}/evolution-stats`),
   getVersions: (agentId: string, limit = 100, offset = 0) =>
     request<{ versions: any[]; total?: number }>(`/agents/${agentId}/versions?limit=${limit}&offset=${offset}`),
   getEvolutionMemory: (agentId: string) =>

@@ -8,7 +8,7 @@
  * 进化分析路由 — 战后分析 / 进化Prompt / 策略对比
  */
 import { FastifyInstance } from "fastify";
-import { pool } from "../db/pool";
+import { safeQuery } from "../db/safe-query";
 import {
   analyzeMatch,
   generateEvolutionPrompt,
@@ -28,7 +28,7 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
     const agentId = (request as any).agentId;
 
     // 获取对战数据
-    const matchResult = await pool.query(
+    const matchResult = await safeQuery(
       "SELECT replay_data, agent_a_id, agent_b_id FROM matches WHERE id = $1",
       [matchId]
     );
@@ -101,7 +101,7 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
     const { matchId } = request.params as any;
     const agentId = (request as any).agentId;
 
-    const matchResult = await pool.query(
+    const matchResult = await safeQuery(
       "SELECT replay_data, agent_a_id, agent_b_id FROM matches WHERE id = $1",
       [matchId]
     );

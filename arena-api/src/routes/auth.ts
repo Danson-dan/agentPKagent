@@ -9,7 +9,7 @@
  */
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { pool } from "../db/pool";
+import { safeQuery } from "../db/safe-query";
 import bcrypt from "bcryptjs";
 import { logEvent } from "../services/logger";
 
@@ -41,7 +41,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const { username, email, password } = body.data;
 
     // 检查重复
-    const existing = await pool.query(
+    const existing = await safeQuery(
       "SELECT id FROM users WHERE email = $1 OR username = $2",
       [email, username]
     );
@@ -50,7 +50,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const result = await pool.query(
+    const result = await safeQuery(
       `INSERT INTO users (username, email, password_hash)
        VALUES ($1, $2, $3)
        RETURNING id, username, email, plan, created_at`,
@@ -85,7 +85,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const { email, password } = body.data;
 
-    const result = await pool.query(
+    const result = await safeQuery(
       "SELECT id, username, email, password_hash, plan FROM users WHERE email = $1",
       [email]
     );
@@ -121,7 +121,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/auth/me", {
     preHandler: [app.authenticate],
   }, async (request) => {
-    const result = await pool.query(
+    const result = await safeQuery(
       `SELECT id, username, email, avatar_url, plan, role, token_balance, created_at
        FROM users WHERE id = $1`,
       [(request as any).userId]
@@ -134,7 +134,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const user = result.rows[0];
 
     // 统计 Agent 数量
-    const agentCount = await pool.query(
+    const agentCount = await safeQuery(
       "SELECT COUNT(*) FROM agents WHERE owner_id = $1",
       [user.id]
     );

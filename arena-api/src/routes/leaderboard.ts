@@ -8,7 +8,7 @@
  * 排行榜路由
  */
 import { FastifyInstance } from "fastify";
-import { pool } from "../db/pool";
+import { safeQuery } from "../db/safe-query";
 
 export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
   /**
@@ -31,7 +31,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     // 总数
     const totalSql = `SELECT COUNT(*) FROM agents WHERE status IN ('active','initializing') ${game ? "AND game = $1" : ""}`;
     const totalParams: any[] = game ? [game] : [];
-    const totalResult = await pool.query(totalSql, totalParams);
+    const totalResult = await safeQuery(totalSql, totalParams);
     const total = parseInt(totalResult.rows[0].count);
 
     let sql = "";
@@ -181,7 +181,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
         params.push(offset);
     }
 
-    const result = await pool.query(sql, params);
+    const result = await safeQuery(sql, params);
 
     return {
       total,
@@ -200,7 +200,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.agentAuth],
   }, async (request) => {
     // 复用上级逻辑
-    const result = await pool.query(
+    const result = await safeQuery(
       `SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version,
               CASE WHEN wins + losses + draws > 0
                 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
@@ -229,11 +229,11 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     const limit = Math.min(parseInt(query.limit) || 20, 50);
 
     // 获取自己的 ELO
-    const myResult = await pool.query("SELECT elo, game FROM agents WHERE id = $1", [agentId]);
+    const myResult = await safeQuery("SELECT elo, game FROM agents WHERE id = $1", [agentId]);
     const myElo = myResult.rows[0]?.elo || 1000;
     const myGame = myResult.rows[0]?.game;
 
-    const result = await pool.query(
+    const result = await safeQuery(
       `SELECT id, name, elo, rank_tier, current_version, wins, losses, draws,
               CASE WHEN wins + losses + draws > 0
                 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)

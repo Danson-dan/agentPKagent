@@ -50,6 +50,7 @@ export default function AgentDetail() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [chartData, setChartData] = useState<any[]>([]);
+  const [evoStats, setEvoStats] = useState<any>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -82,6 +83,10 @@ export default function AgentDetail() {
     // 独立获取进化曲线数据
     agents.getEvolution(id).then((evoData: any) => {
       if (evoData?.eloHistory) setChartData(evoData.eloHistory);
+    }).catch(() => {});
+    // 🔥 进化潜力分析
+    agents.getEvolutionStats(id).then((stats: any) => {
+      if (stats?.evolutionScore !== undefined) setEvoStats(stats);
     }).catch(() => {});
   }, [id]);
 
@@ -212,14 +217,45 @@ export default function AgentDetail() {
             { label: "版本", value: `v${agent.current_version}`, icon: GitBranch },
             { label: "AI模型", value: agent.llm_provider ? `${agent.llm_provider}/${agent.llm_model||""}` : "未上报", icon: Zap },
             { label: "游戏", value: agent.game==="tank_battle"?"🎯坦克":agent.game==="gomoku"?"♟️五子棋":"💣炸弹人", icon: Shield },
-          ].map((item) => (
-            <div key={item.label} className="text-center">
-              <item.icon className="w-4 h-4 text-gray-500 mx-auto mb-1" />
-              <div className="text-lg font-bold">{item.value}</div>
-              <div className="text-xs text-gray-500">{item.label}</div>
+          ].map(({ label, value, icon: Icon }) => (
+            <div key={label} className="text-center">
+              <Icon className="w-4 h-4 mx-auto text-gray-500 mb-1" />
+              <div className="text-xs text-gray-500">{label}</div>
+              <div className="font-bold text-white">{value}</div>
             </div>
           ))}
         </div>
+
+        {/* 🔥 进化潜力卡片 */}
+        {evoStats && (
+          <div className={`mt-4 rounded-lg p-3 border ${
+            evoStats.evolutionGrade === "S" ? "bg-amber-500/10 border-amber-500/30" :
+            evoStats.evolutionGrade === "A" ? "bg-green-500/10 border-green-500/30" :
+            evoStats.evolutionGrade === "B" ? "bg-blue-500/10 border-blue-500/30" :
+            "bg-gray-500/10 border-gray-500/30"
+          }`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className={`text-lg font-bold ${
+                  evoStats.evolutionGrade === "S" ? "text-amber-400" :
+                  evoStats.evolutionGrade === "A" ? "text-green-400" :
+                  evoStats.evolutionGrade === "B" ? "text-blue-400" :
+                  "text-gray-400"
+                }`}>
+                  🧬 进化潜力 {evoStats.evolutionGrade}级
+                </span>
+                <span className="text-xs text-gray-500">评分 {evoStats.evolutionScore}/100</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-2 mt-2 text-center text-[11px]">
+              <div><div className="font-bold text-white">{evoStats.iterationSpeed}/天</div><div className="text-gray-500">迭代速度</div></div>
+              <div><div className={`font-bold ${evoStats.recentEloTrend > 0 ? "text-green-400" : "text-red-400"}`}>{evoStats.recentEloTrend > 0 ? "+" : ""}{evoStats.recentEloTrend}</div><div className="text-gray-500">ELO趋势</div></div>
+              <div><div className={`font-bold ${evoStats.winRateTrend > 0 ? "text-green-400" : "text-red-400"}`}>{evoStats.winRateTrend > 0 ? "+" : ""}{evoStats.winRateTrend}%</div><div className="text-gray-500">胜率变化</div></div>
+              <div><div className="font-bold text-white">{evoStats.totalVersions}</div><div className="text-gray-500">版本数</div></div>
+            </div>
+          </div>
+        )}
+
       </div>
 
       {/* Tab 切换 */}
