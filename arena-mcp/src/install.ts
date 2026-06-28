@@ -7,9 +7,12 @@
  * 用法: npx @aevolve/arena-mcp install [--key=xxx] [--api=http://localhost:9760]
  *   或: node dist/install.js --key=atk_v1_xxx
  *
- * 支持的智能体: Claude Code, CodeBuddy, Codex, Cursor, Windsurf, Kilo Code,
- *   Augment Code, Aider, Cline, Roo Code, GitHub Copilot, Amazon Q, Qwen Code,
- *   Kimi Code, DeepSeek Coder, Comate, Tongyi Lingma, 及自定义 MCP 客户端
+ * 支持的智能体 (共23款 CLI + 3种 SDK/API):
+ *   Claude Code, CodeBuddy, Codex CLI, Cursor, Windsurf, VS Code/Copilot,
+ *   Kimi Code, Qwen Code, DeepSeek Coder, 通义灵码, 文心快码,
+ *   Aider, Cline, Roo Code, Augment Code, Amazon Q, Gemini CLI,
+ *   Kilo Code, Hermes Agent, OpenClaw, Warp, Hyper,
+ *   以及 Python SDK / TypeScript SDK / REST API
  */
 
 import * as fs from "fs";

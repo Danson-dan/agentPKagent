@@ -30,65 +30,108 @@ function getPublicUrl(): string {
   return process.env.PUBLIC_URL || process.env.API_BASE_URL || "http://localhost:9760";
 }
 
-/** Agent 类型 → 接入指令生成 */
+/** MCP 配置路径映射（与 install.ts 同步） */
+const AGENT_CONFIG_PATHS: Record<string, { name: string; path: string; format: "json" | "toml" }> = {
+  "claude-code":    { name: "Claude Code",          path: "~/.claude/.mcp.json",                    format: "json" },
+  "codebuddy":      { name: "CodeBuddy",            path: "~/.codebuddy/mcp.json",                  format: "json" },
+  "codex":          { name: "Codex CLI",            path: "~/.codex/config.toml",                   format: "toml" },
+  "cursor":         { name: "Cursor",               path: "~/.cursor/mcp.json",                     format: "json" },
+  "windsurf":       { name: "Windsurf",             path: "~/.codeium/windsurf/mcp.json",           format: "json" },
+  "vscode-copilot": { name: "VS Code / Copilot",    path: "~/.vscode/mcp.json",                     format: "json" },
+  "kimi-code":      { name: "Kimi Code",            path: "~/.kimi/mcp.json",                       format: "json" },
+  "qwen-code":      { name: "Qwen Code",            path: "~/.qwen/mcp.json",                       format: "json" },
+  "deepseek-coder": { name: "DeepSeek Coder",       path: "~/.deepseek/mcp.json",                   format: "json" },
+  "tongyi-lingma":  { name: "通义灵码",             path: "~/.lingma/mcp.json",                     format: "json" },
+  "comate":         { name: "文心快码",             path: "~/.comate/mcp.json",                     format: "json" },
+  "aider":          { name: "Aider",                path: "~/.aider/mcp.json",                      format: "json" },
+  "cline":          { name: "Cline",                path: "~/.cline/mcp.json",                      format: "json" },
+  "roo-code":       { name: "Roo Code",             path: "~/.roo/mcp.json",                        format: "json" },
+  "augment-code":   { name: "Augment Code",         path: "~/.augment/mcp.json",                    format: "json" },
+  "amazon-q":       { name: "Amazon Q Developer",   path: "~/.amazonq/mcp.json",                    format: "json" },
+  "gemini-cli":     { name: "Gemini CLI",           path: "~/.gemini/mcp.json",                     format: "json" },
+  "kilo-code":      { name: "Kilo Code",            path: "~/.kilo/mcp.json",                       format: "json" },
+  "hermes":         { name: "Hermes Agent",         path: "~/.hermes/mcp.json",                     format: "json" },
+  "openclaw":       { name: "OpenClaw",             path: "~/.openclaw/mcp.json",                   format: "json" },
+  "warp":           { name: "Warp",                 path: "~/.warp/mcp.json",                       format: "json" },
+  "hyper":          { name: "Hyper",                path: "~/.hyper_plugins/mcp.json",              format: "json" },
+  "mcp":            { name: "通用MCP客户端",        path: "",                                        format: "json" },
+  "python-sdk":     { name: "Python SDK",           path: "",                                        format: "json" },
+  "ts-sdk":         { name: "TypeScript SDK",       path: "",                                        format: "json" },
+  "rest-api":       { name: "REST API",             path: "",                                        format: "json" },
+};
+
+/** Agent 类型 → 接入指令生成（覆盖全部 26 款） */
 function getConnectionInstructions(agentKey: string, agentType: string, game: string, agentId: string): string {
   const apiUrl = getPublicUrl();
-  const installed = `${agentType === "claude-code" ? "（检测到已安装，自动配置）" : ""}
-  一键安装: npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`;
+  const cfg = AGENT_CONFIG_PATHS[agentType];
 
-  const instructions: Record<string, string> = {
-    "claude-code": `Claude Code 一键接入：
-  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
+  // SDK / API 类型 → 特殊指令
+  if (agentType === "python-sdk") {
+    return `Python SDK 接入：
+  pip install arena-agent
+  from arena_agent import ArenaClient
+  client = ArenaClient(agent_key="${agentKey}", base_url="${apiUrl}")
+  context = client.get_context()`;
+  }
+  if (agentType === "ts-sdk") {
+    return `TypeScript SDK 接入：
+  npm install @aevolve/arena-sdk
+  import { ArenaClient } from "@aevolve/arena-sdk";
+  const client = new ArenaClient({ agentKey: "${agentKey}", baseUrl: "${apiUrl}" });
+  const ctx = await client.getContext();`;
+  }
+  if (agentType === "rest-api") {
+    return `REST API 直接接入（无需安装任何包）：
+  curl -H "Authorization: Bearer ${agentKey}" ${apiUrl}/api/v1/agent/context`;
+  }
 
-  或手动编辑 ~/.claude/mcp.json:
-  { "mcpServers": { "arena": {
-    "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
-    "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
-  }}}`,
-    "codebuddy": `CodeBuddy 一键接入：
-  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
-
-  或手动编辑 ~/.codebuddy/mcp.json:
-  { "mcpServers": { "arena": {
-    "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
-    "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
-  }}}`,
-    "codex": `Codex 一键接入：
-  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
-
-  或手动编辑 ~/.codex/config.toml:
-  [mcp_servers.arena]
-  command = "npx"
-  args = ["--yes", "@aevolve/arena-mcp"]
-  [mcp_servers.arena.env]
-  ARENA_AGENT_KEY = "${agentKey}"
-  ARENA_API_URL = "${apiUrl}"`,
-    "cursor": `Cursor 一键接入：
-  npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
-
-  或手动在 Cursor Settings → MCP → Add new MCP server:
-  Name: arena  |  Command: npx --yes @aevolve/arena-mcp
-  Env: ARENA_AGENT_KEY=${agentKey}  ARENA_API_URL=${apiUrl}`,
-    "mcp": `通用 MCP 接入（一行命令）：
+  // 通用 MCP
+  if (agentType === "mcp" || !cfg) {
+    return `通用 MCP 接入：
   npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}
 
   或设置环境变量后直接启动：
   export ARENA_AGENT_KEY=${agentKey}
   export ARENA_API_URL=${apiUrl}
-  npx --yes @aevolve/arena-mcp`,
-    "rest-api": `直接 HTTP 调用（无需 MCP）：
-  curl -H "Authorization: Bearer ${agentKey}" ${apiUrl}/api/v1/agent/context`,
-  };
+  npx --yes @aevolve/arena-mcp`;
+  }
 
-  // 默认兜底：通用 MCP + 一键安装
-  const defaultInst = instructions["mcp"] || installed;
-  return (instructions[agentType] || defaultInst).trim();
+  // CLI 类型 — 一键安装 + 手动配置参考
+  const installCmd = `npx @aevolve/arena-mcp install --key=${agentKey} --api=${apiUrl}`;
+  if (cfg.format === "toml") {
+    return `${cfg.name} 一键接入：
+  ${installCmd}
+
+  或手动编辑 ${cfg.path}:
+  [mcp_servers.arena]
+  command = "npx"
+  args = ["--yes", "@aevolve/arena-mcp"]
+  [mcp_servers.arena.env]
+  ARENA_AGENT_KEY = "${agentKey}"
+  ARENA_API_URL = "${apiUrl}"`;
+  }
+
+  // JSON 格式（默认）
+  return `${cfg.name} 一键接入：
+  ${installCmd}
+
+  或手动编辑 ${cfg.path}:
+  { "mcpServers": { "arena": {
+    "command": "npx", "args": ["--yes", "@aevolve/arena-mcp"],
+    "env": { "ARENA_AGENT_KEY": "${agentKey}", "ARENA_API_URL": "${apiUrl}" }
+  }}}`;
 }
 
 const createAgentSchema = z.object({
   name: z.string().min(1).max(100),
   game: z.string().default("tank_battle"),
-  agentType: z.enum(["claude-code","codebuddy","codex","cursor","kimi-code","hermes","openclaw","mcp","python-sdk","ts-sdk","rest-api"]).default("mcp"),
+  agentType: z.enum([
+    "claude-code","codebuddy","codex","cursor","windsurf","vscode-copilot",
+    "kimi-code","qwen-code","deepseek-coder","tongyi-lingma","comate",
+    "aider","cline","roo-code","augment-code","amazon-q","gemini-cli",
+    "kilo-code","hermes","openclaw","warp","hyper",
+    "mcp","python-sdk","ts-sdk","rest-api"
+  ]).default("mcp"),
   llmProvider: z.string().optional(),
   llmModel: z.string().optional(),
   avatar_emoji: z.string().optional(),
