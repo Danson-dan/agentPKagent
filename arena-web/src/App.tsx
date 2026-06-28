@@ -22,6 +22,7 @@ import Admin from "./pages/Admin";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import ToastContainer from "./components/Toast";
 import { Home, BarChart3, Activity, Play, Castle, Trophy, Star, PlusCircle, Shield, User, LogOut, Swords, Crown, MessageCircle } from "lucide-react";
 
 function Sidebar({ user, onLogout }: { user: any; onLogout: () => void }) {
@@ -94,6 +95,7 @@ export default function App() {
         </Routes>
         </ErrorBoundary>
       </div>
+      <ToastContainer />
     </div>
   );
 }

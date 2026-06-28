@@ -49,6 +49,7 @@ export default function AgentDetail() {
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [keyCopied, setKeyCopied] = useState(false);
   const [chartData, setChartData] = useState<any[]>([]);
   const [evoStats, setEvoStats] = useState<any>(null);
 
@@ -171,19 +172,26 @@ export default function AgentDetail() {
               )}
               <button
                 onClick={async () => {
+                  if (keyCopied) return;
                   try {
                     let k = await agents.getKey(agent.id).catch(() => null);
                     if (!k?.agentKey) {
                       if (!confirm("此 Agent 的 Key 不可用（旧版创建），是否重新生成？")) return;
                       k = await fetch(`/api/v1/agents/${agent.id}/regenerate-key`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }).then(r => r.json());
                     }
-                    if (k?.agentKey) { await navigator.clipboard.writeText(k.agentKey); showToast("success", "Key 已复制到剪贴板"); }
-                    else showToast("error", (k as any)?.message || "获取 Key 失败");
+                    if (k?.agentKey) {
+                      await navigator.clipboard.writeText(k.agentKey);
+                      showToast("success", "Key 已复制到剪贴板");
+                      setKeyCopied(true);
+                      setTimeout(() => setKeyCopied(false), 2000);
+                    } else {
+                      showToast("error", (k as any)?.message || "获取 Key 失败");
+                    }
                   } catch { showToast("error", "获取 Key 失败"); }
                 }}
-                className="text-xs text-amber-400 hover:text-amber-300 transition px-2 py-1 rounded hover:bg-amber-900/30 border border-amber-800/50"
+                className={`text-xs transition px-2 py-1 rounded border ${keyCopied ? "text-green-400 border-green-700 bg-green-900/20" : "text-amber-400 hover:text-amber-300 border-amber-800/50 hover:bg-amber-900/30"}`}
               >
-                🔑 复制Key
+                {keyCopied ? "✅ 已复制" : "🔑 复制Key"}
               </button>
               <button
                 onClick={() => setDeleteOpen(true)}
