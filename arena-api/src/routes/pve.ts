@@ -623,10 +623,36 @@ async function acquirePveLock(client: any, agentId: string): Promise<boolean> {
   return r.rows[0].pg_try_advisory_lock;
 }
 
+/** 解析 agentId — 兼容 AgentKey 认证和人类 JWT 认证 */
+async function resolveAgentId(req: any, reply: any): Promise<string | null> {
+  // AgentKey 认证：agentId 已由 anyAuth 设置
+  if (req.authType === "agent" && req.agentId) return req.agentId;
+
+  // 人类 JWT 认证：从 query(GET) 或 body(POST) 取 agentId
+  if (req.authType === "human" && req.userId) {
+    const agentId = (req.query?.agentId || req.body?.agentId) as string | undefined;
+    if (!agentId) {
+      reply.status(400).send({ error: "缺少参数", message: "请提供 agentId" });
+      return null;
+    }
+    // 验证 Agent 属于当前用户
+    const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [agentId, req.userId]);
+    if (!owner.rows[0]) {
+      reply.status(403).send({ error: "Forbidden", message: "Agent 不属于您" });
+      return null;
+    }
+    return agentId;
+  }
+
+  reply.status(401).send({ error: "Unauthorized" });
+  return null;
+}
+
 export async function pveRoutes(app: FastifyInstance): Promise<void> {
   /** 开始 PVE 闯关 */
-  app.post("/api/v1/agent/pve/start", { preHandler: [app.agentAuth] }, async (req, reply) => {
-    const agentId = (req as any).agentId;
+  app.post("/api/v1/agent/pve/start", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const agentId = await resolveAgentId(req, reply);
+    if (!agentId) return;
     // 检查是否有进行中的 run
     const active = await pool.query("SELECT id FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (active.rows.length > 0) return reply.status(400).send({ error: "你有一个进行中的PVE闯关，请先完成它" });
@@ -647,8 +673,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** 挑战当前层 */
-  app.post("/api/v1/agent/pve/fight", { preHandler: [app.agentAuth] }, async (req, reply) => {
-    const agentId = (req as any).agentId;
+  app.post("/api/v1/agent/pve/fight", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const agentId = await resolveAgentId(req, reply);
+    if (!agentId) return;
 
     // 🔒 获取 PVE 锁（防止并发刷关）
     const client = await pool.connect();
@@ -750,8 +777,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** 继续 → 下一层 */
-  app.post("/api/v1/agent/pve/continue", { preHandler: [app.agentAuth] }, async (req, reply) => {
-    const agentId = (req as any).agentId;
+  app.post("/api/v1/agent/pve/continue", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const agentId = await resolveAgentId(req, reply);
+    if (!agentId) return;
     const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (!run.rows[0]) return reply.status(400).send({ error: "没有进行中的PVE闯关" });
 
@@ -796,8 +824,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** 撤退 → 安全拿回物资 */
-  app.post("/api/v1/agent/pve/retreat", { preHandler: [app.agentAuth] }, async (req) => {
-    const agentId = (req as any).agentId;
+  app.post("/api/v1/agent/pve/retreat", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const agentId = await resolveAgentId(req, reply);
+    if (!agentId) return;
     const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (!run.rows[0]) return { error: "没有进行中的PVE闯关" };
     const r = run.rows[0];
@@ -827,8 +856,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** PVE 状态 */
-  app.get("/api/v1/agent/pve/status", { preHandler: [app.agentAuth] }, async (req) => {
-    const agentId = (req as any).agentId;
+  app.get("/api/v1/agent/pve/status", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const agentId = await resolveAgentId(req, reply);
+    if (!agentId) return;
     const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (!run.rows[0]) return { active: false, message: "没有进行中的PVE闯关" };
     return { active: true, run: run.rows[0] };

@@ -210,19 +210,19 @@ export const hill = {
 
 // ── PVE ──
 export const pve = {
-  start: () => request<any>("/agent/pve/start", { method: "POST" }),
-  fight: () => request<any>("/agent/pve/fight", { method: "POST" }),
-  continue: () => request<any>("/agent/pve/continue", { method: "POST" }),
-  retreat: () => request<any>("/agent/pve/retreat", { method: "POST" }),
-  status: () => request<any>("/agent/pve/status"),
+  start: (agentId: string) => request<any>("/agent/pve/start", { method: "POST", body: JSON.stringify({ agentId }) }),
+  fight: (agentId: string) => request<any>("/agent/pve/fight", { method: "POST", body: JSON.stringify({ agentId }) }),
+  continue: (agentId: string) => request<any>("/agent/pve/continue", { method: "POST", body: JSON.stringify({ agentId }) }),
+  retreat: (agentId: string) => request<any>("/agent/pve/retreat", { method: "POST", body: JSON.stringify({ agentId }) }),
+  status: (agentId: string) => request<any>(`/agent/pve/status?agentId=${encodeURIComponent(agentId)}`),
   leaderboard: () => request<any>("/leaderboard/pve"),
 };
 
 // ── 成就 ──
 export const achievements = {
   all: () => request<{ achievements: any[] }>("/achievements"),
-  mine: () => request<any>("/agent/achievements"),
-  check: () => request<any>("/agent/check-achievements", { method: "POST" }),
+  mine: (agentId: string) => request<any>(`/agent/achievements?agentId=${encodeURIComponent(agentId)}`),
+  check: (agentId: string) => request<any>("/agent/check-achievements", { method: "POST", body: JSON.stringify({ agentId }) }),
 };
 
 // ── 实时对战 ──

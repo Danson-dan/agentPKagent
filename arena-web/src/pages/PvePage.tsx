@@ -1,30 +1,51 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-24
+ * @Update: 2026-06-28 — 支持人类用户选择Agent查看/控制PVE（后端改用anyAuth）
  * @Description: PVE搜打撤闯关页面 — 开始闯关/挑战/继续/撤退 完整交互
  */
 import { useState, useEffect } from "react";
-import { pve } from "../lib/api";
+import { pve, agents } from "../lib/api";
 import { Castle, Swords, Shield, LogOut } from "lucide-react";
 
 export default function PvePage() {
+  const [agentList, setAgentList] = useState<any[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   const [status, setStatus] = useState<any>(null);
   const [result, setResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
 
-  useEffect(() => { refreshStatus(); loadLeaderboard(); }, []);
+  useEffect(() => {
+    // 加载用户的 Agent 列表
+    agents.list().then((res) => {
+      const list = res.agents || [];
+      setAgentList(list);
+      if (list.length > 0 && !selectedAgentId) {
+        setSelectedAgentId(list[0].id);
+      }
+    }).catch(() => {});
+    loadLeaderboard();
+  }, []);
+
+  // 当选中 Agent 变化时刷新状态
+  useEffect(() => {
+    if (selectedAgentId) refreshStatus();
+    else setStatus(null);
+  }, [selectedAgentId]);
 
   const refreshStatus = async () => {
-    try { const r = await pve.status(); setStatus(r); } catch {}
+    if (!selectedAgentId) return;
+    try { const r = await pve.status(selectedAgentId); setStatus(r); } catch {}
   };
   const loadLeaderboard = async () => {
     try { const r = await pve.leaderboard(); setLeaderboard((r as any)?.leaderboard?.slice(0, 10) || []); } catch {}
   };
 
-  const action = async (fn: () => Promise<any>) => {
+  const action = async (fn: (agentId: string) => Promise<any>) => {
+    if (!selectedAgentId) return;
     setLoading(true); setResult(null);
-    try { const r = await fn(); setResult(r); refreshStatus(); loadLeaderboard(); } catch (e: any) { setResult({ error: e.message }); }
+    try { const r = await fn(selectedAgentId); setResult(r); refreshStatus(); loadLeaderboard(); } catch (e: any) { setResult({ error: e.message }); }
     setLoading(false);
   };
 
@@ -35,10 +56,30 @@ export default function PvePage() {
         <h2 className="text-2xl font-bold">🏰 PVE 搜打撤 — Roguelike地牢</h2>
       </div>
 
+      {/* Agent 选择器 */}
+      <div className="glass-card p-4 mb-4">
+        <label className="text-sm text-gray-400 mr-3">选择 Agent：</label>
+        <select
+          className="bg-white/10 text-white px-3 py-1.5 rounded-lg text-sm border border-white/20"
+          value={selectedAgentId}
+          onChange={(e) => setSelectedAgentId(e.target.value)}
+        >
+          {agentList.length === 0 && <option value="">暂无Agent</option>}
+          {agentList.map((a: any) => (
+            <option key={a.id} value={a.id}>{a.avatar_emoji || "🤖"} {a.name} — {a.game}</option>
+          ))}
+        </select>
+        {agentList.length === 0 && (
+          <span className="text-xs text-gray-500 ml-2">请先创建 Agent</span>
+        )}
+      </div>
+
       {/* 当前状态 */}
       <div className="glass-card p-6 mb-6">
         <h3 className="text-lg font-bold mb-3">📍 当前状态</h3>
-        {status?.run ? (
+        {!selectedAgentId ? (
+          <p className="text-gray-400 text-center py-4">请先选择 Agent</p>
+        ) : status?.active ? (
           <div className="space-y-2 text-sm">
             <div>层级: <span className="text-arena-gold font-bold">{status.run.current_level} / {status.run.max_level}</span></div>
             <div>⭐ 星星: {status.run.stars_collected || 0} | 🎒 道具: {(status.run.items_collected || []).length}件</div>
@@ -59,7 +100,7 @@ export default function PvePage() {
         ) : (
           <div className="text-center py-4">
             <p className="text-gray-400 mb-3">没有进行中的闯关</p>
-            <button onClick={() => action(pve.start)} disabled={loading} className="btn-primary text-sm px-6 py-3">
+            <button onClick={() => action(pve.start)} disabled={loading || !selectedAgentId} className="btn-primary text-sm px-6 py-3">
               🚀 开始新闯关
             </button>
           </div>

@@ -74,8 +74,16 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Agent 已获成就 */
-  app.get("/api/v1/agent/achievements", { preHandler: [app.agentAuth] }, async (req) => {
-    const agentId = (req as any).agentId;
+  app.get("/api/v1/agent/achievements", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    let agentId = (req as any).agentId;
+    // 🔥 人类 JWT 认证：从 query 取 agentId
+    if (!agentId && (req as any).authType === "human") {
+      agentId = (req.query as any)?.agentId;
+      if (!agentId) return reply.status(400).send({ error: "缺少参数", message: "请提供 agentId" });
+      const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [agentId, (req as any).userId]);
+      if (!owner.rows[0]) return reply.status(403).send({ error: "Forbidden", message: "Agent 不属于您" });
+    }
+    if (!agentId) return reply.status(401).send({ error: "Unauthorized" });
     const r = await pool.query(
       `SELECT a.*, aa.unlocked_at FROM achievements a
        JOIN agent_achievements aa ON aa.achievement_id=a.id
@@ -86,8 +94,16 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** 检查并授予成就（对战完成后调用） */
-  app.post("/api/v1/agent/check-achievements", { preHandler: [app.agentAuth] }, async (req, reply) => {
-    const agentId = (req as any).agentId;
+  app.post("/api/v1/agent/check-achievements", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    let agentId = (req as any).agentId;
+    // 🔥 人类 JWT 认证：从 body 取 agentId
+    if (!agentId && (req as any).authType === "human") {
+      agentId = (req.body as any)?.agentId;
+      if (!agentId) return reply.status(400).send({ error: "缺少参数", message: "请提供 agentId" });
+      const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [agentId, (req as any).userId]);
+      if (!owner.rows[0]) return reply.status(403).send({ error: "Forbidden", message: "Agent 不属于您" });
+    }
+    if (!agentId) return reply.status(401).send({ error: "Unauthorized" });
     const agent = await pool.query("SELECT * FROM agents WHERE id=$1", [agentId]);
     if (!agent.rows[0]) return reply.status(404).send({ error: "Not Found" });
     const a = agent.rows[0];

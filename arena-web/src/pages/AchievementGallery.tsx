@@ -1,10 +1,11 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-24
+ * @Update: 2026-06-28 — 支持人类用户选择Agent查看成就（后端改用anyAuth）
  * @Description: 成就馆v2 — 4列布局+已获得标记+解锁时间+灰色未获得
  */
 import { useState, useEffect } from "react";
-import { achievements } from "../lib/api";
+import { achievements, agents } from "../lib/api";
 import { Star, CheckCircle } from "lucide-react";
 
 const TIER_COLORS: Record<string, string> = { bronze: "bg-amber-700", silver: "bg-gray-400", gold: "bg-yellow-500", diamond: "bg-cyan-400" };
@@ -12,19 +13,32 @@ const TIER_LABELS: Record<string, string> = { bronze: "🥉", silver: "🥈", go
 const CAT_NAMES: Record<string, string> = { combat: "⚔️ 战斗", evolution: "🧬 进化", strategy: "🎯 策略", social: "🤝 社交", special: "🏆 特殊", secret: "🔮 隐藏", ultimate: "🌟 全能" };
 
 export default function AchievementGallery() {
+  const [agentList, setAgentList] = useState<any[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   const [all, setAll] = useState<any[]>([]);
   const [unlocked, setUnlocked] = useState<Record<string, string>>({}); // id → unlocked_at
   const [totalPoints, setTotalPoints] = useState(0);
 
   useEffect(() => {
+    // 加载 Agent 列表 + 全部成就定义
+    agents.list().then((res) => {
+      const list = res.agents || [];
+      setAgentList(list);
+      if (list.length > 0 && !selectedAgentId) setSelectedAgentId(list[0].id);
+    }).catch(() => {});
     achievements.all().then((r: any) => setAll(r.achievements || [])).catch(() => {});
-    achievements.mine().then((r: any) => {
+  }, []);
+
+  // 选中 Agent 变化时重新加载其成就
+  useEffect(() => {
+    if (!selectedAgentId) { setUnlocked({}); setTotalPoints(0); return; }
+    achievements.mine(selectedAgentId).then((r: any) => {
       const map: Record<string, string> = {};
       for (const a of (r.achievements || [])) { map[a.id] = a.unlocked_at || ""; }
       setUnlocked(map);
       setTotalPoints(r.totalPoints || 0);
     }).catch(() => {});
-  }, []);
+  }, [selectedAgentId]);
 
   const categories = [...new Set(all.map(a => a.category))];
 
@@ -34,6 +48,21 @@ export default function AchievementGallery() {
         <Star className="w-7 h-7 text-yellow-400" />
         <h2 className="text-2xl font-bold">🏅 成就徽章馆</h2>
         <span className="text-sm text-gray-400 ml-2">已获 {Object.keys(unlocked).length}/{all.length} · {totalPoints}分</span>
+      </div>
+
+      {/* Agent 选择器 */}
+      <div className="glass-card p-4 mb-4">
+        <label className="text-sm text-gray-400 mr-3">选择 Agent：</label>
+        <select
+          className="bg-white/10 text-white px-3 py-1.5 rounded-lg text-sm border border-white/20"
+          value={selectedAgentId}
+          onChange={(e) => setSelectedAgentId(e.target.value)}
+        >
+          {agentList.length === 0 && <option value="">暂无Agent</option>}
+          {agentList.map((a: any) => (
+            <option key={a.id} value={a.id}>{a.avatar_emoji || "🤖"} {a.name} — {a.game}</option>
+          ))}
+        </select>
       </div>
 
       {categories.map(cat => (
