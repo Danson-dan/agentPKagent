@@ -28,10 +28,11 @@ function getToken(): string | null {
   return localStorage.getItem("token");
 }
 
-/** 清除登录态，跳转登录页 */
+/** 清除登录态，跳转登录页（仅当确实有 token 且不在登录页时） */
 function redirectToLogin() {
+  const token = getToken();
+  if (!token) return; // 本来就没有 token，无需跳转
   localStorage.removeItem("token");
-  // 避免在登录页上重复跳转
   if (!window.location.pathname.includes("/login")) {
     window.location.href = "/app/login?expired=1";
   }
@@ -75,9 +76,11 @@ async function request<T>(path: string, opts?: RequestInit): Promise<T> {
   }
   clearTimeout(timeoutId);
 
-  // 🔥 401 → Token 过期，跳转登录
+  // 🔥 401 → Token 过期跳转登录（登录/注册接口的401是正常业务，不触发）
   if (res.status === 401) {
-    redirectToLogin();
+    if (!path.includes("/auth/login") && !path.includes("/auth/register")) {
+      redirectToLogin();
+    }
     throw new ApiError(401, "Unauthorized", "登录已过期，请重新登录");
   }
 

@@ -63,7 +63,7 @@ export default function App() {
 
   useEffect(() => {
     const token = localStorage.getItem("token");
-    if (token) { auth.me().then(setUser).catch(() => localStorage.removeItem("token")).finally(() => setLoading(false)); }
+    if (token) { auth.me().then(setUser).catch(() => {}).finally(() => setLoading(false)); }
     else { setLoading(false); }
   }, []);
 
