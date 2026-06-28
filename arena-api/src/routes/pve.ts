@@ -7,9 +7,10 @@
 import { FastifyInstance } from "fastify";
 import { v4 as uuidv4 } from "uuid";
 import { pool } from "../db/pool";
+import { BusinessError } from "../middleware/error-handler";
 import { runTankBattle } from "@aevolve/arena-engine";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
-import { logEvent } from "../services/logger";
+import { logEvent, logger } from "../services/logger";
 
 /**
  * NPC 敌人策略 — 5级递进难度，每级教授一个核心对战技能
@@ -219,7 +220,7 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     var W=game.map.length,H=game.map[0].length;
     var q=[[mx,my,null,null]],head=0,vis={};
     vis[mx+','+my]=1;
-    while(head<q.length&&head<300){
+    while(head<q.length&&head<W*H*2){
       var c=q[head++],cx=c[0],cy=c[1];
       if(cx===tx&&cy===ty)return c[2]!=null?[c[2],c[3]]:null;
       var n=[[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];
@@ -680,51 +681,68 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
       });
 
-      // 🔥 存储回放到 matches 表
+      // 🔥 存储回放到 matches 表（与奖励/惩罚在同一事务中）
       const agentVer = agent.rows[0].version_number || 0;
       const pveMatchId = uuidv4();
       const winnerId = replay.result.winner === NPC_UUID ? NPC_UUID : replay.result.winner;
-      await client.query(
-        `INSERT INTO matches (id, game, agent_a_id, agent_b_id, agent_a_version, agent_b_version, winner_id, result_reason, duration_frames, map_seed, replay_data)
-         VALUES ($1, 'pve', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [pveMatchId, agentId, NPC_UUID, agentVer, 0, winnerId, replay.result.reason || 'combat_kill', replay.durationFrames, battleSeed, JSON.stringify(replay)]
-      );
 
-      if (replay.result.winner === agentId) {
-        // 获胜 → 获得奖励（高层高回报）
-        const stars = (r.current_level * 3) + Math.floor(Math.random() * 5);
-        const rolled = rollItem(r.current_level);
-        const score = stars * r.current_level;
+      try {
+        await client.query("BEGIN");
 
-        // 存储道具（结构化对象，非纯文本）
-        const itemObj = { key: rolled.key, name: rolled.name, desc: rolled.desc, skill: rolled.skill, stars: rolled.stars };
         await client.query(
-          `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3 WHERE id=$4`,
-          [stars, JSON.stringify([itemObj]), score, r.id]
+          `INSERT INTO matches (id, game, agent_a_id, agent_b_id, agent_a_version, agent_b_version, winner_id, result_reason, duration_frames, map_seed, replay_data)
+           VALUES ($1, 'pve', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [pveMatchId, agentId, NPC_UUID, agentVer, 0, winnerId, replay.result.reason || 'combat_kill', replay.durationFrames, battleSeed, JSON.stringify(replay)]
         );
 
-        return {
-          result: "win", level: r.current_level, npc: npc.name,
-          reward: { stars, item: rolled.name, effect: rolled.desc },
-          score, totalScore: r.total_score + score,
-          next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
-        };
-      } else {
-        // 🔥 失败 → 回到最近的篝火检查点
-        const checkpoint = r.checkpoint_level || 1;
-        const lostLevels = r.current_level - checkpoint;
-        if (checkpoint > 1) {
-          // 有篝火：回退到检查点，保留检查点前的物资
-          await client.query(`UPDATE pve_runs SET current_level=$1, stars_collected=0, items_collected='[]'::jsonb WHERE id=$2`, [checkpoint, r.id]);
-          return { result: "loss", died: true, checkpoint,
-            message: `💀 在第${r.current_level}层阵亡！回到篝火第${checkpoint}层重来（损失${lostLevels}层进度）`,
-            lostStars: r.stars_collected,
+        if (replay.result.winner === agentId) {
+          // 获胜 → 获得奖励（高层高回报）
+          const stars = (r.current_level * 3) + Math.floor(Math.random() * 5);
+          const rolled = rollItem(r.current_level);
+          const score = stars * r.current_level;
+          const itemObj = { key: rolled.key, name: rolled.name, desc: rolled.desc, skill: rolled.skill, stars: rolled.stars };
+
+          await client.query(
+            `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3 WHERE id=$4`,
+            [stars, JSON.stringify([itemObj]), score, r.id]
+          );
+
+          await client.query("COMMIT");
+
+          return {
+            result: "win", level: r.current_level, npc: npc.name,
+            reward: { stars, item: rolled.name, effect: rolled.desc },
+            score, totalScore: r.total_score + score,
+            next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
           };
+        } else {
+          // 🔥 失败 → 回到最近的篝火检查点
+          const checkpoint = r.checkpoint_level || 1;
+          const lostLevels = r.current_level - checkpoint;
+          if (checkpoint > 1) {
+            // 有篝火：回退到检查点，保留检查点前的物资
+            await client.query(`UPDATE pve_runs SET current_level=$1, stars_collected=0, items_collected='[]'::jsonb WHERE id=$2`, [checkpoint, r.id]);
+            await client.query("COMMIT");
+            return { result: "loss", died: true, checkpoint,
+              message: `💀 在第${r.current_level}层阵亡！回到篝火第${checkpoint}层重来（损失${lostLevels}层进度）`,
+              lostStars: r.stars_collected,
+            };
+          }
+          // 无篝火：从头开始
+          await client.query(`UPDATE pve_runs SET status='died', ended_at=NOW() WHERE id=$1`, [r.id]);
+          await client.query(`INSERT INTO pve_leaderboard (agent_id, total_runs, total_died) VALUES ($1,1,1) ON CONFLICT (agent_id) DO UPDATE SET total_runs=pve_leaderboard.total_runs+1, total_died=pve_leaderboard.total_died+1`, [agentId]);
+          await client.query("COMMIT");
+          return { result: "loss", died: true, message: `💀 在第${r.current_level}层阵亡！所有物资遗失。`, lostStars: r.stars_collected };
         }
-        // 无篝火：从头开始
-        await client.query(`UPDATE pve_runs SET status='died', ended_at=NOW() WHERE id=$1`, [r.id]);
-        await client.query(`INSERT INTO pve_leaderboard (agent_id, total_runs, total_died) VALUES ($1,1,1) ON CONFLICT (agent_id) DO UPDATE SET total_runs=pve_leaderboard.total_runs+1, total_died=pve_leaderboard.total_died+1`, [agentId]);
-        return { result: "loss", died: true, message: `💀 在第${r.current_level}层阵亡！所有物资遗失。`, lostStars: r.stars_collected };
+      } catch (dbErr: any) {
+        // 🔥 事务回滚 — 防止半写状态
+        await client.query("ROLLBACK").catch(() => {});
+        logger.error("PVE", "PVE结算事务失败", {
+          agentId: agentId.slice(0, 8),
+          level: r.current_level,
+          error: dbErr.message,
+        });
+        throw new BusinessError(500, "PVE结算失败", "对战已完成但数据存储异常，请重试");
       }
     } finally {
       client.release();
@@ -742,11 +760,23 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     const npc = getNPCForLevel(nextLevel);
 
     if (nextLevel > r.max_level) {
-      await pool.query(`UPDATE pve_runs SET status='completed', ended_at=NOW() WHERE id=$1`, [r.id]);
-      const finalScore = r.total_score + 1000;
-      await pool.query(`UPDATE pve_runs SET total_score=$1 WHERE id=$2`, [finalScore, r.id]);
-      await pool.query(`INSERT INTO pve_leaderboard (agent_id, highest_score, highest_level, total_runs) VALUES ($1,$2,$3,1) ON CONFLICT (agent_id) DO UPDATE SET highest_score=GREATEST(pve_leaderboard.highest_score,$2), highest_level=GREATEST(pve_leaderboard.highest_level,$3), total_runs=pve_leaderboard.total_runs+1`, [agentId, finalScore, r.max_level]);
-      return { completed: true, message: "🎉 通关全部10层！", finalScore, totalStars: r.stars_collected, items: r.items_collected };
+      // 🔥 通关结算 — 事务保护
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(`UPDATE pve_runs SET status='completed', ended_at=NOW() WHERE id=$1`, [r.id]);
+        const finalScore = r.total_score + 1000;
+        await client.query(`UPDATE pve_runs SET total_score=$1 WHERE id=$2`, [finalScore, r.id]);
+        await client.query(`INSERT INTO pve_leaderboard (agent_id, highest_score, highest_level, total_runs) VALUES ($1,$2,$3,1) ON CONFLICT (agent_id) DO UPDATE SET highest_score=GREATEST(pve_leaderboard.highest_score,$2), highest_level=GREATEST(pve_leaderboard.highest_level,$3), total_runs=pve_leaderboard.total_runs+1`, [agentId, finalScore, r.max_level]);
+        await client.query("COMMIT");
+      } catch (dbErr: any) {
+        await client.query("ROLLBACK").catch(() => {});
+        logger.error("PVE", "通关结算事务失败", { agentId: agentId.slice(0, 8), error: dbErr.message });
+        throw new BusinessError(500, "通关结算失败", "数据存储异常，请重试");
+      } finally {
+        client.release();
+      }
+      return { completed: true, message: "🎉 通关全部10层！", finalScore: r.total_score + 1000, totalStars: r.stars_collected, items: r.items_collected };
     }
 
     // 🔥 篝火检查点：每3层自动存档
@@ -772,8 +802,20 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     if (!run.rows[0]) return { error: "没有进行中的PVE闯关" };
     const r = run.rows[0];
 
-    await pool.query(`UPDATE pve_runs SET status='retreated', ended_at=NOW() WHERE id=$1`, [r.id]);
-    await pool.query(`INSERT INTO pve_leaderboard (agent_id, highest_score, highest_level, total_runs, total_retreated) VALUES ($1,$2,$3,1,1) ON CONFLICT (agent_id) DO UPDATE SET highest_score=GREATEST(pve_leaderboard.highest_score,$2), highest_level=GREATEST(pve_leaderboard.highest_level,$3), total_runs=pve_leaderboard.total_runs+1, total_retreated=pve_leaderboard.total_retreated+1`, [agentId, r.total_score, r.current_level]);
+    // 🔥 撤退结算 — 事务保护（状态更新+排行榜写入原子化）
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`UPDATE pve_runs SET status='retreated', ended_at=NOW() WHERE id=$1`, [r.id]);
+      await client.query(`INSERT INTO pve_leaderboard (agent_id, highest_score, highest_level, total_runs, total_retreated) VALUES ($1,$2,$3,1,1) ON CONFLICT (agent_id) DO UPDATE SET highest_score=GREATEST(pve_leaderboard.highest_score,$2), highest_level=GREATEST(pve_leaderboard.highest_level,$3), total_runs=pve_leaderboard.total_runs+1, total_retreated=pve_leaderboard.total_retreated+1`, [agentId, r.total_score, r.current_level]);
+      await client.query("COMMIT");
+    } catch (dbErr: any) {
+      await client.query("ROLLBACK").catch(() => {});
+      logger.error("PVE", "撤退结算事务失败", { agentId: agentId.slice(0, 8), error: dbErr.message });
+      throw new BusinessError(500, "撤退结算失败", "数据存储异常，请重试");
+    } finally {
+      client.release();
+    }
 
     return {
       retreated: true,

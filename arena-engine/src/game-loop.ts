@@ -233,9 +233,46 @@ export class TankBattleMatch {
     this.recordTimeline("match_end", {
       winner: this.result?.winner,
       reason: this.result?.reason,
+      crashedAgent: this.result?.crashedAgent,
+      crashReason: this.result?.crashReason,
     });
 
-    return this.buildReplay();
+    // 🔥 buildReplay 兜底 — 即使状态异常也尽力返回回放数据
+    try {
+      return this.buildReplay();
+    } catch (err: any) {
+      engineLog.error("buildReplay失败，返回最小回放", {
+        error: err.message,
+        stack: err.stack?.split("\n").slice(0, 2).join(" | "),
+      });
+      // 返回最小可用回放
+      return {
+        matchId: "",
+        game: this.config.game,
+        playedAt: new Date().toISOString(),
+        durationFrames: this.frame,
+        mapSeed: this.config.mapSeed ?? 0,
+        map: this.map,
+        result: this.result || {
+          matchId: "",
+          winner: null,
+          loser: null,
+          reason: "error",
+          durationFrames: this.frame,
+        },
+        participants: {
+          agentA: { id: this.config.tankA.id, name: this.config.tankA.name, codeVersion: this.config.tankA.codeVersion, skill: this.config.tankA.skill },
+          agentB: { id: this.config.tankB.id, name: this.config.tankB.name, codeVersion: this.config.tankB.codeVersion, skill: this.config.tankB.skill },
+        },
+        statistics: { agentA: {} as any, agentB: {} as any },
+        decisionPoints: [],
+        timeline: this.timeline,
+        speakMessages: [],
+        opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
+        snapshots: this.snapshots,
+        eloChanges: { agentA: 0, agentB: 0 },
+      };
+    }
   }
 
   /**
@@ -900,6 +937,17 @@ export class TankBattleMatch {
 
     // 🔥 handleKill已处理生命星转移,此处不再重复
 
+    // 🔥 检测崩溃Agent（区分"策略失败"和"代码崩溃"）
+    let crashedAgent: string | null = null;
+    let crashReason: string | null = null;
+    if (reason === "crash" || reason === "timeout" || reason === "error") {
+      crashedAgent = loserId;
+      crashReason = `${loserTank.name} 代码${reason === "timeout" ? "超时" : reason === "error" ? "异常" : "崩溃"}: ${desc}`;
+      if (loserTank.crashReason) {
+        crashReason = `${loserTank.name} ${loserTank.crashReason}`;
+      }
+    }
+
     this.result = {
       matchId: "",
       winner: winnerId,
@@ -909,6 +957,8 @@ export class TankBattleMatch {
       // 🔥 记录双方星数（流派分析用）
       starsA: this.tankA.starsCollected,
       starsB: this.tankB.starsCollected,
+      crashedAgent,
+      crashReason,
     };
 
     this.terminated = true;

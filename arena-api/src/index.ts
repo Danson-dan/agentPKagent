@@ -33,6 +33,7 @@ import { hillRoutes } from "./routes/hill";
 import { pveRoutes } from "./routes/pve";
 import { adminExtraRoutes } from "./routes/admin-extra";
 import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
+import { registerErrorHandler } from "./middleware/error-handler";
 import { logger } from "./services/logger";
 
 const PORT = parseInt(process.env.PORT || "9760");
@@ -85,6 +86,9 @@ async function main() {
   app.decorate("authenticate", humanAuth);
   app.decorate("agentAuth", agentAuth);
   app.decorate("anyAuth", anyAuth);
+
+  // 🔥 全局错误处理（必须在路由之前注册）
+  registerErrorHandler(app);
 
   // ============ 路由注册 ============
 

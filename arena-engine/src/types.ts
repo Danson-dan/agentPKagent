@@ -216,6 +216,8 @@ export interface MatchResult {
   durationFrames: number;
   starsA?: number;  // 🔥 Agent A 最终星数
   starsB?: number;  // 🔥 Agent B 最终星数
+  crashedAgent?: string | null;  // 🔥 崩溃的 Agent ID（若因崩溃终止）
+  crashReason?: string | null;   // 🔥 崩溃原因描述
 }
 
 /** 关键决策点 */

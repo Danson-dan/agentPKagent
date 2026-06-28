@@ -21,6 +21,7 @@ import CommunityPage from "./pages/CommunityPage";
 import Admin from "./pages/Admin";
 import Login from "./pages/Login";
 import { auth } from "./lib/api";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Home, BarChart3, Activity, Play, Castle, Trophy, Star, PlusCircle, Shield, User, LogOut, Swords, Crown, MessageCircle } from "lucide-react";
 
 function Sidebar({ user, onLogout }: { user: any; onLogout: () => void }) {
@@ -75,6 +76,7 @@ export default function App() {
     <div className="flex gap-4 p-4 min-h-screen">
       <Sidebar user={user} onLogout={onLogout} />
       <div className="flex-1 overflow-y-auto">
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<Dashboard user={user} />} />
           <Route path="/agent/:id" element={<AgentDetail />} />
@@ -90,6 +92,7 @@ export default function App() {
           <Route path="/admin" element={<Admin />} />
           <Route path="/community" element={<CommunityPage />} />
         </Routes>
+        </ErrorBoundary>
       </div>
     </div>
   );

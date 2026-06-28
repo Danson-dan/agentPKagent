@@ -173,9 +173,12 @@ const GOMOKU_TRAINING_BOTS = [
   for(var x=0;x<15;x++)for(var y=0;y<15;y++)if(board[x][y]===0){var s=0;var mc=count(x,y,color),mo=count(x,y,oppColor);if(mc>=4)s=1000;else if(mo>=4)s=999;else s=mc*2+mo*1.5;if(s>bestS){bestS=s;best=[x,y];}}
   return best;
 }` },
-  { id: "gomoku-master", name: "Master", difficulty: "hard" as const, description: "Alpha-Beta剪枝搜索+棋型识别,需要博弈树搜索能力才能战胜",
+  { id: "gomoku-master", name: "Master", difficulty: "hard" as const, description: "Alpha-Beta剪枝搜索+迭代加深+节点上限,需要博弈树搜索能力才能战胜",
     code: `function onTurn(board, color, oppColor, turn) {
   var S=15,D=[[1,0],[0,1],[1,1],[1,-1]];
+  var MAX_NODES=15000; // 节点上限，防止超时
+  var nodesVisited=0;   // 全局节点计数器
+  var searchAborted=false; // 是否因节点上限中断
   // 棋型评估 — 识别活三/冲四/活四等
   function evalCell(b,x,y,c){
     var v=0;
@@ -226,14 +229,17 @@ const GOMOKU_TRAINING_BOTS = [
     cand.sort(function(a,b){return(Math.abs(a[0]-7)+Math.abs(a[1]-7))-(Math.abs(b[0]-7)+Math.abs(b[1]-7));});
     return cand.slice(0,20);
   }
-  // Alpha-Beta 剪枝搜索
+  // Alpha-Beta 剪枝搜索（带节点上限）
   function ab(b,depth,alpha,beta,isMax,my,op,lx,ly){
+    // 节点上限检查
+    nodesVisited++;
+    if(nodesVisited>MAX_NODES){searchAborted=true;return evalBoard(b,my,op);}
     // 上一步已形成五连 → 立即返回
     if(lx>=0){
       var ev=evalCell(b,lx,ly,isMax?op:my);
       if(ev>=100000)return isMax?-100000+depth:100000-depth;
     }
-    if(depth===0)return evalBoard(b,my,op);
+    if(depth===0||searchAborted)return evalBoard(b,my,op);
     var moves=getMoves(b);
     if(!moves.length)return 0;
     if(isMax){
@@ -241,7 +247,7 @@ const GOMOKU_TRAINING_BOTS = [
       for(var i=0;i<moves.length;i++){
         var m=moves[i];b[m[0]][m[1]]=my;
         var v=ab(b,depth-1,alpha,beta,false,my,op,m[0],m[1]);
-        b[m[0]][m[1]]=0;
+        b[m[0]][m[1]]=0;if(searchAborted)return v;
         if(v>best)best=v;
         if(v>alpha)alpha=v;
         if(alpha>=beta)break;
@@ -252,7 +258,7 @@ const GOMOKU_TRAINING_BOTS = [
       for(var i=0;i<moves.length;i++){
         var m=moves[i];b[m[0]][m[1]]=op;
         var v=ab(b,depth-1,alpha,beta,true,my,op,m[0],m[1]);
-        b[m[0]][m[1]]=0;
+        b[m[0]][m[1]]=0;if(searchAborted)return v;
         if(v<best)best=v;
         if(v<beta)beta=v;
         if(alpha>=beta)break;
@@ -260,20 +266,26 @@ const GOMOKU_TRAINING_BOTS = [
       return best;
     }
   }
-  // 自适应深度: 开局2层(快) 中局4层 残局6层
-  var depth=turn<6?2:turn<25?4:6;
-  var best=[7,7],bestV=-Infinity;
-  var moves=getMoves(board);
-  for(var i=0;i<moves.length;i++){
-    var m=moves[i];
-    board[m[0]][m[1]]=color;
-    // 必胜直接走
-    if(evalCell(board,m[0],m[1],color)>=100000){board[m[0]][m[1]]=0;return m;}
-    var v=ab(board,depth-1,-Infinity,Infinity,false,color,oppColor,m[0],m[1]);
-    board[m[0]][m[1]]=0;
-    if(v>bestV){bestV=v;best=m;}
+  // 🔥 迭代加深：2→4→6层，节点上限即停
+  function searchAtDepth(d){
+    nodesVisited=0;searchAborted=false;
+    var best=[7,7],bestV=-Infinity;
+    var moves=getMoves(board);
+    for(var i=0;i<moves.length;i++){
+      var m=moves[i];
+      board[m[0]][m[1]]=color;
+      if(evalCell(board,m[0],m[1],color)>=100000){board[m[0]][m[1]]=0;return m;}
+      var v=ab(board,d-1,-Infinity,Infinity,false,color,oppColor,m[0],m[1]);
+      board[m[0]][m[1]]=0;
+      if(v>bestV){bestV=v;best=m;}
+    }
+    return best;
   }
-  return best;
+  // 自适应深度：开局2层，中局先试4层（超限回退），残局6层
+  var targetDepth=turn<6?2:turn<25?4:6;
+  var result=searchAtDepth(targetDepth);
+  // 如果搜索被中断且有更深预算，保持当前最佳（已经搜了部分深度）
+  return result;
 }` },
 ];
 

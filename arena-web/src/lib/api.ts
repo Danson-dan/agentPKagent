@@ -1,17 +1,51 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-14 23:11
- * @Description: 前端API封装：fetch请求封装、JWT Token管理、auth/agents/leaderboard/matches/suggestions模块
+ * @Update: 2026-06-28 — 全局异常拦截、Token过期处理、请求超时、标准化错误
+ * @Description: 前端API封装：fetch请求封装、JWT Token管理、全局错误处理
  */
 
 /** API 调用封装 */
 
 const API_BASE = "/api/v1";
+const REQUEST_TIMEOUT_MS = 30000;
+
+/** 标准 API 错误 */
+export class ApiError extends Error {
+  constructor(
+    public statusCode: number,
+    public errorCode: string,
+    message: string,
+    public requestId?: string,
+    public details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 function getToken(): string | null {
   return localStorage.getItem("token");
 }
 
+/** 清除登录态，跳转登录页 */
+function redirectToLogin() {
+  localStorage.removeItem("token");
+  // 避免在登录页上重复跳转
+  if (!window.location.pathname.includes("/login")) {
+    window.location.href = "/app/login?expired=1";
+  }
+}
+
+/**
+ * 🔥 统一请求封装
+ * - 自动附带 JWT Token
+ * - 30s 请求超时
+ * - 401 自动跳转登录
+ * - 429 限流友好提示
+ * - 网络异常友好处理
+ * - 标准化错误解析
+ */
 async function request<T>(path: string, opts?: RequestInit): Promise<T> {
   const token = getToken();
   const hasBody = !!opts?.body;
@@ -21,11 +55,60 @@ async function request<T>(path: string, opts?: RequestInit): Promise<T> {
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(err || `API ${res.status}`);
+  // 🔥 请求超时控制
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...opts,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err.name === "AbortError") {
+      throw new ApiError(0, "请求超时", "网络请求超时，请检查网络后重试");
+    }
+    throw new ApiError(0, "网络错误", "网络连接失败，请检查网络");
   }
+  clearTimeout(timeoutId);
+
+  // 🔥 401 → Token 过期，跳转登录
+  if (res.status === 401) {
+    redirectToLogin();
+    throw new ApiError(401, "Unauthorized", "登录已过期，请重新登录");
+  }
+
+  // 🔥 429 → 限流
+  if (res.status === 429) {
+    let body: any = {};
+    try { body = await res.json(); } catch {}
+    throw new ApiError(429, "请求过于频繁", body.message || "请稍后重试", body.requestId);
+  }
+
+  // 🔥 非 OK 响应 → 尝试解析结构化错误
+  if (!res.ok) {
+    let body: any = {};
+    try {
+      body = await res.json();
+    } catch {
+      const text = await res.text().catch(() => "");
+      throw new ApiError(res.status, "API错误", text || `请求失败 (${res.status})`);
+    }
+    throw new ApiError(
+      res.status,
+      body.error || "API错误",
+      body.message || `请求失败 (${res.status})`,
+      body.requestId,
+      body.details,
+    );
+  }
+
+  // 204 No Content
+  if (res.status === 204) return undefined as T;
+
   return res.json();
 }
 

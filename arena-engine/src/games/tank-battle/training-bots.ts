@@ -94,7 +94,7 @@ function onIdle(me, enemy, game) {
     var W=game.map.length,H=game.map[0].length;
     var q=[[mx,my,null,null]],head=0,vis={};
     vis[mx+','+my]=1;
-    while(head<q.length&&head<300){
+    while(head<q.length&&head<W*H*2){
       var c=q[head++],cx=c[0],cy=c[1];
       if(cx===tx&&cy===ty)return c[2]!=null?[c[2],c[3]]:null;
       var n=[[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];
@@ -165,7 +165,7 @@ function onIdle(me, enemy, game) {
     var W=game.map.length,H=game.map[0].length;
     var q=[[mx,my,null,null]],head=0,vis={};
     vis[mx+','+my]=1;
-    while(head<q.length&&head<300){
+    while(head<q.length&&head<W*H*2){
       var c=q[head++],cx=c[0],cy=c[1];
       if(cx===tx&&cy===ty)return c[2]!=null?[c[2],c[3]]:null;
       var n=[[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];

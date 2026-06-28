@@ -28,7 +28,27 @@ export default function ReplayViewer() {
 
   useEffect(() => {
     if (!matchId) { setLoading(false); return; }
-    matchApi.getReplay(matchId).then(setReplay).catch(()=>{}).finally(()=>setLoading(false));
+    matchApi.getReplay(matchId).then(data => {
+      // 🔥 回放数据标准化 — 兼容旧版回放格式
+      setReplay({
+        ...data,
+        game: data.game || "tank_battle",
+        durationFrames: data.durationFrames || 300,
+        map: data.map || { width: 10, height: 10, grid: [] },
+        timeline: data.timeline || [],
+        snapshots: data.snapshots || [],
+        speakMessages: data.speakMessages || [],
+        participants: {
+          agentA: { id: "A", name: "蓝方", codeVersion: 0, skill: "shield", ...(data.participants?.agentA || {}) },
+          agentB: { id: "B", name: "红方", codeVersion: 0, skill: "shield", ...(data.participants?.agentB || {}) },
+        },
+        result: data.result || { matchId: "", winner: null, loser: null, reason: "draw" as any, durationFrames: data.durationFrames || 0 },
+        statistics: data.statistics || { agentA: {}, agentB: {} },
+        decisionPoints: data.decisionPoints || [],
+        opponentStrategySummary: data.opponentStrategySummary || { agentA: {}, agentB: {} },
+        eloChanges: data.eloChanges || { agentA: 0, agentB: 0 },
+      });
+    }).catch(()=>{}).finally(()=>setLoading(false));
   }, [matchId]);
 
   useEffect(() => {
@@ -181,7 +201,14 @@ export default function ReplayViewer() {
       tank_respawned: { icon: "♻️", color: "#4ade80", glow: "#22c55e", text: e => `${getName(e.agent)} 复活! ❤️剩${e.remainingLife}` },
       star_collected: { icon: "⭐", color: "#facc15", glow: "#eab308", text: e => `${getName(e.agent)} 吃星! 共${e.stars}⭐` },
       agent_crash: { icon: "💥", color: "#f87171", glow: "#ef4444", text: e => `${getName(e.agent)} 崩溃!` },
-      match_end: { icon: "🏁", color: "#fbbf24", glow: "#f59e0b", text: e => e.winner ? `🏆 ${getName(e.winner)} 获胜!` : "🤝 平局!" },
+      match_end: { icon: "🏁", color: "#fbbf24", glow: "#f59e0b", text: e => {
+        const winMsg = e.winner ? `🏆 ${getName(e.winner)} 获胜!` : "🤝 平局!";
+        // 🔥 崩溃导致的结束 → 标注崩溃原因
+        if (e.crashedAgent) {
+          return `${winMsg} (${getName(e.crashedAgent)} 代码${e.crashReason?.includes("超时") ? "超时" : "崩溃"})`;
+        }
+        return winMsg;
+      } },
     };
 
     const notifyEvents = timeline.filter((t: any) => notifyConfig[t.event] && t.frame > frame - 35 && t.frame <= frame);
@@ -551,6 +578,14 @@ export default function ReplayViewer() {
               <div className="text-[12px] text-gray-500 text-center py-2">无详细统计</div>
             </div>
           ))
+          )}
+          {/* 🔥 Agent 崩溃警告 */}
+          {replay.result?.crashedAgent && (
+            <div className="bg-red-500/15 border border-red-500/30 rounded-lg p-3 text-center">
+              <div className="text-red-400 font-bold text-sm">💥 对战因 Agent 代码异常终止</div>
+              <div className="text-red-300/70 text-[11px] mt-1">{replay.result.crashReason || "对手代码崩溃"}</div>
+              <div className="text-red-400/50 text-[10px] mt-1">此结果非策略优劣所致，不影响 Agent 进化评估</div>
+            </div>
           )}
           <div className="bg-white/5 rounded-lg p-2.5 text-center">
             <div className="text-xs text-gray-400 mb-1">结果</div>
