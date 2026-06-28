@@ -173,13 +173,106 @@ const GOMOKU_TRAINING_BOTS = [
   for(var x=0;x<15;x++)for(var y=0;y<15;y++)if(board[x][y]===0){var s=0;var mc=count(x,y,color),mo=count(x,y,oppColor);if(mc>=4)s=1000;else if(mo>=4)s=999;else s=mc*2+mo*1.5;if(s>bestS){bestS=s;best=[x,y];}}
   return best;
 }` },
-  { id: "gomoku-master", name: "Master", difficulty: "hard" as const, description: "攻防评估+棋盘中心控制,需要一定策略才能战胜",
+  { id: "gomoku-master", name: "Master", difficulty: "hard" as const, description: "Alpha-Beta剪枝搜索+棋型识别,需要博弈树搜索能力才能战胜",
     code: `function onTurn(board, color, oppColor, turn) {
-  var dirs = [[1,0],[0,1],[1,1],[1,-1]]; var s=7;
-  function count(x,y,c){var max=0;for(var d=0;d<4;d++){var cnt=0;for(var i=1;i<5;i++){var nx=x+dirs[d][0]*i,ny=y+dirs[d][1]*i;if(nx>=0&&nx<15&&ny>=0&&ny<15&&board[nx][ny]===c)cnt++;else break;}for(var i=1;i<5;i++){var nx=x-dirs[d][0]*i,ny=y-dirs[d][1]*i;if(nx>=0&&nx<15&&ny>=0&&ny<15&&board[nx][ny]===c)cnt++;else break;}if(cnt>max)max=cnt;}return max;}
-  function score(x,y){var mc=count(x,y,color),mo=count(x,y,oppColor);if(mc>=4)return 10000;if(mo>=4)return 9999;if(mo>=3)return 500+mo*10;var pos=Math.abs(x-7)+Math.abs(y-7);return mc*mc*3+mo*mo*2+(14-pos);}
-  var best=[s,s],bestV=-1;
-  for(var x=0;x<15;x++)for(var y=0;y<15;y++)if(board[x][y]===0){var v=score(x,y);if(v>bestV){bestV=v;best=[x,y];}}
+  var S=15,D=[[1,0],[0,1],[1,1],[1,-1]];
+  // 棋型评估 — 识别活三/冲四/活四等
+  function evalCell(b,x,y,c){
+    var v=0;
+    for(var d=0;d<4;d++){
+      var dx=D[d][0],dy=D[d][1],cnt=1,ol=0,or=0;
+      for(var i=1;i<5;i++){
+        var nx=x+dx*i,ny=y+dy*i;
+        if(nx>=0&&nx<S&&ny>=0&&ny<S&&b[nx][ny]===c)cnt++;
+        else{if(nx>=0&&nx<S&&ny>=0&&ny<S&&b[nx][ny]===0)or=1;break;}
+      }
+      for(var i=1;i<5;i++){
+        var nx=x-dx*i,ny=y-dy*i;
+        if(nx>=0&&nx<S&&ny>=0&&ny<S&&b[nx][ny]===c)cnt++;
+        else{if(nx>=0&&nx<S&&ny>=0&&ny<S&&b[nx][ny]===0)ol=1;break;}
+      }
+      var op=ol+or;
+      if(cnt>=5)v+=100000;         // 五连
+      else if(cnt===4&&op===2)v+=10000; // 活四
+      else if(cnt===4&&op===1)v+=1000;  // 冲四
+      else if(cnt===3&&op===2)v+=1000;  // 活三
+      else if(cnt===3&&op===1)v+=100;   // 眠三
+      else if(cnt===2&&op===2)v+=80;    // 活二
+      else if(cnt===2&&op===1)v+=10;    // 眠二
+    }
+    return v;
+  }
+  // 全局局面评估
+  function evalBoard(b,my,op){
+    var s=0;
+    for(var x=0;x<S;x++)for(var y=0;y<S;y++){
+      if(b[x][y]===my)s+=evalCell(b,x,y,my);
+      else if(b[x][y]===op)s-=evalCell(b,x,y,op);
+    }
+    return s;
+  }
+  // 候选走法 — 已有棋子周围2格，按中心距离排序
+  function getMoves(b){
+    var seen={},cand=[];
+    for(var x=0;x<S;x++)for(var y=0;y<S;y++)if(b[x][y]!==0){
+      for(var dx=-2;dx<=2;dx++)for(var dy=-2;dy<=2;dy++){
+        var nx=x+dx,ny=y+dy;
+        if(nx>=0&&nx<S&&ny>=0&&ny<S&&b[nx][ny]===0&&!seen[nx*S+ny]){
+          seen[nx*S+ny]=1;cand.push([nx,ny]);
+        }
+      }
+    }
+    if(!cand.length)cand.push([7,7]);
+    cand.sort(function(a,b){return(Math.abs(a[0]-7)+Math.abs(a[1]-7))-(Math.abs(b[0]-7)+Math.abs(b[1]-7));});
+    return cand.slice(0,20);
+  }
+  // Alpha-Beta 剪枝搜索
+  function ab(b,depth,alpha,beta,isMax,my,op,lx,ly){
+    // 上一步已形成五连 → 立即返回
+    if(lx>=0){
+      var ev=evalCell(b,lx,ly,isMax?op:my);
+      if(ev>=100000)return isMax?-100000+depth:100000-depth;
+    }
+    if(depth===0)return evalBoard(b,my,op);
+    var moves=getMoves(b);
+    if(!moves.length)return 0;
+    if(isMax){
+      var best=-Infinity;
+      for(var i=0;i<moves.length;i++){
+        var m=moves[i];b[m[0]][m[1]]=my;
+        var v=ab(b,depth-1,alpha,beta,false,my,op,m[0],m[1]);
+        b[m[0]][m[1]]=0;
+        if(v>best)best=v;
+        if(v>alpha)alpha=v;
+        if(alpha>=beta)break;
+      }
+      return best;
+    }else{
+      var best=Infinity;
+      for(var i=0;i<moves.length;i++){
+        var m=moves[i];b[m[0]][m[1]]=op;
+        var v=ab(b,depth-1,alpha,beta,true,my,op,m[0],m[1]);
+        b[m[0]][m[1]]=0;
+        if(v<best)best=v;
+        if(v<beta)beta=v;
+        if(alpha>=beta)break;
+      }
+      return best;
+    }
+  }
+  // 自适应深度: 开局2层(快) 中局4层 残局6层
+  var depth=turn<6?2:turn<25?4:6;
+  var best=[7,7],bestV=-Infinity;
+  var moves=getMoves(board);
+  for(var i=0;i<moves.length;i++){
+    var m=moves[i];
+    board[m[0]][m[1]]=color;
+    // 必胜直接走
+    if(evalCell(board,m[0],m[1],color)>=100000){board[m[0]][m[1]]=0;return m;}
+    var v=ab(board,depth-1,-Infinity,Infinity,false,color,oppColor,m[0],m[1]);
+    board[m[0]][m[1]]=0;
+    if(v>bestV){bestV=v;best=m;}
+  }
   return best;
 }` },
 ];

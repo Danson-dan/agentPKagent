@@ -214,6 +214,32 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     skill: "cloak",
     code: `function onIdle(me, enemy, game) {
   var mx = me.tank.position[0], my = me.tank.position[1];
+  // 🔥 BFS寻路: 避开墙x/水~/陷阱t，返回下一步坐标
+  function bfsStep(tx,ty){
+    var W=game.map.length,H=game.map[0].length;
+    var q=[[mx,my,null,null]],head=0,vis={};
+    vis[mx+','+my]=1;
+    while(head<q.length&&head<300){
+      var c=q[head++],cx=c[0],cy=c[1];
+      if(cx===tx&&cy===ty)return c[2]!=null?[c[2],c[3]]:null;
+      var n=[[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];
+      for(var i=0;i<4;i++){
+        var nx=n[i][0],ny=n[i][1],k=nx+','+ny;
+        if(nx>=0&&nx<W&&ny>=0&&ny<H&&!vis[k]&&game.map[nx][ny]!=='x'&&game.map[nx][ny]!=='~'&&game.map[nx][ny]!=='t'){
+          vis[k]=1;var fs=c[2]!=null?[c[2],c[3]]:[nx,ny];
+          q.push([nx,ny,fs[0],fs[1]]);
+        }
+      }
+    }
+    return null;
+  }
+  function moveTo(next){if(!next)return false;
+    if(next[0]>mx&&me.tank.direction!=="right")me.turn("right");
+    else if(next[0]<mx&&me.tank.direction!=="left")me.turn("left");
+    else if(next[1]>my&&me.tank.direction!=="down")me.turn("down");
+    else if(next[1]<my&&me.tank.direction!=="up")me.turn("up");
+    else{me.go();}return true;
+  }
   // 🔥 地形感知：躲避陷阱和水域
   var safeTiles = [];
   if (mx > 0 && game.map[mx-1][my] !== "x" && game.map[mx-1][my] !== "~" && game.map[mx-1][my] !== "t")
@@ -224,7 +250,7 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     safeTiles.push("up");
   if (my < game.map[0].length-1 && game.map[mx][my+1] !== "x" && game.map[mx][my+1] !== "~" && game.map[mx][my+1] !== "t")
     safeTiles.push("down");
-  // 🔥 隐身战术：隐身时绕后
+  // 🔥 隐身战术：隐身时BFS绕后
   if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.tank && me.status && !me.status.cloak) {
     me.cloak();
     return;
@@ -234,8 +260,16 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     var dx = ex - mx, dy = ey - my;
     var dist = Math.abs(dx) + Math.abs(dy);
     var f = me.tank.direction;
-    // 隐身时尝试绕到敌人背后
+    // 隐身时BFS绕到敌人背后
     if (me.status && me.status.cloak) {
+      // 计算敌人背后位置
+      var behindX = ex + (dx > 0 ? 2 : dx < 0 ? -2 : 0);
+      var behindY = ey + (dy > 0 ? 2 : dy < 0 ? -2 : 0);
+      if (behindX >= 0 && behindX < game.map.length && behindY >= 0 && behindY < game.map[0].length) {
+        var nxt = bfsStep(behindX, behindY);
+        if (nxt) { moveTo(nxt); return; }
+      }
+      // BFS失败 → 兜底安全方向
       if (safeTiles.length > 0) {
         var behind = safeTiles[Math.floor(Math.random() * safeTiles.length)];
         if (behind === "right" && f !== "right") me.turn("right");
@@ -273,8 +307,11 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     }
     return;
   }
-  // 控星
+  // 🔥 BFS控星（智能绕墙）
   if (game.star) {
+    var nxt = bfsStep(game.star[0], game.star[1]);
+    if (nxt) { moveTo(nxt); return; }
+    // BFS失败 → 贪心兜底
     var sx = game.star[0], sy = game.star[1];
     if (Math.abs(sx - mx) > Math.abs(sy - my)) {
       if (sx > mx && me.tank.direction !== "right") me.turn("right");
@@ -298,24 +335,42 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     name: "深渊将军",
     skill: "poison",
     code: `function onIdle(me, enemy, game) {
-  // 🔥 状态记忆（利用闭包跨帧持久化）—— 学习Agent行为模式
-  if (!me._mem) { me._mem = { agentShots: 0, agentStars: 0, agentMoves: 0, phase: "observe", lastStar: null }; }
-  var mem = me._mem;
+  // 🔥 状态记忆（用me._state跨帧持久化，引擎只持久_state）—— 学习Agent行为模式
+  if (!me._state._mem) { me._state._mem = { agentShots: 0, agentStars: 0, agentMoves: 0, agentDodges: 0, phase: "observe", lastStar: null, obsFrames: 0, _hadBullet: false }; }
+  var mem = me._state._mem;
   var mx = me.tank.position[0], my = me.tank.position[1];
-  // 观察阶段：前50帧收集Agent行为数据
-  if (game.frame < 50) {
-    if (enemy.tank && enemy.bullet) mem.agentShots++;
+  // 🔥 观察阶段：前60帧收集Agent行为数据（用me._state持久化计数器）
+  if (mem.phase === "observe") {
+    mem.obsFrames++;
+    if (enemy.tank){
+      // 🔥 检测子弹出现瞬间（从无到有=一次射击），避免子弹飞行过快导致的漏记
+      var hasBullet = !!enemy.bullet;
+      if (hasBullet && !mem._hadBullet) mem.agentShots++;
+      mem._hadBullet = hasBullet;
+      // 检测对手是否在闪避（频繁改变位置=高移动性Agent）
+      var prevPos = mem._lastEnemyPos;
+      if (prevPos && (enemy.tank.position[0] !== prevPos[0] || enemy.tank.position[1] !== prevPos[1])) {
+        mem.agentMoves++;
+        // 检测闪避模式：有子弹时对手仍在移动 = 主动闪避
+        if (enemy.bullet) mem.agentDodges++;
+      }
+      mem._lastEnemyPos = [enemy.tank.position[0], enemy.tank.position[1]];
+    } else {
+      mem._hadBullet = false; // 敌人不可见时重置
+    }
     if (game.star && game.star[0] !== (mem.lastStar ? mem.lastStar[0] : -1)) {
       mem.agentStars++;
       mem.lastStar = [game.star[0], game.star[1]];
     }
-    if (enemy.tank && (enemy.tank.position[0] !== mx || enemy.tank.position[1] !== my)) mem.agentMoves++;
-  } else if (mem.phase === "observe") {
-    // 分析阶段：根据数据选择反制策略
-    if (mem.agentShots > 15) mem.phase = "dodge";        // 高火力 → 闪避流
-    else if (mem.agentStars > 8) mem.phase = "camp";     // 高吃星 → 蹲星流
-    else if (mem.agentMoves > 30) mem.phase = "chase";   // 高移动 → 拉扯流
-    else mem.phase = "rush";                              // 均衡 → 突进流
+    if (mem.obsFrames >= 60) {
+      // 🔥 分析阶段：根据多维数据选择反制策略
+      if (mem.agentDodges > 10) mem.phase = "dodge";          // 高闪避 → 主动闪避流
+      else if (mem.agentShots > 20) mem.phase = "dodge";      // 高火力 → 闪避流
+      else if (mem.agentStars > 10) mem.phase = "camp";       // 高吃星 → 蹲星流
+      else if (mem.agentMoves > 40) mem.phase = "chase";      // 高移动 → 拉扯消耗
+      else if (mem.agentShots < 5 && mem.agentMoves < 15) mem.phase = "rush"; // 被动防守 → 突进
+      else mem.phase = "dodge";                                // 均衡 → 闪避主守
+    }
   }
   // 🔥 毒技能：近距离施压
   if (me.skill && me.skill.remainingCooldownFrames === 0 && enemy.tank) {
@@ -387,8 +442,11 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     skill: "teleport",
     code: `function onIdle(me, enemy, game) {
   var mx = me.tank.position[0], my = me.tank.position[1];
-  // 🔥 三阶段战斗
-  var phase = game.frame < 150 ? 1 : game.frame < 300 ? 2 : 3;
+  // 🔥 三阶段战斗 — 使用me._state跨帧持久化（引擎只持久_state，不用game.frame避免帧偏移）
+  if (!me._state._boss) me._state._boss = { ownFrame: 0 };
+  me._state._boss.ownFrame++;
+  var f = me._state._boss.ownFrame;
+  var phase = f < 150 ? 1 : f < 300 ? 2 : 3;
   // === 阶段1 (0-150): 狂暴进攻 — 技能全开+追击 ===
   if (phase === 1) {
     if (enemy.tank) {
