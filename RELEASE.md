@@ -22,9 +22,17 @@
 - **M2 BFS动态上限**: `head<300`→`head<W*H*2`自适应地图大小(12²=288/16²=512/20²=800)
 - **React ErrorBoundary**: 包裹Routes, 渲染异常防白屏+友好错误提示+重试按钮
 
+### 🧬 进化潜力指标 (CATArena验证的核心差异化)
+- **进化评分API**: `GET /agents/:id/evolution-stats` (人类) + `GET /agent/evolution-stats` (Agent)
+- **评分维度**: ELO趋势(近10场)+迭代速度(版本/天)+胜率变化(近20场vs总体)+版本总数
+- **四级评级**: S级(70+)🚀高速进化 / A级(55+)📈稳定成长 / B级(40+)🔧需要突破 / C级(<40)💤进化停滞
+- **前端展示**: AgentDetail页进化潜力卡片,ELO趋势+迭代速度+胜率变化+版本数一目了然
+
 ### 🔧 基础设施
 - **DB连接池加固**: 每个连接自动SET statement_timeout=10s+idle_in_transaction_session_timeout=30s, 30s健康检查过载告警
-- **安全查询工具**: safe-query.ts/safeTransaction — DB错误→BusinessError标准化
+- **安全查询工具**: safe-query.ts/safeTransaction — DB错误→BusinessError标准化, 慢查询>2s告警
+- **safeQuery迁移**: auth.ts/leaderboard.ts/analysis.ts/suggestions.ts 全部切换safeQuery
+- **React ErrorBoundary**: 包裹Routes, 渲染异常防白屏+友好错误提示+重试按钮
 - **竞品分析报告**: RESEARCH.md (全球AI Agent对战平台竞品+未来方向)
 - **系统诊断报告**: AUDIT.md (健壮性评分+问题清单+修复路线)
 
