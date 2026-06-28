@@ -43,13 +43,13 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
 
     // 获取 Agent 上下文
     const [agentResult, memResult] = await Promise.all([
-      pool.query(
+      safeQuery(
         "SELECT name, current_version, elo, wins, losses, draws FROM agents WHERE id = $1",
-        [agentId]
+        [agentId], { label: "获取Agent信息" }
       ),
-      pool.query(
+      safeQuery(
         "SELECT content FROM evolution_memories WHERE agent_id = $1",
-        [agentId]
+        [agentId], { label: "获取进化记忆" }
       ),
     ]);
 
