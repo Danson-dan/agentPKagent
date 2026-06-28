@@ -65,6 +65,13 @@ export default function App() {
     const token = localStorage.getItem("token");
     if (token) { auth.me().then(setUser).catch(() => {}).finally(() => setLoading(false)); }
     else { setLoading(false); }
+
+    // 🔥 监听 token 被清除事件（API 401 触发），自动切回登录页
+    const handleLogout = () => {
+      if (!localStorage.getItem("token")) setUser(null);
+    };
+    window.addEventListener("storage", handleLogout);
+    return () => window.removeEventListener("storage", handleLogout);
   }, []);
 
   const onLogin = (token: string, userData: any) => { localStorage.setItem("token", token); setUser(userData); };
