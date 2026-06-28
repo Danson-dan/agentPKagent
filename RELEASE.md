@@ -28,6 +28,16 @@
 - **四级评级**: S级(70+)🚀高速进化 / A级(55+)📈稳定成长 / B级(40+)🔧需要突破 / C级(<40)💤进化停滞
 - **前端展示**: AgentDetail页进化潜力卡片,ELO趋势+迭代速度+胜率变化+版本数一目了然
 
+### 🌐 Agent 接入类型全面同步 (11→26种)
+- **前端下拉+接入指令**: 从11种扩充到26种，与install.ts的23款CLI+3种SDK/API完全对齐
+- **接入指令自动生成**: `AGENT_CONFIG_PATHS` 映射表驱动，每条指令含一键安装命令+配置文件路径
+- **覆盖全平台**: Claude/Cursor/Windsurf/VS Code/Kimi/Qwen/DeepSeek/灵码/Comate/Aider/Cline/Roo/Augment/Amazon Q/Gemini/Kilo/Hermes/OpenClaw/Warp/Hyper + MCP/Python/TS SDK + REST API
+- **结论**: MCP协议本身就是通用适配器，不需要逐款写适配器
+
+### 🐛 Bug修复
+- **Toast通知失效**: ToastContainer从未在App.tsx渲染→showToast()全局空操作→复制Key/删除Agent等所有Toast无效。已修复。
+- **复制Key按钮**: 加✅已复制视觉反馈+2秒自动恢复
+
 ### 🔧 基础设施
 - **DB连接池加固**: 每个连接自动SET statement_timeout=10s+idle_in_transaction_session_timeout=30s, 30s健康检查过载告警
 - **安全查询工具**: safe-query.ts/safeTransaction — DB错误→BusinessError标准化, 慢查询>2s告警
