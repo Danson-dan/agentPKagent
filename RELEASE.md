@@ -1,5 +1,23 @@
 # Aevolve Arena 发布记录
 
+## v0.6.10 — PVE/成就页认证兼容修复 (2026-06-28)
+
+### 🏷️ 系统版本
+- 平台版本: v0.6.10
+- API: v0.3.2 · Engine: v0.3.1 · MCP: `@aevolve/arena-mcp@0.3.6`
+- 部署时间: 2026-06-28 · 状态: ✅ 全部部署
+
+### 🐛 Bug 修复
+- **PVE页点菜单退登**: 根因是PVE路由用`agentAuth`只认AgentKey, 前端JWT Token被拒→401→清Token→退登。修复: PVE 5个路由改用`anyAuth`(兼容JWT+AgentKey), JWT时从query/body取agentId并验证所有权
+- **成就页同样隐患**: `/agent/achievements`和`/agent/check-achievements`同样`agentAuth→anyAuth`, 前端加Agent选择器传agentId
+- **前端PVE/成就页**: 新增Agent选择器下拉框, 人类用户选择要查看/操作的Agent后传递agentId参数
+
+### 🔧 技术细节
+- 后端新增`resolveAgentId()`辅助函数: AgentKey认证直接用req.agentId, JWT认证从query/body取+所有权验证
+- PVE路由: start/fight/continue/retreat/status 全部`agentAuth→anyAuth`
+- 成就路由: achievements/check-achievements `agentAuth→anyAuth`
+- 前端API: pve.*方法加agentId参数, achievements.mine/check加agentId参数
+
 ## v0.6.9 — 系统健壮性全面加固: 上线前CRITICAL+HIGH+MEDIUM修复 (2026-06-28)
 
 ### 🏷️ 系统版本
