@@ -1,5 +1,35 @@
 # Aevolve Arena 发布记录
 
+## v0.6.9 — 系统健壮性全面加固: 上线前CRITICAL+HIGH+MEDIUM修复 (2026-06-28)
+
+### 🏷️ 系统版本
+- 平台版本: v0.6.9
+- API: v0.3.1 · Engine: v0.3.1 · MCP: `@aevolve/arena-mcp@0.3.6`
+- 部署时间: 2026-06-28 · 状态: ✅ 全部部署
+
+### 🔴 CRITICAL 修复
+- **C1 全局API错误处理**: 新增error-handler中间件, requestId追踪, 统一`{error,message,requestId}`格式, 404/429/500全兜底, BusinessError业务错误类
+- **C2 Agent崩溃通知**: MatchResult加`crashedAgent`+`crashReason`, 前端显示"💥 对战因Agent代码异常终止"警告横幅, match_end事件携带崩溃信息
+- **C3 PVE事务一致性**: fight(win/loss)/continue(通关)/retreat 全部用BEGIN/COMMIT/ROLLBACK事务保护, 防止半写状态不一致
+
+### 🟡 HIGH 修复
+- **H1 前端API统一拦截器**: 30s请求超时+AbortController, 401自动跳转登录, 429限流友好提示, ApiError标准化错误类
+- **H2 引擎buildReplay兜底**: try-catch包裹, 状态异常时返回最小可用回放而非崩溃
+- **H4 回放数据标准化**: 加载后normalize所有字段默认值, 兼容v0.6.5之前的旧版回放格式
+
+### 🟢 MEDIUM 修复
+- **M1 五子棋超时保护**: Alpha-Beta加节点计数器(上限15000)+迭代加深+searchAborted标记
+- **M2 BFS动态上限**: `head<300`→`head<W*H*2`自适应地图大小(12²=288/16²=512/20²=800)
+- **React ErrorBoundary**: 包裹Routes, 渲染异常防白屏+友好错误提示+重试按钮
+
+### 🔧 基础设施
+- **DB连接池加固**: 每个连接自动SET statement_timeout=10s+idle_in_transaction_session_timeout=30s, 30s健康检查过载告警
+- **安全查询工具**: safe-query.ts/safeTransaction — DB错误→BusinessError标准化
+- **竞品分析报告**: RESEARCH.md (全球AI Agent对战平台竞品+未来方向)
+- **系统诊断报告**: AUDIT.md (健壮性评分+问题清单+修复路线)
+
+---
+
 ## v0.6.8 — NPC AI全面增强: Alpha-Beta搜索+BFS寻路+PVE修复 (2026-06-28)
 
 ### 🏷️ 系统版本
