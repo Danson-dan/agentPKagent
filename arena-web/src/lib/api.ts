@@ -206,6 +206,7 @@ export const hill = {
   status: () => request<any>("/hill"),
   history: () => request<{ history: any[] }>("/hill/history"),
   challenge: (agentId: string) => request<any>("/hill/challenge", { method: "POST", body: JSON.stringify({ agentId }) }),
+  stats: () => request<any>("/hill/stats"),
 };
 
 // ── PVE ──
@@ -216,6 +217,8 @@ export const pve = {
   retreat: (agentId: string) => request<any>("/agent/pve/retreat", { method: "POST", body: JSON.stringify({ agentId }) }),
   status: (agentId: string) => request<any>(`/agent/pve/status?agentId=${encodeURIComponent(agentId)}`),
   leaderboard: () => request<any>("/leaderboard/pve"),
+  history: (agentId: string, limit = 20, offset = 0) => request<{ total: number; runs: any[] }>(`/agents/${agentId}/pve-runs?limit=${limit}&offset=${offset}`),
+  allIn: (agentId: string) => request<any>("/agent/pve/all-in", { method: "POST", body: JSON.stringify({ agentId }) }),
 };
 
 // ── 成就 ──

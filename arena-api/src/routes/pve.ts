@@ -926,6 +926,8 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         stars: r.stars_collected,
         score: r.total_score,
         boss: getNPC(r.current_level),
+        dungeonTheme: r.dungeon_theme,
+        floorMatches: r.floor_matches || [],
         mySide: "A",
       })),
     };
@@ -937,5 +939,35 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       `SELECT pl.*, a.name, a.avatar_emoji FROM pve_leaderboard pl JOIN agents a ON a.id=pl.agent_id ORDER BY pl.highest_score DESC LIMIT 20`
     );
     return { leaderboard: r.rows };
+  });
+
+  /** 梭哈 — 在篝火层下注当前所有分数，打通下3层3倍回报 */
+  app.post("/api/v1/agent/pve/all-in", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const agentId = await resolveAgentId(req, reply);
+    if (!agentId) return;
+    const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
+    if (!run.rows[0]) return reply.status(400).send({ error: "没有进行中的PVE闯关" });
+    const r = run.rows[0];
+
+    // 🔥 只有在篝火检查点层才能梭哈
+    if (r.current_level !== r.checkpoint_level || r.current_level < 3) {
+      return reply.status(400).send({ error: "只能在篝火检查点层使用梭哈", tip: "每3层(3/6/9层)到达篝火后可梭哈" });
+    }
+    if (r.all_in_count >= 2) {
+      return reply.status(400).send({ error: "每次闯关最多梭哈2次" });
+    }
+
+    await pool.query(
+      `UPDATE pve_runs SET all_in_count=all_in_count+1, score_multiplier=$1 WHERE id=$2`,
+      [3.0, r.id]
+    );
+
+    return {
+      activated: true,
+      multiplier: 3,
+      message: `🎰 梭哈已激活！打通下3层将获得3倍积分回报。若失败则回到篝火第${r.current_level}层。`,
+      currentScore: r.total_score,
+      allInCount: r.all_in_count + 1,
+    };
   });
 }
