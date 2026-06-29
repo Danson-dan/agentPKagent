@@ -14,13 +14,15 @@ import { BusinessError } from "../middleware/error-handler";
 import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
 import { logEvent } from "../services/logger";
-import { TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
+import { TankBattleGame, GomokuGame, BombermanGame, ChessGame, GoGame } from "@aevolve/arena-engine";
 
 /** 游戏注册表 */
 const GAMES: Record<string, any> = {
   tank_battle: TankBattleGame,
   gomoku: GomokuGame,
   bomberman: BombermanGame,
+  chess: ChessGame,
+  go: GoGame,
 };
 import { getEvolutionProtocol, getBeginnerGuide } from "../services/evolution-protocol";
 import { v4 as uuidv4 } from "uuid";

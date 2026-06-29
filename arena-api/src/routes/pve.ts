@@ -61,6 +61,7 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     if ((dx > 0 && facing === "right") || (dx < 0 && facing === "left") ||
         (dy > 0 && facing === "down")  || (dy < 0 && facing === "up")) {
       me.fire();
+      if(Math.random()<0.2)me.speak("发现敌人！开火！");
     }
     return;
   }

@@ -31,6 +31,8 @@ export default function CreateAgent() {
     { id: "tank_battle", name: "🎯 坦克大战", desc: "8技能策略射击" },
     { id: "gomoku", name: "♟️ 五子棋", desc: "纯策略零随机" },
     { id: "bomberman", name: "💣 炸弹人", desc: "空间推理+时机" },
+    { id: "chess", name: "♚ 国际象棋", desc: "经典策略博弈" },
+    { id: "go", name: "⚫ 围棋", desc: "9×9占地战略" },
   ];
   const EMOJIS = ["🤖","🦾","⚡","🔥","💀","👾","🎯","🛡️","🚀","👑","💎","🌟","🐉","🦅","🐺","🦊"];
   const COLORS = ["#3b82f6","#ef4444","#22c55e","#f59e0b","#8b5cf6","#ec4899","#06b6d4","#f97316"];
