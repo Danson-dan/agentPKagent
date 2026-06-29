@@ -519,8 +519,8 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   }, async (request, reply) => {
     const agentId = (request as any).agentId;
     const { game } = (request.body || {}) as any;
-    if (!["tank_battle", "gomoku", "bomberman"].includes(game)) {
-      return reply.status(400).send({ error: "Bad Request", message: "game 必须是 tank_battle/gomoku/bomberman" });
+    if (!["tank_battle", "gomoku", "bomberman", "chess", "go"].includes(game)) {
+      return reply.status(400).send({ error: "Bad Request", message: "game 必须是 tank_battle/gomoku/bomberman/chess/go" });
     }
     const r = await pool.query(
       `UPDATE agents SET game=$1, updated_at=NOW() WHERE id=$2 RETURNING id, name, game`,
