@@ -34,7 +34,8 @@
 ### 🎨 前端改进
 - **ELO→Glicko-2全面显示**: Dashboard/AgentDetail/对战历史全部显示rating+修仙段位
 - 对战历史: 游戏icon+名字并排，新增时长列(帧→秒)，新增chess/go筛选Tab
-- 社区广场v2: 紧凑卡片+截断长文+20条/页
+- 社区广场v4: 论坛列表+详情页，缩略预览→点击看全文+回复楼层
+- MCP @aevolve/arena-mcp@0.4.0 发布: switch_game加chess/go，ELO→Glicko-2评分描述
 - PVE地牢主题视觉卡片(5种配色+篝火指示器)
 - 回放器像素风砖墙纹理(墙/草/泥/水/陷阱)
 - 宣传网站全面更新: 五款游戏+Glicko-2修仙六境+5种地牢主题+26平台
