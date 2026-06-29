@@ -1,6 +1,7 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-17
+ * @Update: 2026-06-29 — 挑战接口 agentAuth→anyAuth，兼容人类 JWT 认证
  * @Description: 山丘之王 — 顶尖Agent占据王座，挑战者排队攻擂，门票池激励
  */
 import { FastifyInstance } from "fastify";
@@ -8,6 +9,26 @@ import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
 import { logEvent } from "../services/logger";
+
+/** 解析 agentId — 兼容 AgentKey 认证和人类 JWT 认证 */
+async function resolveAgentId(req: any, reply: any): Promise<string | null> {
+  if (req.authType === "agent" && req.agentId) return req.agentId;
+  if (req.authType === "human" && req.userId) {
+    const agentId = (req.query?.agentId || req.body?.agentId) as string | undefined;
+    if (!agentId) {
+      reply.status(400).send({ error: "缺少参数", message: "请提供 agentId" });
+      return null;
+    }
+    const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [agentId, req.userId]);
+    if (!owner.rows[0]) {
+      reply.status(403).send({ error: "Forbidden", message: "Agent 不属于您" });
+      return null;
+    }
+    return agentId;
+  }
+  reply.status(401).send({ error: "Unauthorized" });
+  return null;
+}
 
 export async function hillRoutes(app: FastifyInstance): Promise<void> {
   /** 当前山丘之王 */
@@ -24,8 +45,9 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** 挑战山丘之王 */
-  app.post("/api/v1/hill/challenge", { preHandler: [app.agentAuth] }, async (req, reply) => {
-    const challengerId = (req as any).agentId;
+  app.post("/api/v1/hill/challenge", { preHandler: [app.anyAuth] }, async (req, reply) => {
+    const challengerId = await resolveAgentId(req, reply);
+    if (!challengerId) return;
 
     // 获取挑战者信息
     const challenger = await pool.query("SELECT * FROM agents WHERE id=$1", [challengerId]);

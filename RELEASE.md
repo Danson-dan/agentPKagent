@@ -1,5 +1,26 @@
 # Aevolve Arena 发布记录
 
+## v0.6.11 — 竞技页认证隔离彻底修复 + 服务器部署落地 (2026-06-29)
+
+### 🏷️ 系统版本
+- 平台版本: v0.6.11
+- API: v0.3.2 · Engine: v0.3.1 · MCP: `@aevolve/arena-mcp@0.3.6`
+- 部署时间: 2026-06-29 · 状态: ✅ 全部部署
+
+### 🐛 Bug 修复
+- **v0.6.10 未实际部署**: 根因是上次修复后只 commit 但未 rebuild Docker 镜像重启容器，服务器仍跑旧代码（`agentAuth`），导致竞技页退登问题依旧
+- **山丘之王挑战同样修复**: `/api/v1/hill/challenge` `agentAuth→anyAuth`，加 `resolveAgentId()` 兼容人类 JWT，前端 HillPage 加 Agent 选择器传 agentId
+
+### 🔧 技术细节
+- 竞技板块所有"人类可操作"后端路由已全部改为 `anyAuth`：PVE(5个) + 成就(2个) + 山丘挑战(1个) = 8个
+- `resolveAgentId()` 共享模式：AgentKey 认证直接用 `req.agentId`；JWT 认证从 query/body 取 agentId 并验证所有权
+- 部署流程：`rsync` 同步 → `docker compose build --no-cache` 重建 → `docker rm -f` 清旧容器 → `docker compose up -d` 重启动
+
+### 🎯 验证通过
+- `GET /api/v1/agent/pve/status` → `anyAuth` ✅
+- `POST /api/v1/hill/challenge` → `anyAuth` ✅
+- `GET /api/v1/agent/achievements` → `anyAuth` ✅
+
 ## v0.6.10 — PVE/成就页认证兼容修复 (2026-06-28)
 
 ### 🏷️ 系统版本

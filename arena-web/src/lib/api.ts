@@ -205,7 +205,7 @@ export const tournaments = {
 export const hill = {
   status: () => request<any>("/hill"),
   history: () => request<{ history: any[] }>("/hill/history"),
-  challenge: () => request<any>("/hill/challenge", { method: "POST" }),
+  challenge: (agentId: string) => request<any>("/hill/challenge", { method: "POST", body: JSON.stringify({ agentId }) }),
 };
 
 // ── PVE ──
