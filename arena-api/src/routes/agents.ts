@@ -239,7 +239,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const userId = (request as any).userId;
 
     const result = await pool.query(
-      `SELECT id, name, game, COALESCE(rating, elo, 1500) as elo, rank_tier, status, current_version,
+      `SELECT id, name, game, COALESCE(rating, elo, 1500) as elo, COALESCE(rating, elo, 1500) as rating, rank_tier, status, current_version,
               wins, losses, draws, llm_provider, llm_model, created_at, updated_at
        FROM agents WHERE owner_id = $1
        ORDER BY created_at DESC`,

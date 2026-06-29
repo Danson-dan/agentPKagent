@@ -12,7 +12,7 @@ import { updateRating, getRankTier } from "../services/glicko2";
 import { matchmakingQueue } from "../services/matchmaking";
 import { recordEloSnapshot } from "../services/snapshot";
 import { logger } from "../services/logger";
-import { runTankBattle, TankBattleGame, GomokuGame, BombermanGame } from "@aevolve/arena-engine";
+import { runTankBattle, TankBattleGame, GomokuGame, BombermanGame, ChessGame, GoGame } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
 import { getAgentPlan, countRecent, getLimits } from "../services/plan-limits";
 import { logEvent } from "../services/logger";
@@ -71,34 +71,20 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // 🔥 按游戏获取训练机器人
-    const gameEngine: any = agent.game === "gomoku" ? GomokuGame : agent.game === "bomberman" ? BombermanGame : TankBattleGame;
+    const GAME_ENGINES: Record<string, any> = { tank_battle: TankBattleGame, gomoku: GomokuGame, bomberman: BombermanGame, chess: ChessGame, go: GoGame };
+    const gameEngine: any = GAME_ENGINES[agent.game] || TankBattleGame;
     const trainingBot = gameEngine.getTrainingBot?.(body.data.opponentId);
     if (!trainingBot) {
       const botList = (gameEngine.trainingBots || []).map((b: any) => b.id).join(", ");
       return reply.status(400).send({ error: "Bad Request", message: `无效的训练机器人。可用(${agent.game}): ${botList}` });
     }
 
-    // 🔥 按游戏分发对战引擎
-    let replay: any;
-    if (agent.game === "gomoku") {
-      replay = await GomokuGame.runBattle({
-        game: "gomoku", mapSeed: Date.now(),
-        tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: "gomoku" as any },
-        tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: "gomoku" as any },
-      } as any);
-    } else if (agent.game === "bomberman") {
-      replay = await BombermanGame.runBattle({
-        game: "bomberman", mapSeed: Date.now(), maxFrames: 1000,
-        tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: "bomberman" as any },
-        tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: "bomberman" as any },
-      } as any);
-    } else {
-      replay = await runTankBattle({
-        game: agent.game, mapSeed: Date.now(), maxFrames: 600,
-        tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: body.data.skill || "shield" },
-        tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: (trainingBot as any).skill },
-      });
-    }
+    // 🔥 统一游戏分发（通过runBattle接口）
+    const replay = await gameEngine.runBattle({
+      game: agent.game, mapSeed: Date.now(), maxFrames: agent.game === "bomberman" ? 1000 : 600,
+      tankA: { id: agent.id, name: agent.name, code, codeVersion: agent.current_version, skill: body.data.skill || agent.game === "gomoku" ? "gomoku" : "shield" },
+      tankB: { id: trainingBot.id, name: trainingBot.name, code: (trainingBot as any).code, codeVersion: 0, skill: (trainingBot as any).skill || "random" },
+    } as any);
 
     logEvent("simulate", `Agent ${agentId.slice(0,8)} 模拟对战 vs ${body.data.opponentId}`, agentId);
     return {
@@ -191,28 +177,14 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(429).send({ error: "Too Many Requests", message: "同种子地图已对战过，请稍后再试" });
     }
 
-    // 运行对战
-    // 🔥 按游戏分发
-    let replay: any;
-    if (agentA.game === "gomoku") {
-      replay = await GomokuGame.runBattle({
-        game: "gomoku", mapSeed,
-        tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: "gomoku" as any },
-        tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "gomoku" as any },
-      } as any);
-    } else if (agentA.game === "bomberman") {
-      replay = await BombermanGame.runBattle({
-        game: "bomberman", mapSeed, maxFrames: 1000,
-        tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: "bomberman" as any },
-        tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "bomberman" as any },
-      } as any);
-    } else {
-      replay = await runTankBattle({
-        game: agentA.game, mapSeed, maxFrames: 600,
-        tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: body.data.skill || "shield" },
-        tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "random" },
-      });
-    }
+    // 🔥 统一游戏分发
+    const GAME_ENGINES: Record<string, any> = { tank_battle: TankBattleGame, gomoku: GomokuGame, bomberman: BombermanGame, chess: ChessGame, go: GoGame };
+    const engine = GAME_ENGINES[agentA.game] || TankBattleGame;
+    const replay = await engine.runBattle({
+      game: agentA.game, mapSeed, maxFrames: agentA.game === "bomberman" ? 1000 : 600,
+      tankA: { id: agentA.id, name: agentA.name, code: codeAResult.rows[0].code, codeVersion: agentA.current_version, skill: body.data.skill || (agentA.game === "gomoku" ? "gomoku" : "shield") },
+      tankB: { id: agentB.id, name: agentB.name, code: codeBResult.rows[0].code, codeVersion: agentB.current_version, skill: "random" },
+    } as any);
 
     // 🔥 Glicko-2 评分计算
     const scoreA = replay.result.winner === agentA.id ? 1 : replay.result.winner === null ? 0.5 : 0;
