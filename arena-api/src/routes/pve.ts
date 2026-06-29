@@ -852,7 +852,11 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     // 🔥 验证当前层已击败（防止跳过战斗直接通关）
     const floorMatches = (r.floor_matches || []) as any[];
     const currentFloorWon = floorMatches.some((f: any) => f.level === r.current_level && f.result === "win");
+    const currentFloorFought = floorMatches.some((f: any) => f.level === r.current_level);
     if (!currentFloorWon && nextLevel <= r.max_level) {
+      if (currentFloorFought) {
+        return reply.status(400).send({ error: "当前层未获胜，无法继续", tip: "本层战斗失败/崩溃，请修复Agent代码后重新 POST /agent/pve/fight 挑战" });
+      }
       return reply.status(400).send({ error: "请先击败当前层守卫", tip: "使用 POST /agent/pve/fight 挑战" });
     }
 

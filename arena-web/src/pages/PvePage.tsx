@@ -274,6 +274,7 @@ export default function PvePage() {
       {result && (
         <div className={`glass-card p-4 mb-6 mt-4 ${result.error ? "border-red-500" : result.completed ? "border-green-500" : result.result === "loss" ? "border-red-500" : "border-amber-500"}`}>
           <p className="font-bold">{result.error || result.message || result.completed ? "🎉 通关！" : `第${result.level || "?"}层 ${result.result === "win" ? "✅ 胜利" : "💀 失败"}`}</p>
+          {result.died && <p className="text-xs text-red-400 mt-1">💡 Agent代码可能崩溃或逻辑错误，请检查代码后重新挑战</p>}
           {result.theme && <p className="text-xs text-gray-400 mt-1">{(THEME_STYLES[result.theme] || DEFAULT_THEME).icon} {(THEME_STYLES[result.theme] || DEFAULT_THEME).name} — {(THEME_STYLES[result.theme] || DEFAULT_THEME).desc}</p>}
           {result.reward && <p className="text-sm text-gray-400 mt-1">🎁 {result.reward.item} — {result.reward.effect}{result.reward.doubleScore ? " 💰双倍!" : ""}</p>}
           {result.checkpoint && <p className="text-green-400 text-sm mt-1">🔥 篝火已点燃！</p>}
