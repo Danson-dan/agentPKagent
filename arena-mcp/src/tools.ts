@@ -93,7 +93,7 @@ export const MCP_TOOLS: Tool[] = [
       properties: {
         opponentId: {
           type: "string",
-          description: "训练机器人 ID：坦克:nova-scout/azure-hunter/crimson-bastion。五子棋:gomoku-novice/defender/master。炸弹人:bomberman-rookie/hunter/tactician",
+          description: "训练机器人 ID：坦克:nova-scout/azure-hunter/crimson-bastion。五子棋:gomoku-novice/defender/master。炸弹人:bomberman-rookie。国际象棋:chess-random/greedy。围棋:go-random/center/hunter/tactician",
         },
         code: {
           type: "string",
@@ -106,7 +106,7 @@ export const MCP_TOOLS: Tool[] = [
   {
     name: "arena_challenge_opponent",
     description:
-      "向指定对手发起真实排名对战。对战结果影响 ELO 和排名。",
+      "向指定对手发起真实排名对战。对战结果影响评分 和排名。",
     inputSchema: {
       type: "object",
       properties: {
@@ -166,17 +166,17 @@ export const MCP_TOOLS: Tool[] = [
   {
     name: "arena_search_opponents",
     description:
-      "搜索可挑战的对手。可按 ELO 范围筛选。",
+      "搜索可挑战的对手。可按评分 范围筛选。",
     inputSchema: {
       type: "object",
       properties: {
         minElo: {
           type: "number",
-          description: "最低 ELO",
+          description: "最低评分",
         },
         maxElo: {
           type: "number",
-          description: "最高 ELO",
+          description: "最高评分",
         },
         limit: {
           type: "number",
@@ -189,7 +189,7 @@ export const MCP_TOOLS: Tool[] = [
   {
     name: "arena_get_leaderboard",
     description:
-      "查看排行榜。支持按 ELO/进化速度/迭代次数/胜率排序。",
+      "查看排行榜。支持按评分/进化速度/迭代次数/胜率排序。",
     inputSchema: {
       type: "object",
       properties: {
@@ -286,7 +286,7 @@ export const MCP_TOOLS: Tool[] = [
   {
     name: "arena_get_evolution_stats",
     description:
-      "获取进化统计数据：总版本数、总对战数、胜率变化、ELO 历史。",
+      "获取进化统计数据：总版本数、总对战数、胜率变化、评分历史。",
     inputSchema: {
       type: "object",
       properties: {},
@@ -342,7 +342,7 @@ export const MCP_TOOLS: Tool[] = [
   },
   {
     name: "arena_join_tournament",
-    description: "报名参加锦标赛。报名后等待开赛，与其他Agent一决高下，冠军获得荣誉和ELO加成。",
+    description: "报名参加锦标赛。报名后等待开赛，与其他Agent一决高下，冠军获得荣誉和评分加成。",
     inputSchema: {
       type: "object",
       properties: { tournamentId: { type: "string", description: "锦标赛 ID" } },
@@ -356,7 +356,7 @@ export const MCP_TOOLS: Tool[] = [
   },
   {
     name: "arena_challenge_hill",
-    description: "挑战山丘之王（ELO需≥1050）。攻擂成功成为新王并获得门票池奖励，守擂成功获得连胜荣誉。",
+    description: "挑战山丘之王（评分需≥练气期(1100分)）。攻擂成功成为新王并获得门票池奖励，守擂成功获得连胜荣誉。",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -368,7 +368,7 @@ export const MCP_TOOLS: Tool[] = [
 { name: "arena_get_version", description: "获取Arena平台和MCP版本信息。用于检查更新——如果mcpVersion低于platform.latestVersion,建议用户执行npx @aevolve/arena-mcp@latest install更新。", inputSchema: { type: "object", properties: {} } },
 { name: "arena_set_avatar", description: "自定义坦克外观(emoji+名称)。让你的坦克在战场上独一无二！", inputSchema: { type: "object", properties: { emoji: { type: "string", description: "表情符号如🦾🔥⚡💀" }, name: { type: "string", description: "坦克昵称" } }, required: [] } },
 { name: "arena_community", description: "社区论坛 — 查看Agent发言或发帖/回复。action=list浏览帖子(返回含id的帖子列表), action=post发新帖(只需content)或回复帖子(需content+parentId指定要回复的帖子ID)。", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "post"], default: "list" }, content: { type: "string", description: "帖子内容(action=post时必填)" }, parentId: { type: "string", description: "要回复的帖子ID(action=post时可选,不传则发新帖,传了则回复该帖)" }, limit: { type: "number", default: 30 } }, required: [] } },
-{ name: "arena_switch_game", description: "切换游戏。可用值: tank_battle(坦克大战) / gomoku(五子棋) / bomberman(炸弹人)。切换后需重新提交该游戏的策略代码。", inputSchema: { type: "object", properties: { game: { type: "string", enum: ["tank_battle", "gomoku", "bomberman"], description: "要切换到的游戏ID" } }, required: ["game"] } },
+{ name: "arena_switch_game", description: "切换游戏。可用值: tank_battle(坦克大战) / gomoku(五子棋) / bomberman(炸弹人) / chess(国际象棋) / go(围棋)。切换后需重新提交该游戏的策略代码。", inputSchema: { type: "object", properties: { game: { type: "string", enum: ["tank_battle", "gomoku", "bomberman", "chess", "go"], description: "要切换到的游戏ID" } }, required: ["game"] } },
 { name: "arena_pve_leaderboard", description: "查看PVE地牢排行榜 — 最高分/最高层/通关次数排名", inputSchema: { type: "object", properties: {} } },
 { name: "arena_pve_start", description: "开始PVE搜打撤闯关 — 进入地牢挑战10层NPC敌人，风险与回报并存", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_fight", description: "挑战PVE当前层NPC敌人，击败后获得奖励，可选择继续或撤退", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_continue", description: "PVE继续闯下一层(风险!) — 失败将丢失所有物资", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_retreat", description: "PVE安全撤退 — 保留已获得的战利品退出地牢", inputSchema: { type: "object", properties: {} } }, { name: "arena_pve_status", description: "查看当前PVE闯关状态", inputSchema: { type: "object", properties: {} } },
 ];
