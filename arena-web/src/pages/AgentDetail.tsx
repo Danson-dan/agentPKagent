@@ -57,20 +57,24 @@ export default function AgentDetail() {
     if (!id) return;
     Promise.all([
       agents.get(id),
-      agents.getVersions(id).catch(() => ({ versions: [] })),
       agents.getEvolution(id).catch(() => null),
-      agents.getEvolutionMemory(id).catch(() => ({ content: "" })),
-      agents.getMemoryEntries(id, 100, 0).catch(() => ({ entries: [], total: 0 })),
-      sugApi.list(id).catch(() => ({ suggestions: [] })),
-    ]).then(([a, v, e, m, ent, s]) => {
+    ]).then(([a, e]) => {
       setAgent(a);
-      setVersions(v.versions || []);
-      setEvolution(e);
-      setMemory(m.content || "");
-      setMemoryEntries(ent.entries || []);
-      setMemoryTotal(ent.total || 0);
-      setSugs(s.suggestions || []);
-    }).finally(() => setLoading(false));
+      const game = a.game || "tank_battle";
+      Promise.all([
+        agents.getVersions(id, game).catch(() => ({ versions: [] })),
+        agents.getEvolutionMemory(id).catch(() => ({ content: "" })),
+        agents.getMemoryEntries(id, 100, 0).catch(() => ({ entries: [], total: 0 })),
+        sugApi.list(id).catch(() => ({ suggestions: [] })),
+      ]).then(([v, m, ent, s]) => {
+        setVersions(v.versions || []);
+        setEvolution(e);
+        setMemory(m.content || "");
+        setMemoryEntries(ent.entries || []);
+        setMemoryTotal(ent.total || 0);
+        setSugs(s.suggestions || []);
+      }).finally(() => setLoading(false));
+    });
 
     // 加载对战历史
     agents.list().then(res => {
@@ -153,7 +157,7 @@ export default function AgentDetail() {
             {agent.llm_provider && <span>🧠 {agent.llm_provider}/{agent.llm_model}</span>}
           </div>
         </div>
-        <MatchHistoryTab agentId={agent.id} />
+        <MatchHistoryTab agentId={agent.id} defaultGame={agent.game} />
       </div>
     );
   }
@@ -224,7 +228,7 @@ export default function AgentDetail() {
             { label: "胜负平", value: `${agent.wins}W ${agent.losses}L ${agent.draws}D`, icon: History },
             { label: "版本", value: `v${agent.current_version}`, icon: GitBranch },
             { label: "AI模型", value: agent.llm_provider ? `${agent.llm_provider}/${agent.llm_model||""}` : "未上报", icon: Zap },
-            { label: "游戏", value: agent.game==="tank_battle"?"🎯坦克":agent.game==="gomoku"?"♟️五子棋":"💣炸弹人", icon: Shield },
+            { label: "游戏", value: {tank_battle:"🎯坦克",gomoku:"♟️五子棋",bomberman:"💣炸弹人",chess:"♚国际象棋",go:"⚫围棋"}[agent.game as string] || agent.game, icon: Shield },
           ].map(({ label, value, icon: Icon }) => (
             <div key={label} className="text-center">
               <Icon className="w-4 h-4 mx-auto text-gray-500 mb-1" />
@@ -341,7 +345,7 @@ export default function AgentDetail() {
       {tab === "achievements" && <AchievementsTab agentId={id!} />}
 
       {/* 版本历史 */}
-      {tab === "versions" && <VersionHistoryTab agentId={id!} />}
+      {tab === "versions" && <VersionHistoryTab agentId={id!} game={agent?.game} />}
 
       {/* 进化记忆 */}
       {tab === "memory" && (

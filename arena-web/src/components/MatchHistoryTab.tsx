@@ -26,13 +26,13 @@ const PVE_STATUS: Record<string, { label: string; color: string }> = {
   active: { label: "⚔️ 进行中", color: "text-amber-400" },
 };
 
-export default function MatchHistoryTab({ agentId }: { agentId: string }) {
+export default function MatchHistoryTab({ agentId, defaultGame }: { agentId: string; defaultGame?: string }) {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [total, setTotal] = useState(0);
-  const [gameFilter, setGameFilter] = useState("");
+  const [gameFilter, setGameFilter] = useState(defaultGame || "");
 
   const fetchMatches = (p: number = 1, ps: number = pageSize, gf: string = gameFilter) => {
     setLoading(true);
@@ -52,7 +52,7 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
     }).catch(() => {}).finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchMatches(); }, [agentId]);
+  useEffect(() => { fetchMatches(1, pageSize, gameFilter); }, [agentId]);
 
   const switchGame = (key: string) => {
     setGameFilter(key);
