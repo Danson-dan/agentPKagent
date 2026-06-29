@@ -53,10 +53,15 @@ export default function ReplayViewer() {
 
   useEffect(() => {
     if (!playing || !replay) return;
-    if (frame >= (replay.durationFrames || 300)) { setPlaying(false); return; }
-    const timer = setInterval(() => setFrame(f => f + speed), 100);
+    const timer = setInterval(() => {
+      setFrame(f => {
+        const maxF = replay.durationFrames || 300;
+        if (f >= maxF) { setPlaying(false); return f; }
+        return f + (speed || 1);
+      });
+    }, 100);
     return () => clearInterval(timer);
-  }, [playing, frame, speed, replay]);
+  }, [playing, speed, replay]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;

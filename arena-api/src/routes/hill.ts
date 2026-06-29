@@ -9,26 +9,7 @@ import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
 import { v4 as uuidv4 } from "uuid";
 import { logEvent } from "../services/logger";
-
-/** 解析 agentId — 兼容 AgentKey 认证和人类 JWT 认证 */
-async function resolveAgentId(req: any, reply: any): Promise<string | null> {
-  if (req.authType === "agent" && req.agentId) return req.agentId;
-  if (req.authType === "human" && req.userId) {
-    const agentId = (req.query?.agentId || req.body?.agentId) as string | undefined;
-    if (!agentId) {
-      reply.status(400).send({ error: "缺少参数", message: "请提供 agentId" });
-      return null;
-    }
-    const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [agentId, req.userId]);
-    if (!owner.rows[0]) {
-      reply.status(403).send({ error: "Forbidden", message: "Agent 不属于您" });
-      return null;
-    }
-    return agentId;
-  }
-  reply.status(401).send({ error: "Unauthorized" });
-  return null;
-}
+import { resolveAgentId } from "../middleware/resolve-agent";
 
 export async function hillRoutes(app: FastifyInstance): Promise<void> {
   /** 当前山丘之王 */

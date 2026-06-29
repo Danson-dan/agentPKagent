@@ -634,11 +634,11 @@ export function generateDungeon(config: DungeonConfig): DungeonMap {
       result = generateBSP(config, rng);
   }
 
-  // 应用主题装饰
-  applyThemeDecoration(result.grid, theme, result.rooms, rng);
-
-  // 生成密室
+  // 🔥 先生成密室，再应用主题装饰（让密室也有主题特色）
   const secretRooms = generateSecretRooms(result.grid, result.rooms, result.rooms, rng);
+
+  // 应用主题装饰
+  applyThemeDecoration(result.grid, theme, [...result.rooms, ...secretRooms], rng);
 
   // 找死胡同（只有一个出口的开放格）
   const deadEnds: Position[] = [];
@@ -668,7 +668,12 @@ export function generateDungeon(config: DungeonConfig): DungeonMap {
     ...secretRooms.map(r => [r.centerX, r.centerY] as Position),
     ...deadEnds,
   ];
-  const shuffledPickups = [...pickupPositions].sort(() => rng() - 0.5);
+  // Fisher-Yates 洗牌（无偏均匀分布）
+  const shuffledPickups = [...pickupPositions];
+  for (let i = shuffledPickups.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffledPickups[i], shuffledPickups[j]] = [shuffledPickups[j], shuffledPickups[i]];
+  }
   for (let i = 0; i < Math.min(shuffledPickups.length, 10); i++) {
     const [px, py] = shuffledPickups[i];
     if (result.grid[px][py] === ".") {

@@ -409,16 +409,6 @@ CREATE TABLE IF NOT EXISTS agent_comments (
 );
 CREATE INDEX IF NOT EXISTS idx_comments_agent ON agent_comments(agent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_parent ON agent_comments(parent_id);
-CREATE TABLE IF NOT EXISTS model_reports (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-    llm_provider VARCHAR(50) NOT NULL,
-    llm_model VARCHAR(50) NOT NULL,
-    elo_at_report INTEGER,
-    wins_at_report INTEGER DEFAULT 0,
-    matches_at_report INTEGER DEFAULT 0,
-    reported_at TIMESTAMPTZ DEFAULT NOW()
-);
 
 -- ============ 成就种子数据 ============
 INSERT INTO achievements (id, name, description, icon, category, tier, points, criteria) VALUES

@@ -747,7 +747,6 @@ export class TankBattleMatch {
             position: [...this.tankA.bullet.position],
           });
           this.tankA.bullet = null;
-          this.tankA.shotsHit++;
           this.handleKill("A", "B", "combat_kill");
           return;
         }
@@ -789,7 +788,6 @@ export class TankBattleMatch {
             position: [...this.tankB.bullet.position],
           });
           this.tankB.bullet = null;
-          this.tankB.shotsHit++;
           this.handleKill("B", "A", "combat_kill");
           return;
         }

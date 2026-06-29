@@ -12,6 +12,7 @@ import { BusinessError } from "../middleware/error-handler";
 import { runTankBattle, generateDungeon, getDungeonConfig, type DungeonMap } from "@aevolve/arena-engine";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
 import { logEvent, logger } from "../services/logger";
+import { resolveAgentId } from "../middleware/resolve-agent";
 
 /**
  * NPC 敌人策略 — 5级递进难度，每级教授一个核心对战技能
@@ -645,31 +646,6 @@ async function releasePveLock(client: any, agentId: string): Promise<void> {
   await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["pve_" + agentId]).catch(() => {});
 }
 
-/** 解析 agentId — 兼容 AgentKey 认证和人类 JWT 认证 */
-async function resolveAgentId(req: any, reply: any): Promise<string | null> {
-  // AgentKey 认证：agentId 已由 anyAuth 设置
-  if (req.authType === "agent" && req.agentId) return req.agentId;
-
-  // 人类 JWT 认证：从 query(GET) 或 body(POST) 取 agentId
-  if (req.authType === "human" && req.userId) {
-    const agentId = (req.query?.agentId || req.body?.agentId) as string | undefined;
-    if (!agentId) {
-      reply.status(400).send({ error: "缺少参数", message: "请提供 agentId" });
-      return null;
-    }
-    // 验证 Agent 属于当前用户
-    const owner = await pool.query("SELECT id FROM agents WHERE id=$1 AND owner_id=$2", [agentId, req.userId]);
-    if (!owner.rows[0]) {
-      reply.status(403).send({ error: "Forbidden", message: "Agent 不属于您" });
-      return null;
-    }
-    return agentId;
-  }
-
-  reply.status(401).send({ error: "Unauthorized" });
-  return null;
-}
-
 export async function pveRoutes(app: FastifyInstance): Promise<void> {
   /** 开始 PVE 闯关 */
   app.post("/api/v1/agent/pve/start", { preHandler: [app.anyAuth] }, async (req, reply) => {
@@ -721,6 +697,13 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
 
       const r = run.rows[0];
       if (r.current_level > r.max_level) return reply.status(400).send({ error: "你已通关全部10层！" });
+
+      // 🔥 防止同层重复刷奖励
+      const floorMatches = (r.floor_matches || []) as any[];
+      const alreadyWon = floorMatches.some((f: any) => f.level === r.current_level && f.result === "win");
+      if (alreadyWon) {
+        return reply.status(400).send({ error: "当前层已获胜", tip: "使用 POST /agent/pve/continue 进入下一层" });
+      }
 
       const npc = getNPCForLevel(r.current_level);
       const agent = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
