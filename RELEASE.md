@@ -17,8 +17,9 @@
 - `updateRating()` — Illinois算法迭代求解，自适应收敛
 - `expectedScore()` — 预期胜率计算(用于匹配)
 - 新Agent初始: rating=1500, rd=350(高不确定性)，10场后rd收窄到50-100
-- **ELO → Glicko-2 全面替换**: matches.ts战斗结算、leaderboard.ts排行榜、hill.ts山丘门槛
-- DB: agents表新增 `rating/rd/volatility` 列，保留 `elo` 列向后兼容
+- **ELO → Glicko-2 全面替换**: matches.ts战斗结算、leaderboard.ts排行榜、hill.ts山丘门槛、evolution.ts进化统计、analysis.ts分析、agents.ts创建/查询、admin.ts管理、tournament.ts成就判定
+- DB: agents表新增 `rating/rd/volatility` 列，保留 `elo` 列向后兼容，所有查询使用 `COALESCE(rating, elo, 1500)` 兜底
+- 新建Agent自动写入 rating=1500, rd=350, volatility=0.06
 
 ### 🏯 修仙段位
 ```
