@@ -5,6 +5,7 @@
  * @Description: 山丘之王页面 — 统计横幅/王者卡片/挑战/历史面板(含回放)
  */
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { hill, agents } from "../lib/api";
 import { Crown, Play, Shield, Swords } from "lucide-react";
 
@@ -128,9 +129,9 @@ export default function HillPage() {
             <span className="text-center text-xs text-gray-500">{h.crowned_at ? new Date(h.crowned_at).toLocaleDateString() : "-"}</span>
             <span>
               {h.replay_match_id && (
-                <a href={`/app/replay?id=${h.replay_match_id}`} className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-0.5 text-xs">
+                <Link to={`/replay?id=${h.replay_match_id}`} className="text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-0.5 text-xs">
                   <Play className="w-3 h-3" />回放
-                </a>
+                </Link>
               )}
             </span>
           </div>

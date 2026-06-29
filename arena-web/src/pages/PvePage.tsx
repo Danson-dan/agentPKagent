@@ -5,6 +5,7 @@
  * @Description: PVE搜打撤闯关页面 — 地牢主题/Roguelike闯关/历史回放
  */
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { pve, agents } from "../lib/api";
 import { Castle, Play, Clock } from "lucide-react";
 
@@ -41,8 +42,14 @@ export default function PvePage() {
   }, []);
 
   useEffect(() => {
-    if (selectedAgentId) { refreshStatus(); loadHistory(); }
-    else setStatus(null);
+    let cancelled = false;
+    if (selectedAgentId) {
+      refreshStatus().then(() => { if (cancelled) return; });
+      loadHistory();
+    } else {
+      setStatus(null);
+    }
+    return () => { cancelled = true; };
   }, [selectedAgentId]);
 
   const refreshStatus = async () => {
@@ -182,21 +189,21 @@ export default function PvePage() {
                   {(run.floorMatches || []).length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       {(run.floorMatches || []).map((fm: any, i: number) => (
-                        <a
+                        <Link
                           key={i}
-                          href={`/app/replay?id=${fm.matchId}`}
+                          to={`/replay?id=${fm.matchId}`}
                           className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded ${fm.result === "win" ? "bg-green-900/30 text-green-400" : "bg-red-900/30 text-red-400"} hover:ring-1 ring-white/20 transition`}
                         >
                           <Play className="w-2.5 h-2.5" />
                           Lv{fm.level} {fm.result === "win" ? "✅" : "💀"} {fm.boss}
-                        </a>
+                        </Link>
                       ))}
                     </div>
                   )}
                   {!run.floorMatches?.length && run.matchId && (
-                    <a href={`/app/replay?id=${run.matchId}`} className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 mt-2">
+                    <Link to={`/replay?id=${run.matchId}`} className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 mt-2">
                       <Play className="w-3 h-3" /> 查看最近回放
-                    </a>
+                    </Link>
                   )}
                 </div>
               ))}

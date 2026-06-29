@@ -114,10 +114,15 @@ function placeRoomsInBSP(leaves: BSPNode[], rng: () => number, minRoomSize: numb
   for (let i = 0; i < leaves.length; i++) {
     const leaf = leaves[i];
     const margin = 1;
-    const rw = randInt(rng, minRoomSize, Math.max(minRoomSize, leaf.w - margin * 2));
-    const rh = randInt(rng, minRoomSize, Math.max(minRoomSize, leaf.h - margin * 2));
-    const rx = leaf.x + randInt(rng, margin, Math.max(margin, leaf.w - rw - margin));
-    const ry = leaf.y + randInt(rng, margin, Math.max(margin, leaf.h - rh - margin));
+    // 🔥 确保房间不超出叶子边界
+    const maxRw = Math.max(minRoomSize, leaf.w - margin * 2);
+    const maxRh = Math.max(minRoomSize, leaf.h - margin * 2);
+    const rw = Math.min(maxRw, randInt(rng, minRoomSize, maxRw));
+    const rh = Math.min(maxRh, randInt(rng, minRoomSize, maxRh));
+    const maxRx = Math.max(margin, leaf.w - rw - margin);
+    const maxRy = Math.max(margin, leaf.h - rh - margin);
+    const rx = leaf.x + randInt(rng, margin, Math.max(margin, maxRx));
+    const ry = leaf.y + randInt(rng, margin, Math.max(margin, maxRy));
     rooms.push({
       id: i + 1,
       x: rx, y: ry, w: rw, h: rh,

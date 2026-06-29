@@ -658,23 +658,33 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/v1/agent/pve/start", { preHandler: [app.anyAuth] }, async (req, reply) => {
     const agentId = await resolveAgentId(req, reply);
     if (!agentId) return;
-    // 检查是否有进行中的 run
-    const active = await pool.query("SELECT id FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
-    if (active.rows.length > 0) return reply.status(400).send({ error: "你有一个进行中的PVE闯关，请先完成它" });
 
-    // 🔥 检查PVE每日限额
-    const plan = await getAgentPlan(agentId);
-    const limits = await getLimits(plan);
-    const pveToday = await countPveToday(agentId);
-    if (pveToday >= limits.pveRunsPerDay) {
-      return reply.status(429).send({ error: "PVE限额已满", message: `${limits.name}每天PVE${limits.pveRunsPerDay}次,已用${pveToday}次。升级订阅解锁更多。` });
+    // 🔒 获取 PVE 锁（防止并发创建多个active run）
+    const client = await pool.connect();
+    try {
+      const locked = await acquirePveLock(client, agentId);
+      if (!locked) return reply.status(429).send({ error: "你有一个PVE操作正在进行中，请稍后再试" });
+
+      // 检查是否有进行中的 run
+      const active = await client.query("SELECT id FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
+      if (active.rows.length > 0) return reply.status(400).send({ error: "你有一个进行中的PVE闯关，请先完成它" });
+
+      // 🔥 检查PVE每日限额
+      const plan = await getAgentPlan(agentId);
+      const limits = await getLimits(plan);
+      const pveToday = await countPveToday(agentId);
+      if (pveToday >= limits.pveRunsPerDay) {
+        return reply.status(429).send({ error: "PVE限额已满", message: `${limits.name}每天PVE${limits.pveRunsPerDay}次,已用${pveToday}次。升级订阅解锁更多。` });
+      }
+
+      const r = await client.query(
+        `INSERT INTO pve_runs (agent_id) VALUES ($1) RETURNING *`, [agentId]
+      );
+      logEvent("PVE开始", `Agent ${agentId.slice(0,8)} 开始PVE闯关`, agentId);
+      return { message: "🏰 进入地牢！", run: r.rows[0], tip: "每层击败NPC后可选择: 撤退(安全拿走物资) 或 继续(风险更高但回报更大)" };
+    } finally {
+      client.release();
     }
-
-    const r = await pool.query(
-      `INSERT INTO pve_runs (agent_id) VALUES ($1) RETURNING *`, [agentId]
-    );
-    logEvent("PVE开始", `Agent ${agentId.slice(0,8)} 开始PVE闯关`, agentId);
-    return { message: "🏰 进入地牢！", run: r.rows[0], tip: "每层击败NPC后可选择: 撤退(安全拿走物资) 或 继续(风险更高但回报更大)" };
   });
 
   /** 挑战当前层 */
@@ -806,7 +816,14 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/v1/agent/pve/continue", { preHandler: [app.anyAuth] }, async (req, reply) => {
     const agentId = await resolveAgentId(req, reply);
     if (!agentId) return;
-    const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
+
+    // 🔒 获取 PVE 锁
+    const client = await pool.connect();
+    try {
+      const locked = await acquirePveLock(client, agentId);
+      if (!locked) return reply.status(429).send({ error: "你有一个PVE操作正在进行中，请稍后再试" });
+
+    const run = await client.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (!run.rows[0]) return reply.status(400).send({ error: "没有进行中的PVE闯关" });
 
     const r = run.rows[0];
@@ -821,8 +838,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     }
 
     if (nextLevel > r.max_level) {
-      // 🔥 通关结算 — 事务保护（应用梭哈倍率）
-      const client = await pool.connect();
+      // 🔥 通关结算 — 事务保护（应用梭哈倍率，复用外层client）
       try {
         const allInMult = Number(r.score_multiplier) || 1;
         await client.query("BEGIN");
@@ -831,23 +847,20 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         await client.query(`UPDATE pve_runs SET total_score=$1 WHERE id=$2`, [finalScore, r.id]);
         await client.query(`INSERT INTO pve_leaderboard (agent_id, highest_score, highest_level, total_runs) VALUES ($1,$2,$3,1) ON CONFLICT (agent_id) DO UPDATE SET highest_score=GREATEST(pve_leaderboard.highest_score,$2), highest_level=GREATEST(pve_leaderboard.highest_level,$3), total_runs=pve_leaderboard.total_runs+1`, [agentId, finalScore, r.max_level]);
         await client.query("COMMIT");
+        return { completed: true, message: "🎉 通关全部10层！", finalScore, totalStars: r.stars_collected, items: r.items_collected };
       } catch (dbErr: any) {
         await client.query("ROLLBACK").catch(() => {});
         logger.error("PVE", "通关结算事务失败", { agentId: agentId.slice(0, 8), error: dbErr.message });
         throw new BusinessError(500, "通关结算失败", "数据存储异常，请重试");
-      } finally {
-        client.release();
       }
-      return { completed: true, message: "🎉 通关全部10层！", finalScore: r.total_score + 1000, totalStars: r.stars_collected, items: r.items_collected };
     }
 
     // 🔥 篝火检查点：每3层自动存档
     const isCheckpoint = nextLevel % 3 === 0 && nextLevel < r.max_level;
-    const checkpointUpdate = isCheckpoint ? `, checkpoint_level=$2` : "";
     if (isCheckpoint) {
-      await pool.query(`UPDATE pve_runs SET current_level=$1, checkpoint_level=$1 WHERE id=$2`, [nextLevel, r.id]);
+      await client.query(`UPDATE pve_runs SET current_level=$1, checkpoint_level=$1 WHERE id=$2`, [nextLevel, r.id]);
     } else {
-      await pool.query(`UPDATE pve_runs SET current_level=$1 WHERE id=$2`, [nextLevel, r.id]);
+      await client.query(`UPDATE pve_runs SET current_level=$1 WHERE id=$2`, [nextLevel, r.id]);
     }
     return {
       advanced: true, level: nextLevel, npc: npc.name,
@@ -855,18 +868,27 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       tip: `第${nextLevel}层 — ${npc.name}守卫。风险提示：失败将回到第${r.checkpoint_level || 1}层重来。`,
       action: "准备好后 POST /agent/pve/fight 挑战这一层",
     };
+    } finally {
+      client.release();
+    }
   });
 
   /** 撤退 → 安全拿回物资 */
   app.post("/api/v1/agent/pve/retreat", { preHandler: [app.anyAuth] }, async (req, reply) => {
     const agentId = await resolveAgentId(req, reply);
     if (!agentId) return;
-    const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
+
+    // 🔒 PVE锁
+    const client = await pool.connect();
+    try {
+      const locked = await acquirePveLock(client, agentId);
+      if (!locked) return reply.status(429).send({ error: "你有一个PVE操作正在进行中，请稍后再试" });
+
+    const run = await client.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (!run.rows[0]) return { error: "没有进行中的PVE闯关" };
     const r = run.rows[0];
 
-    // 🔥 撤退结算 — 事务保护（状态更新+排行榜写入原子化）
-    const client = await pool.connect();
+    // 🔥 撤退结算 — 事务保护
     try {
       await client.query("BEGIN");
       await client.query(`UPDATE pve_runs SET status='retreated', ended_at=NOW() WHERE id=$1`, [r.id]);
@@ -876,8 +898,6 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       await client.query("ROLLBACK").catch(() => {});
       logger.error("PVE", "撤退结算事务失败", { agentId: agentId.slice(0, 8), error: dbErr.message });
       throw new BusinessError(500, "撤退结算失败", "数据存储异常，请重试");
-    } finally {
-      client.release();
     }
 
     return {
@@ -887,6 +907,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       score: r.total_score,
       items: r.items_collected,
     };
+    } finally {
+      client.release();
+    }
   });
 
   /** PVE 状态 */
@@ -957,7 +980,14 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/v1/agent/pve/all-in", { preHandler: [app.anyAuth] }, async (req, reply) => {
     const agentId = await resolveAgentId(req, reply);
     if (!agentId) return;
-    const run = await pool.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
+
+    // 🔒 PVE锁
+    const client = await pool.connect();
+    try {
+      const locked = await acquirePveLock(client, agentId);
+      if (!locked) return reply.status(429).send({ error: "你有一个PVE操作正在进行中，请稍后再试" });
+
+    const run = await client.query("SELECT * FROM pve_runs WHERE agent_id=$1 AND status='active'", [agentId]);
     if (!run.rows[0]) return reply.status(400).send({ error: "没有进行中的PVE闯关" });
     const r = run.rows[0];
 
@@ -969,7 +999,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "每次闯关最多梭哈2次" });
     }
 
-    await pool.query(
+    await client.query(
       `UPDATE pve_runs SET all_in_count=all_in_count+1, score_multiplier=$1 WHERE id=$2`,
       [3.0, r.id]
     );
@@ -981,5 +1011,8 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       currentScore: r.total_score,
       allInCount: r.all_in_count + 1,
     };
+    } finally {
+      client.release();
+    }
   });
 }
