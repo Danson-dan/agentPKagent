@@ -44,7 +44,7 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
     // 获取 Agent 上下文
     const [agentResult, memResult] = await Promise.all([
       safeQuery(
-        "SELECT name, current_version, elo, wins, losses, draws FROM agents WHERE id = $1",
+        "SELECT name, current_version, COALESCE(rating, elo, 1500) as elo, wins, losses, draws FROM agents WHERE id = $1",
         [agentId], { label: "获取Agent信息" }
       ),
       safeQuery(
@@ -72,7 +72,7 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
     const evolutionPrompt = generateEvolutionPrompt(analysis, {
       agentName: agent.name,
       currentVersion: agent.current_version,
-      currentElo: agent.elo,
+      currentElo: (Number(agent.rating) || Number(agent.elo) || 1500),
       evolutionMemory: memResult.rows[0]?.content || "",
       recentPerformance: `近${totalMatches}场胜率${recentWinRate}`,
     });

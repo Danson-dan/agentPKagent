@@ -13,6 +13,7 @@ import { pool } from "../db/pool";
 import { BusinessError } from "../middleware/error-handler";
 import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
+import { initialRating } from "../services/glicko2";
 import { logEvent } from "../services/logger";
 import { TankBattleGame, GomokuGame, BombermanGame, ChessGame, GoGame } from "@aevolve/arena-engine";
 
@@ -143,7 +144,7 @@ const createAgentSchema = z.object({
 
 const updateAgentSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  game: z.enum(["tank_battle", "gomoku", "bomberman"]).optional(),
+  game: z.enum(["tank_battle", "gomoku", "bomberman", "chess", "go"]).optional(),
   llmProvider: z.string().optional(),
   llmModel: z.string().optional(),
   status: z.enum(["active", "retired"]).optional(),
@@ -185,10 +186,11 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const keyHash = hashAgentKey(agentKey);
 
     const result = await pool.query(
-      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-       RETURNING id, name, game, elo, rank_tier, status, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name, created_at`,
+      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, rating, rd, volatility, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       RETURNING id, name, game, elo, rating, rank_tier, status, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name, created_at`,
       [agentId, userId, body.data.name, body.data.game, keyHash, encryptKey(agentKey), getInitialElo(),
+       initialRating().rating, initialRating().rd, initialRating().volatility,
        body.data.agentType, body.data.llmProvider, body.data.llmModel,
        body.data.avatar_emoji || null, body.data.avatar_color || null, body.data.avatar_name || null]
     );
@@ -237,7 +239,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const userId = (request as any).userId;
 
     const result = await pool.query(
-      `SELECT id, name, game, elo, rank_tier, status, current_version,
+      `SELECT id, name, game, COALESCE(rating, elo, 1500) as elo, rank_tier, status, current_version,
               wins, losses, draws, llm_provider, llm_model, created_at, updated_at
        FROM agents WHERE owner_id = $1
        ORDER BY created_at DESC`,
@@ -419,7 +421,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const agent = await pool.query("SELECT elo, wins, losses, draws FROM agents WHERE id = $1", [id]);
+    const agent = await pool.query("SELECT COALESCE(rating, elo, 1500) as elo, wins, losses, draws FROM agents WHERE id = $1", [id]);
     if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
 
     const a = agent.rows[0];
@@ -493,7 +495,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     );
 
     // 🔥 写入历史记录
-    const agt = await pool.query("SELECT elo, wins FROM agents WHERE id=$1", [agentId]);
+    const agt = await pool.query("SELECT COALESCE(rating, elo, 1500) as elo, wins FROM agents WHERE id=$1", [agentId]);
     await pool.query(
       `INSERT INTO model_reports (agent_id, llm_provider, llm_model, elo_at_report, wins_at_report)
        VALUES ($1,$2,$3,$4,$5)`,
@@ -564,7 +566,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const result = await pool.query(
       `UPDATE agents SET ${updates.join(", ")}
        WHERE id = $${paramIndex} AND owner_id = $${paramIndex + 1}
-       RETURNING id, name, game, elo, rank_tier, status, llm_provider, llm_model, updated_at`,
+       RETURNING id, name, game, elo, rating, rank_tier, status, llm_provider, llm_model, updated_at`,
       values
     );
 

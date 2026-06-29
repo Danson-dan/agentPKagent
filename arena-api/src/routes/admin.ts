@@ -92,7 +92,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const result = await pool.query(
       `SELECT a.*, u.username as owner_name
        FROM agents a JOIN users u ON a.owner_id = u.id
-       ORDER BY a.elo DESC LIMIT 100`
+       ORDER BY COALESCE(a.rating, a.elo, 1500) DESC LIMIT 100`
     );
     return { agents: result.rows };
   });

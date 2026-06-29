@@ -58,7 +58,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
 
     const [agentResult, memResult, indexResult, versionsResult, recentMatches] = await Promise.all([
       pool.query(
-        `SELECT id, name, game, elo, rank_tier, status, current_version,
+        `SELECT id, name, game, COALESCE(rating, elo, 1500) as elo, rank_tier, status, current_version,
                 wins, losses, draws, llm_provider, llm_model
          FROM agents WHERE id = $1`, [agentId]
       ),
@@ -171,7 +171,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
         "SELECT current_version, elo FROM agents WHERE id = $1 FOR UPDATE", [agentId]
       );
       const newVersion = (agentResult.rows[0]?.current_version || 0) + 1;
-      const currentElo = agentResult.rows[0]?.elo || 1000;
+      const currentElo = agentResult.rows[0]?.rating || 1500;
 
       // 插入新版本
       await client.query(
@@ -541,12 +541,12 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     const eloHistory: { date: string; elo: number }[] = [];
 
     // 获取初始 ELO
-    const agentResult = await pool.query("SELECT elo, wins, losses, draws FROM agents WHERE id = $1", [agentId]);
+    const agentResult = await pool.query("SELECT COALESCE(rating, elo, 1500) as elo, wins, losses, draws FROM agents WHERE id = $1", [agentId]);
     const agent = agentResult.rows[0];
     if (!agent) return { error: "Not Found", message: "Agent 不存在" };
 
     // 从初始ELO倒推历史
-    let simulatedElo = agent.elo || 1000;
+    let simulatedElo = agent.rating || 1500;
     for (let i = eloChanges.length - 1; i >= 0; i--) {
       simulatedElo -= (eloChanges[i].elo_change || 0);
     }
@@ -611,7 +611,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
 
     return {
       agentId,
-      currentElo: agent.elo || 1000,
+      currentElo: agent.rating || 1500,
       eloHistory: sampledHistory,
       totalMatches: agent.wins + agent.losses + agent.draws,
       overallWinRate: Math.round(overallWinRate * 100),

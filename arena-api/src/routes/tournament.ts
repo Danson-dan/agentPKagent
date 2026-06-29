@@ -123,7 +123,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         case "wins":
           unlocked = a.wins >= criteria.threshold; break;
         case "elo":
-          unlocked = a.elo >= criteria.threshold; break;
+          unlocked = (Number(a.rating) || Number(a.elo) || 1500) >= criteria.threshold; break;
         case "versions":
           unlocked = a.current_version >= criteria.threshold; break;
         case "win_streak": {
