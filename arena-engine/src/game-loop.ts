@@ -104,6 +104,8 @@ export class TankBattleMatch {
   // 结果
   private result: MatchResult | null;
   private terminated: boolean;
+  private spawnA: [number, number] = [0, 0];
+  private spawnB: [number, number] = [0, 0];
 
   constructor(config: MatchConfig, seed?: number) {
     this.config = config;
@@ -160,6 +162,10 @@ export class TankBattleMatch {
       this.tankB.hp = config.tankB.hp;
       this.tankB.maxHp = config.tankB.hp;
     }
+
+    // 🔥 存储自定义出生点用于复活
+    this.spawnA = spawnA;
+    this.spawnB = spawnB;
 
     // 🔥 生成双方星星: 1颗蓝方(A) + 1颗红方(B)
     const owners = ["A", "B"];
@@ -926,7 +932,7 @@ export class TankBattleMatch {
     }
 
     // 🔥 重生：回到出生点，清除一切状态
-    const spawnPos = loserId === "A" ? [0, this.map.height - 1] as [number,number] : [this.map.width - 1, 0] as [number,number];
+    const spawnPos: [number, number] = loserId === "A" ? this.spawnA : this.spawnB;
     loser.position = [spawnPos[0], spawnPos[1]];
     loser.hp = 1;
     loser.bullet = null;
