@@ -34,7 +34,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
     const challenger = await pool.query("SELECT * FROM agents WHERE id=$1", [challengerId]);
     if (!challenger.rows[0]) return reply.status(404).send({ error: "Agent 不存在" });
     const c = challenger.rows[0];
-    if (c.elo < 1050) return reply.status(400).send({ error: "ELO需≥1050才能挑战山丘之王" });
+    if ((Number(c.rating) || 1500) < 1100) return reply.status(400).send({ error: "段位需≥练气期(1100分)才能挑战山丘之王" });
 
     // 获取当前山丘之王
     const currentKing = await pool.query(

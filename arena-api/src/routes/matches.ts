@@ -374,7 +374,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       matchId,
       result: replay.result,
       eloChanges: { agentA: eloChangeA, agentB: eloChangeB },
-      newElo: { agentA: newEloA, agentB: newEloB },
+      newRating: { agentA: newRatingA.rating, agentB: newRatingB.rating },
       statistics: replay.statistics,
       durationFrames: replay.durationFrames,
     };

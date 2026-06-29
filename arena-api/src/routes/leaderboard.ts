@@ -42,7 +42,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
         // 按时间段筛选ELO变化：daily=近24h, weekly=近7天, all_time=当前ELO
         const winRateExpr = `CASE WHEN a.wins + a.losses + a.draws > 0 THEN ROUND(a.wins::numeric / (a.wins + a.losses + a.draws) * 100, 1) ELSE 0 END`;
         if (period === "daily") {
-          sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
+          sql = `SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.wins, a.losses, a.draws,
                         a.current_version, a.llm_provider, a.llm_model, ${winRateExpr} as win_rate,
                         COALESCE(SUM(CASE WHEN m.agent_a_id = a.id THEN m.elo_change_a ELSE m.elo_change_b END), 0) as elo_change
                  FROM agents a
@@ -50,7 +50,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
                  GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         } else if (period === "weekly") {
-          sql = `SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.wins, a.losses, a.draws,
+          sql = `SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.wins, a.losses, a.draws,
                         a.current_version, a.llm_provider, a.llm_model, ${winRateExpr} as win_rate,
                         COALESCE(SUM(CASE WHEN m.agent_a_id = a.id THEN m.elo_change_a ELSE m.elo_change_b END), 0) as elo_change
                  FROM agents a
@@ -58,11 +58,11 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
                  GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         } else {
-          sql = `SELECT id, name, game, elo, rank_tier, wins, losses, draws,
+          sql = `SELECT id, name, game, rating as elo, rank_tier, wins, losses, draws,
                         current_version, llm_provider, llm_model,
                         CASE WHEN wins + losses + draws > 0 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1) ELSE 0 END as win_rate
                  FROM agents WHERE status IN ('active','initializing')
-                 ${game ? "AND game = $1" : ""} ORDER BY elo DESC LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
+                 ${game ? "AND game = $1" : ""} ORDER BY rating DESC LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         }
         if (game) params.push(game);
         params.push(limit);
@@ -73,7 +73,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
       case "evolution_speed":
         // 近7天 ELO 日均涨幅
         sql = `
-          SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.current_version,
+          SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.current_version,
                  COALESCE(ls.avg_speed, 0) as evolution_speed
           FROM agents a
           LEFT JOIN (
@@ -100,7 +100,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
       case "iteration_count":
         // 近30天迭代次数
         sql = `
-          SELECT a.id, a.name, a.game, a.elo, a.rank_tier, a.current_version,
+          SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.current_version,
                  COUNT(v.id) as iteration_count
           FROM agents a
           LEFT JOIN versions v ON v.agent_id = a.id
@@ -117,7 +117,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
 
       case "win_rate":
         sql = `
-          SELECT id, name, game, elo, rank_tier, wins, losses, draws,
+          SELECT id, name, game, rating as elo, rank_tier, wins, losses, draws,
                  current_version,
                  ROUND(wins::numeric / (wins + losses + draws) * 100, 1) as win_rate
           FROM agents
@@ -139,13 +139,13 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           ),
           agent_models AS (
             -- 从 model_reports 获取
-            SELECT a.id, a.elo, a.wins, a.losses, a.game,
+            SELECT a.id, a.rating as elo, a.wins, a.losses, a.game,
               lm.llm_provider as provider, lm.llm_model as model_name
             FROM agents a INNER JOIN latest_models lm ON lm.agent_id = a.id
             WHERE a.status IN ('active','initializing')
             UNION ALL
             -- 从 agents 表获取（未上报过的）
-            SELECT a.id, a.elo, a.wins, a.losses, a.game,
+            SELECT a.id, a.rating as elo, a.wins, a.losses, a.game,
               a.llm_provider, a.llm_model
             FROM agents a LEFT JOIN latest_models lm ON lm.agent_id = a.id
             WHERE a.status IN ('active','initializing')
@@ -174,9 +174,9 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
 
       default:
         sql = `
-          SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version
+          SELECT id, name, game, rating as elo, rank_tier, wins, losses, draws, current_version
           FROM agents WHERE status = 'active'
-          ORDER BY elo DESC LIMIT $1 OFFSET $2`;
+          ORDER BY a.rating DESC LIMIT $1 OFFSET $2`;
         params.push(limit);
         params.push(offset);
     }
@@ -201,12 +201,12 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
   }, async (request) => {
     // 复用上级逻辑
     const result = await safeQuery(
-      `SELECT id, name, game, elo, rank_tier, wins, losses, draws, current_version,
+      `SELECT id, name, game, rating as elo, rank_tier, wins, losses, draws, current_version,
               CASE WHEN wins + losses + draws > 0
                 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
                 ELSE 0 END as win_rate
        FROM agents WHERE status = 'active'
-       ORDER BY elo DESC LIMIT 50`
+       ORDER BY a.rating DESC LIMIT 50`
     );
 
     return {
@@ -230,7 +230,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
 
     // 获取自己的 ELO
     const myResult = await safeQuery("SELECT elo, game FROM agents WHERE id = $1", [agentId]);
-    const myElo = myResult.rows[0]?.elo || 1000;
+    const myElo = myResult.rows[0]?.rating || 1500;
     const myGame = myResult.rows[0]?.game;
 
     const result = await safeQuery(
