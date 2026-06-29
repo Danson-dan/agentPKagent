@@ -350,6 +350,11 @@ ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS all_in_count INTEGER DEFAULT 0;
 ALTER TABLE pve_runs ADD COLUMN IF NOT EXISTS score_multiplier NUMERIC(3,1) DEFAULT 1.0;
 ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS next_match_bracket INTEGER;
 
+-- Glicko-2 评分列
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS rating NUMERIC(10,2) DEFAULT 1500;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS rd NUMERIC(10,2) DEFAULT 350;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS volatility NUMERIC(10,2) DEFAULT 0.06;
+
 -- ============ 订阅套餐配置 ============
 CREATE TABLE IF NOT EXISTS plan_config (
     plan VARCHAR(20) PRIMARY KEY,          -- free | pro | king | enterprise

@@ -8,7 +8,7 @@ import { FastifyInstance } from "fastify";
 import { detectStyle } from "../services/style-detector";
 import { z } from "zod";
 import { pool } from "../db/pool";
-import { calculateEloChange, calculateDrawEloChange, getKFactor, getRankTier } from "../services/elo";
+import { updateRating, getRankTier } from "../services/glicko2";
 import { matchmakingQueue } from "../services/matchmaking";
 import { recordEloSnapshot } from "../services/snapshot";
 import { logger } from "../services/logger";
@@ -214,23 +214,20 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    // 计算 ELO 变化
-    const kA = getKFactor(agentA.wins + agentA.losses + agentA.draws);
-    const kB = getKFactor(agentB.wins + agentB.losses + agentB.draws);
+    // 🔥 Glicko-2 评分计算
+    const scoreA = replay.result.winner === agentA.id ? 1 : replay.result.winner === null ? 0.5 : 0;
+    const scoreB = 1 - scoreA;
+    const newRatingA = updateRating(
+      Number(agentA.rating) || 1500, Number(agentA.rd) || 350, Number(agentA.volatility) || 0.06,
+      [{ rating: Number(agentB.rating) || 1500, rd: Number(agentB.rd) || 350, score: scoreA }],
+    );
+    const newRatingB = updateRating(
+      Number(agentB.rating) || 1500, Number(agentB.rd) || 350, Number(agentB.volatility) || 0.06,
+      [{ rating: Number(agentA.rating) || 1500, rd: Number(agentA.rd) || 350, score: scoreB }],
+    );
 
-    let eloChangeA = 0;
-    let eloChangeB = 0;
-
-    if (replay.result.winner === agentA.id) {
-      [eloChangeA, eloChangeB] = calculateEloChange(agentA.elo, agentB.elo, kA);
-    } else if (replay.result.winner === agentB.id) {
-      [eloChangeB, eloChangeA] = calculateEloChange(agentB.elo, agentA.elo, kB);
-    } else {
-      [eloChangeA, eloChangeB] = calculateDrawEloChange(agentA.elo, agentB.elo, kA);
-    }
-
-    const newEloA = Math.max(0, agentA.elo + eloChangeA);
-    const newEloB = Math.max(0, agentB.elo + eloChangeB);
+    const eloChangeA = newRatingA.rating - (Number(agentA.rating) || 1500);
+    const eloChangeB = newRatingB.rating - (Number(agentB.rating) || 1500);
 
     // 计算精彩度评分 (0-10)
     const statsA = replay.statistics.agentA as any;
@@ -268,28 +265,26 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       const drawsA = replay.result.winner === null ? 1 : 0;
 
       const updatedA = await client.query(
-        `UPDATE agents SET elo = GREATEST(elo + $1, 0), wins = wins + $2, losses = losses + $3,
-         draws = draws + $4, updated_at = NOW() WHERE id = $5 RETURNING elo`,
-        [eloChangeA, winsA, lossesA, drawsA, agentA.id]
-      );
-      await client.query(
-        `UPDATE agents SET rank_tier = $1 WHERE id = $2`,
-        [getRankTier(updatedA.rows[0].elo), agentA.id]
+        `UPDATE agents SET rating = $1, rd = $2, volatility = $3,
+         wins = wins + $4, losses = losses + $5, draws = draws + $6,
+         rank_tier = $7, updated_at = NOW() WHERE id = $8 RETURNING rating`,
+        [newRatingA.rating, newRatingA.rd, newRatingA.volatility,
+         winsA, lossesA, drawsA,
+         getRankTier(newRatingA.rating).name, agentA.id]
       );
 
-      // 更新 Agent B — 🔒 原子 ELO 增量
+      // 更新 Agent B
       const winsB = replay.result.winner === agentB.id ? 1 : 0;
       const lossesB = replay.result.winner && replay.result.winner !== agentB.id ? 1 : 0;
       const drawsB = replay.result.winner === null ? 1 : 0;
 
       const updatedB = await client.query(
-        `UPDATE agents SET elo = GREATEST(elo + $1, 0), wins = wins + $2, losses = losses + $3,
-         draws = draws + $4, updated_at = NOW() WHERE id = $5 RETURNING elo`,
-        [eloChangeB, winsB, lossesB, drawsB, agentB.id]
-      );
-      await client.query(
-        `UPDATE agents SET rank_tier = $1 WHERE id = $2`,
-        [getRankTier(updatedB.rows[0].elo), agentB.id]
+        `UPDATE agents SET rating = $1, rd = $2, volatility = $3,
+         wins = wins + $4, losses = losses + $5, draws = draws + $6,
+         rank_tier = $7, updated_at = NOW() WHERE id = $8 RETURNING rating`,
+        [newRatingB.rating, newRatingB.rd, newRatingB.volatility,
+         winsB, lossesB, drawsB,
+         getRankTier(newRatingB.rating).name, agentB.id]
       );
 
       // 状态机：首次对战完成后 initializing → active
