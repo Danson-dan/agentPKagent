@@ -183,6 +183,9 @@ export interface MatchConfig {
   starBonusA?: number;
   /** 🔥 自定义地图（PVE地牢专用） */
   customMap?: GameMap;
+  /** 🔥 PVE地牢自定义出生点 */
+  spawnA?: [number, number];
+  spawnB?: [number, number];
   tankA: {
     id: string;
     name: string;

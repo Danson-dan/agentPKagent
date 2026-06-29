@@ -126,8 +126,8 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
         // 原子 ELO 变更
         await client.query("UPDATE agents SET elo=GREATEST(elo+$1,0) WHERE id=$2", [prizePool, challengerId]);
         await client.query("UPDATE agents SET elo=GREATEST(elo-$1,0) WHERE id=$2", [prizePool, kingAgentId]);
-        await client.query("COMMIT");
         await checkHillAchievements(client, challengerId, "king");
+        await client.query("COMMIT");
         logEvent("hill_dethrone", `${c.name} 击败 ${king.name} 加冕新王`, challengerId);
         return {
           message: `🔥 ${c.name} 击败 ${king.name}，加冕为新山丘之王！`,
@@ -141,8 +141,8 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
           [prizePool, challengerId, matchId, king.id]
         );
         await client.query("UPDATE agents SET elo=elo+$1 WHERE id=$2", [defenseBonus, kingAgentId]);
-        await client.query("COMMIT");
         if (king.defenses + 1 >= 3) await checkHillAchievements(client, kingAgentId, "defender");
+        await client.query("COMMIT");
         logEvent("hill_defense", `${king.name} 守擂成功 (${king.defenses+1}次)`, kingAgentId);
         return {
           message: `🛡️ ${king.name} 守住了王座！`,
@@ -151,7 +151,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
       }
 
       await client.query("COMMIT");
-      return { message: "平局，王座不变", king: king.name, prizePool };
+      return { message: "平局，王座不变，门票退还", king: king.name, prizePool: king.prize_pool };
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;

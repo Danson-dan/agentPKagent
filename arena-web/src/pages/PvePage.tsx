@@ -6,7 +6,7 @@
  */
 import { useState, useEffect } from "react";
 import { pve, agents } from "../lib/api";
-import { Castle, Swords, Shield, LogOut, Play, Clock, Star } from "lucide-react";
+import { Castle, Play, Clock } from "lucide-react";
 
 const THEME_NAMES: Record<string, string> = {
   bunker: "🏭 地下堡垒", under_sewer: "🕳️ 下水道",
@@ -112,7 +112,7 @@ export default function PvePage() {
           <h3 className="text-lg font-bold mb-3">📍 当前状态</h3>
           {!selectedAgentId ? (
             <p className="text-gray-400 text-center py-4">请先选择 Agent</p>
-          ) : status?.active ? (
+          ) : (status?.active && status.run) ? (
             <div className="space-y-2 text-sm">
               <div>🏰 地牢主题: <span className="text-amber-400 font-bold">{themeName(status.run?.dungeon_theme)}</span></div>
               <div>层级: <span className="text-arena-gold font-bold">{status.run.current_level} / {status.run.max_level}</span></div>

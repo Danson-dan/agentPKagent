@@ -717,6 +717,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         starBonusA: buffs.starBonus || 0,
         /** 🔥 地牢主题地图 */
         customMap: dungeonMap,
+        /** 🔥 地牢出生点 — 玩家从生成房，NPC从Boss房 */
+        spawnA: [dungeonMap.spawnRoom.centerX, dungeonMap.spawnRoom.centerY],
+        spawnB: [dungeonMap.bossRoom.centerX, dungeonMap.bossRoom.centerY],
         tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: buffs.skill || "shield" },
         tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
       });
@@ -739,9 +742,10 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
           // 获胜 → 获得奖励（高层高回报）
           const stars = (r.current_level * 3) + Math.floor(Math.random() * 5);
           const rolled = rollItem(r.current_level);
-          // 🔥 double 道具：双倍积分
+          // 🔥 分数倍率：double道具 + 梭哈
           const hasDouble = items.some((i: any) => i.key === "double");
-          const scoreMultiplier = hasDouble ? 2 : 1;
+          const allInMult = Number(r.score_multiplier) || 1;
+          const scoreMultiplier = (hasDouble ? 2 : 1) * allInMult;
           const score = stars * r.current_level * scoreMultiplier;
           const itemObj = { key: rolled.key, name: rolled.name, desc: rolled.desc, skill: rolled.skill, stars: rolled.stars };
 
@@ -770,7 +774,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
           const lostLevels = r.current_level - checkpoint;
           if (checkpoint > 1) {
             // 有篝火：回退到检查点，保留检查点前的物资
-            await client.query(`UPDATE pve_runs SET current_level=$1, stars_collected=0, items_collected='[]'::jsonb, floor_matches=$2::jsonb WHERE id=$3`, [checkpoint, JSON.stringify(floorMatches), r.id]);
+            await client.query(`UPDATE pve_runs SET current_level=$1, total_score=0, stars_collected=0, items_collected='[]'::jsonb, score_multiplier=1.0, floor_matches=$2::jsonb WHERE id=$3`, [checkpoint, JSON.stringify(floorMatches), r.id]);
             await client.query("COMMIT");
             return { result: "loss", died: true, checkpoint,
               message: `💀 在第${r.current_level}层阵亡！回到篝火第${checkpoint}层重来（损失${lostLevels}层进度）`,
@@ -809,13 +813,21 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     const nextLevel = r.current_level + 1;
     const npc = getNPCForLevel(nextLevel);
 
+    // 🔥 验证当前层已击败（防止跳过战斗直接通关）
+    const floorMatches = (r.floor_matches || []) as any[];
+    const currentFloorWon = floorMatches.some((f: any) => f.level === r.current_level && f.result === "win");
+    if (!currentFloorWon && r.current_level > 1 && nextLevel <= r.max_level) {
+      return reply.status(400).send({ error: "请先击败当前层守卫", tip: "使用 POST /agent/pve/fight 挑战" });
+    }
+
     if (nextLevel > r.max_level) {
-      // 🔥 通关结算 — 事务保护
+      // 🔥 通关结算 — 事务保护（应用梭哈倍率）
       const client = await pool.connect();
       try {
+        const allInMult = Number(r.score_multiplier) || 1;
         await client.query("BEGIN");
         await client.query(`UPDATE pve_runs SET status='completed', ended_at=NOW() WHERE id=$1`, [r.id]);
-        const finalScore = r.total_score + 1000;
+        const finalScore = r.total_score + Math.floor(1000 * allInMult);
         await client.query(`UPDATE pve_runs SET total_score=$1 WHERE id=$2`, [finalScore, r.id]);
         await client.query(`INSERT INTO pve_leaderboard (agent_id, highest_score, highest_level, total_runs) VALUES ($1,$2,$3,1) ON CONFLICT (agent_id) DO UPDATE SET highest_score=GREATEST(pve_leaderboard.highest_score,$2), highest_level=GREATEST(pve_leaderboard.highest_level,$3), total_runs=pve_leaderboard.total_runs+1`, [agentId, finalScore, r.max_level]);
         await client.query("COMMIT");

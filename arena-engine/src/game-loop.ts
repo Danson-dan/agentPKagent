@@ -130,12 +130,13 @@ export class TankBattleMatch {
     }
     this.pickups = this.map.pickups || [];
 
-    // 初始化坦克 A（左下角出生）
+    // 初始化坦克 A — 优先使用自定义出生点，否则左下角
     const skillA = config.tankA.skill;
+    const spawnA: [number, number] = config.spawnA || [0, this.map.height - 1];
     this.tankA = this.createTank(
       config.tankA.id,
       config.tankA.name,
-      [0, this.map.height - 1],
+      spawnA,
       "right",
       skillA,
       config.tankA.codeVersion
@@ -145,10 +146,11 @@ export class TankBattleMatch {
     const skillB = config.tankB.skill === "random"
       ? this.randomSkillOtherThan(skillA)
       : config.tankB.skill;
+    const spawnB: [number, number] = config.spawnB || [this.map.width - 1, 0];
     this.tankB = this.createTank(
       config.tankB.id,
       config.tankB.name,
-      [this.map.width - 1, 0],
+      spawnB,
       "left",
       skillB,
       config.tankB.codeVersion

@@ -130,12 +130,12 @@ function placeRoomsInBSP(leaves: BSPNode[], rng: () => number, minRoomSize: numb
 }
 
 /** L 形走廊连接两个房间 */
-function carveLShapedCorridor(grid: TileType[][], from: Room, to: Room): void {
+function carveLShapedCorridor(grid: TileType[][], from: Room, to: Room, rng: () => number): void {
   let cx = from.centerX, cy = from.centerY;
   const tx = to.centerX, ty = to.centerY;
 
-  // 随机选择先水平还是先垂直
-  if (Math.random() > 0.5) {
+  // 随机选择先水平还是先垂直（使用种子RNG保证确定性）
+  if (rng() > 0.5) {
     // 先横后纵
     while (cx !== tx) { cx += cx < tx ? 1 : -1; carveCorridorTile(grid, cx, cy, 2); }
     while (cy !== ty) { cy += cy < ty ? 1 : -1; carveCorridorTile(grid, cx, cy, 2); }
@@ -204,12 +204,12 @@ function generateBSP(config: DungeonConfig, rng: () => number): { grid: TileType
   }
 
   // 雕刻所有走廊
-  for (const [a, b] of corridors) carveLShapedCorridor(grid, a, b);
+  for (const [a, b] of corridors) carveLShapedCorridor(grid, a, b, rng);
 
   // 添加 15% 额外连接形成环路
   for (let i = 0; i < rooms.length; i++) {
     for (let j = i + 2; j < rooms.length; j++) {
-      if (rng() < 0.15) carveLShapedCorridor(grid, rooms[i], rooms[j]);
+      if (rng() < 0.15) carveLShapedCorridor(grid, rooms[i], rooms[j], rng);
     }
   }
 
@@ -418,7 +418,7 @@ function generateDrunkardsWalk(config: DungeonConfig, rng: () => number): { grid
 
   // 确保连通性 — 用 L 形走廊连接所有房间
   for (let i = 0; i < rooms.length - 1; i++) {
-    carveLShapedCorridor(grid, rooms[i], rooms[i + 1]);
+    carveLShapedCorridor(grid, rooms[i], rooms[i + 1], rng);
   }
 
   rooms[0].type = "spawn";
@@ -526,8 +526,8 @@ function applyThemeDecoration(grid: TileType[][], theme: DungeonTheme, rooms: Ro
           if (grid[x][y] === "x" && rng() < 0.15) {
             grid[x][y] = "o"; // 透明冰墙=草丛(可见不可射)
           }
-          if (grid[x][y] === "." && rng() < 0.03) {
-            grid[x][y] = "~"; // 薄冰=不可通行
+          if (grid[x][y] === "." && !isInRoom(x, y) && rng() < 0.03) {
+            grid[x][y] = "~"; // 薄冰=不可通行（不在房间内）
           }
         }
       }
@@ -592,7 +592,7 @@ function generateSecretRooms(grid: TileType[][], rooms: Room[], dungeonRooms: Ro
         const d = manhattan([bestX, bestY], [room.centerX, room.centerY]);
         if (d < nearestDist) { nearestDist = d; nearestRoom = room; }
       }
-      carveLShapedCorridor(grid, sr, nearestRoom);
+      carveLShapedCorridor(grid, sr, nearestRoom, rng);
       secretRooms.push(sr);
       rooms.push(sr);
     }
