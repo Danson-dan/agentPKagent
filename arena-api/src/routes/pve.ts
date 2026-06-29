@@ -31,6 +31,18 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
     skill: "boost",
     code: `function onIdle(me, enemy, game) {
   var mx = me.tank.position[0], my = me.tank.position[1];
+  // 🛡️ 安全移动：避开陷阱/水域/墙壁
+  function isSafeTile(nx,ny){return nx>=0&&nx<game.map.length&&ny>=0&&ny<game.map[0].length&&game.map[nx][ny]!=='x'&&game.map[nx][ny]!=='~'&&game.map[nx][ny]!=='t';}
+  function getSafeDir(){
+    var d=me.tank.direction;
+    if(d==="right"&&isSafeTile(mx+1,my))return"right";
+    if(d==="left"&&isSafeTile(mx-1,my))return"left";
+    if(d==="down"&&isSafeTile(mx,my+1))return"down";
+    if(d==="up"&&isSafeTile(mx,my-1))return"up";
+    var opts=[];if(isSafeTile(mx+1,my))opts.push("right");if(isSafeTile(mx-1,my))opts.push("left");if(isSafeTile(mx,my+1))opts.push("down");if(isSafeTile(mx,my-1))opts.push("up");
+    return opts.length>0?opts[Math.floor(Math.random()*opts.length)]:null;
+  }
+  var safeDir=getSafeDir();
   // 看到敌人 → 先瞄准再开枪（教基础瞄准）
   if (enemy.tank) {
     var ex = enemy.tank.position[0], ey = enemy.tank.position[1];
@@ -61,13 +73,13 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
       if (sy > my && me.tank.direction !== "down") me.turn("down");
       else if (sy < my && me.tank.direction !== "up") me.turn("up");
     }
-    me.go();
+    if(safeDir){if(me.tank.direction!==safeDir)me.turn(safeDir);me.go();}else{me.go();}
     return;
   }
   // 探索
   if (mx < 5) { if (me.tank.direction !== "right") me.turn("right"); }
   else { if (me.tank.direction !== "left") me.turn("left"); }
-  me.go();
+  if(safeDir){if(me.tank.direction!==safeDir)me.turn(safeDir);me.go();}else{me.go();}
 }`,
   },
 
@@ -737,7 +749,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         spawnA: [dungeonMap.spawnRoom.centerX, dungeonMap.spawnRoom.centerY],
         spawnB: [dungeonMap.bossRoom.centerX, dungeonMap.bossRoom.centerY],
         tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: buffs.skill || "shield" },
-        tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
+        tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any, hp: 3 },
       });
 
       // 🔥 存储回放到 matches 表（与奖励/惩罚在同一事务中）

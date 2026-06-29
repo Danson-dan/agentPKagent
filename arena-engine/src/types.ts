@@ -199,6 +199,8 @@ export interface MatchConfig {
     code: string;
     codeVersion: number;
     skill: SkillType | "random";
+    /** 🔥 PVE NPC 额外血量（默认1），防止踩陷阱即死 */
+    hp?: number;
   };
 }
 

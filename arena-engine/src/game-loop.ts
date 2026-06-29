@@ -155,6 +155,11 @@ export class TankBattleMatch {
       skillB,
       config.tankB.codeVersion
     );
+    // 🔥 PVE NPC 额外血量 — 防踩陷阱即死
+    if (config.tankB.hp && config.tankB.hp > 1) {
+      this.tankB.hp = config.tankB.hp;
+      this.tankB.maxHp = config.tankB.hp;
+    }
 
     // 🔥 生成双方星星: 1颗蓝方(A) + 1颗红方(B)
     const owners = ["A", "B"];
