@@ -34,6 +34,12 @@ export const PRESET_MAPS: MapConfig[] = [
   { width: 18, height: 18, difficulty: "medium", name: "🌊 沼泽半岛",  preset: "swamp" },
   { width: 20, height: 20, difficulty: "hard",   name: "🏰 堡垒要塞",  preset: "fortress" },
   { width: 20, height: 20, difficulty: "hard",   name: "💀 死亡回廊",  preset: "death" },
+  // 🔥 v0.7.3 新增主题竞技场
+  { width: 18, height: 18, difficulty: "medium", name: "🏯 禅意庭院",  preset: "zen" },
+  { width: 18, height: 18, difficulty: "hard",   name: "🌋 火山炼狱",  preset: "volcano" },
+  { width: 20, height: 20, difficulty: "medium", name: "🏚️ 废墟都市",  preset: "ruins" },
+  { width: 20, height: 20, difficulty: "hard",   name: "🔮 远古神殿",  preset: "temple" },
+  { width: 22, height: 22, difficulty: "hard",   name: "🏔️ 雪山要塞",  preset: "mountain" },
 ];
 
 /** 🔥 手绘地图模板 — 对称设计，战术丰富 */
@@ -105,6 +111,77 @@ function buildPresetMap(width: number, height: number, preset: string): TileType
     for (let i = 2; i < width - 2; i++) { if (i % 5 !== 0) { set(i, my-1, "x"); set(i, my+1, "x"); } }
     for (let i = 2; i < height - 2; i++) { if (i % 5 !== 0) { set(mx-1, i, "x"); set(mx+1, i, "x"); } }
     for (let i = 4; i < width - 4; i += 8) { set4(i, i, "t"); }
+  } else if (preset === "zen") {
+    // 🏯 禅意庭院 — 对称石块+环形沙地(泥沼减速)，中轴开放
+    for (let i = 3; i < width - 3; i += 5) { set4(i, my - 2, "x"); set4(i, my + 2, "x"); }
+    for (let i = 3; i < height - 3; i += 5) { set4(mx - 2, i, "x"); set4(mx + 2, i, "x"); }
+    // 环形沙地
+    for (let x = 3; x < width - 3; x++) {
+      for (let y = 3; y < height - 3; y++) {
+        const d = Math.sqrt((x - mx) ** 2 + (y - my) ** 2);
+        if (d > 4 && d < 6 && (x + y) % 3 === 0) set(x, y, "m");
+      }
+    }
+    // 角落草丛
+    set4(3, 3, "o"); set4(width - 4, 3, "o");
+  } else if (preset === "volcano") {
+    // 🌋 火山炼狱 — 中心水域(熔岩)+辐射状岩石+边缘草丛
+    for (let x = 0; x < width; x++) {
+      for (let y = 0; y < height; y++) {
+        const d = Math.sqrt((x - mx) ** 2 + (y - my) ** 2);
+        if (d < 2.5) set(x, y, "~"); // 中心熔岩湖
+        else if (d < 4 && (x + y) % 3 === 0) set(x, y, "x"); // 火山岩
+        else if (d > 7 && (x + y) % 5 === 0) set(x, y, "o"); // 边缘植被
+      }
+    }
+    // 十字通道保证可通行
+    for (let i = 0; i < width; i++) { set(i, my, "."); }
+    for (let i = 0; i < height; i++) { set(mx, i, "."); }
+  } else if (preset === "ruins") {
+    // 🏚️ 废墟都市 — 不规则墙块+泥沼(瓦砾)+草丛(植被)
+    for (let x = 3; x < width - 3; x += 4) {
+      for (let y = 3; y < height - 3; y += 4) {
+        if ((x + y) % 7 !== 0) set4(x, y, "x"); // 建筑残骸
+        if ((x + y) % 5 === 0) set4(x + 1, y + 1, "m"); // 瓦砾堆
+      }
+    }
+    // 植被爬满废墟
+    for (let x = 2; x < width - 2; x += 6) {
+      for (let y = 2; y < height - 2; y += 6) {
+        set4(x, y, "o");
+      }
+    }
+    // 保持通道
+    for (let i = 0; i < width; i += 2) { set(i, my, "."); set(i, my + 1, "."); }
+    for (let i = 0; i < height; i += 2) { set(mx, i, "."); set(mx + 1, i, "."); }
+  } else if (preset === "temple") {
+    // 🔮 远古神殿 — 同心矩形墙+四角陷阱+中央草丛
+    const r1 = Math.floor(Math.min(width, height) / 2) - 2;
+    const r2 = r1 - 3;
+    for (let i = r1; i < width - r1; i++) { set(i, r1, "x"); set(i, height - 1 - r1, "x"); }
+    for (let i = r1; i < height - r1; i++) { set(r1, i, "x"); set(width - 1 - r1, i, "x"); }
+    for (let i = r2; i < width - r2; i++) { if (i % 3 !== 0) { set(i, r2, "x"); set(i, height - 1 - r2, "x"); } }
+    for (let i = r2; i < height - r2; i++) { if (i % 3 !== 0) { set(r2, i, "x"); set(width - 1 - r2, i, "x"); } }
+    set4(mx, my, "o"); // 中央神坛
+    // 四角陷阱
+    set4(r1 + 2, r1 + 2, "t"); set4(width - r1 - 3, r1 + 2, "t");
+  } else if (preset === "mountain") {
+    // 🏔️ 雪山要塞 — 不对称石壁+泥沼(雪地)+山顶水域
+    for (let x = 2; x < width - 2; x += 3) {
+      for (let y = 2; y < height - 2; y += 4) {
+        set(x, y, "x"); set(width - 1 - x, height - 1 - y, "x");
+      }
+    }
+    // 雪地减速区
+    for (let x = 1; x < width - 1; x++) {
+      for (let y = 1; y < height - 1; y++) {
+        if ((x + y * 2) % 7 === 0 && g[x][y] === ".") set(x, y, "m");
+      }
+    }
+    // 山顶冰湖
+    set4(mx, my, "~"); set4(mx + 1, my, "~"); set4(mx - 1, my, "~");
+    // 四角草丛
+    set4(2, 2, "o"); set4(width - 3, height - 3, "o");
   }
 
   // 确保出生点空旷

@@ -605,7 +605,7 @@ export default function ReplayViewer() {
             {isTankBattle && <span className="text-yellow-400">{"⭐".repeat(lifeB)}</span>}
             {isGomoku && <span className="text-gray-500 text-[12px] ml-1">⚪后手</span>}
             <span className="text-gray-500 px-1.5 py-0.5 rounded bg-white/5 text-[12px]">
-              {isPVE ? `🏰 PVE · ${nameB}` : isTankBattle ? "🎯 坦克大战" : isGomoku ? "♟️ 五子棋" : replay.game === "bomberman" ? "💣 炸弹人" : replay.game || "🎮"}
+              {isPVE ? `🏰 PVE · ${nameB}` : isTankBattle ? (replay.map?.name ? `🎯 ${replay.map.name}` : "🎯 坦克大战") : isGomoku ? "♟️ 五子棋" : replay.game === "bomberman" ? "💣 炸弹人" : replay.game || "🎮"}
             </span>
             {hasPlayback && <span className="ml-auto text-gray-500">F {frame}/{replay.durationFrames||300}</span>}
           </div>
