@@ -242,6 +242,10 @@ CREATE TABLE IF NOT EXISTS pve_runs (
     total_score INTEGER DEFAULT 0,          -- 🔥 累计总分
     npc_levels_defeated INTEGER DEFAULT 0,
     checkpoint_level INTEGER DEFAULT 0,     -- 🔥 篝火检查点层级
+    dungeon_theme VARCHAR(50),              -- 🔥 当前地牢主题
+    floor_matches JSONB DEFAULT '[]',       -- 🔥 每层对战记录 [{level, matchId, result, boss, theme}]
+    all_in_count INTEGER DEFAULT 0,         -- 🔥 梭哈次数
+    score_multiplier NUMERIC(3,1) DEFAULT 1.0, -- 🔥 分数倍率
     started_at TIMESTAMPTZ DEFAULT NOW(),
     ended_at TIMESTAMPTZ
 );

@@ -179,6 +179,10 @@ export interface MatchConfig {
   game: string;
   mapSeed?: number;
   maxFrames: number;
+  /** 🔥 PVE 道具：玩家方开局额外星数 */
+  starBonusA?: number;
+  /** 🔥 自定义地图（PVE地牢专用） */
+  customMap?: GameMap;
   tankA: {
     id: string;
     name: string;

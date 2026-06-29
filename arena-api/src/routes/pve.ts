@@ -1,14 +1,15 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-24
- * @Description: PVE搜打撤Roguelike模式 v2 — 5级递进NPC/真实道具效果/篝火检查点/流派教学
+ * @Update: 2026-06-29 — 地牢地图引擎集成+Boss选择修复+道具starBonus生效+double道具实现
+ * @Description: PVE搜打撤Roguelike模式 v2 — 5级递进NPC/真实道具效果/篝火检查点/地牢主题地图
  */
 
 import { FastifyInstance } from "fastify";
 import { v4 as uuidv4 } from "uuid";
 import { pool } from "../db/pool";
 import { BusinessError } from "../middleware/error-handler";
-import { runTankBattle } from "@aevolve/arena-engine";
+import { runTankBattle, generateDungeon, getDungeonConfig, type DungeonMap } from "@aevolve/arena-engine";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
 import { logEvent, logger } from "../services/logger";
 
@@ -568,9 +569,13 @@ const NPC_CODES: Record<number, { name: string; code: string; skill: string }> =
 function getNPCForLevel(level: number) {
   // 🔥 三级难度: L1-3中困难 L4-6重困难 L7-10极难
   if (level >= 10) return NPC_CODES[10];   // L10 终极BOSS(极难)
-  if (level >= 7)  return NPC_CODES[7];    // L7-9 暗影领主(极难)
-  if (level >= 4)  return NPC_CODES[6] || NPC_CODES[5] || NPC_CODES[3]; // L4-6 重困难(铁壁/骷髅/精英)
-  return NPC_CODES[level] || NPC_CODES[1]; // L1-3 中困难
+  if (level >= 8)  return NPC_CODES[7];    // L8-9 暗影领主(极难)
+  if (level === 7) return NPC_CODES[7];    // L7 暗影领主
+  if (level === 6) return NPC_CODES[6];    // L6 铁壁守卫(重困难)
+  if (level === 5) return NPC_CODES[5];    // L5 骷髅将军(重困难)
+  if (level === 4) return NPC_CODES[3];    // L4 精英卫士(重困难)
+  if (level === 3) return NPC_CODES[3];    // L3 精英卫士(中困难)
+  return NPC_CODES[1]; // L1-2 新兵守卫(中困难)
 }
 
 /** 随机道具 — 带实际战斗效果 */
@@ -690,20 +695,28 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       if (r.current_level > r.max_level) return reply.status(400).send({ error: "你已通关全部10层！" });
 
       const npc = getNPCForLevel(r.current_level);
-      const agent = await pool.query("SELECT code FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
+      const agent = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
       if (!agent.rows[0]) return reply.status(400).send({ error: "请先提交代码" });
 
-      // 🔥 应用道具效果：选择技能
+      // 🔥 应用道具效果：选择技能+星数加成
       const items = (r.items_collected || []) as any[];
       const buffs = applyItemBuffs("shield", items);  // Agent默认技能
 
       // 🔥 高层数增加战斗时长
       const maxFrames = r.current_level <= 3 ? 400 : r.current_level <= 7 ? 500 : 600;
 
-      const NPC_UUID = "00000000-0000-0000-0000-000000000000";
+      // 🔥 生成地牢主题地图（根据当前层数）
       const battleSeed = Date.now();
+      const dungeonConfig = getDungeonConfig(r.current_level, battleSeed);
+      const dungeonMap: DungeonMap = generateDungeon(dungeonConfig);
+
+      const NPC_UUID = "00000000-0000-0000-0000-000000000000";
       const replay = await runTankBattle({
         game: "tank_battle", mapSeed: battleSeed, maxFrames,
+        /** 🔥 PVE道具星数加成 */
+        starBonusA: buffs.starBonus || 0,
+        /** 🔥 地牢主题地图 */
+        customMap: dungeonMap,
         tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: buffs.skill || "shield" },
         tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any },
       });
@@ -726,29 +739,38 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
           // 获胜 → 获得奖励（高层高回报）
           const stars = (r.current_level * 3) + Math.floor(Math.random() * 5);
           const rolled = rollItem(r.current_level);
-          const score = stars * r.current_level;
+          // 🔥 double 道具：双倍积分
+          const hasDouble = items.some((i: any) => i.key === "double");
+          const scoreMultiplier = hasDouble ? 2 : 1;
+          const score = stars * r.current_level * scoreMultiplier;
           const itemObj = { key: rolled.key, name: rolled.name, desc: rolled.desc, skill: rolled.skill, stars: rolled.stars };
 
+          // 🔥 记录本层对战（回放追踪）
+          const floorEntry = { level: r.current_level, matchId: pveMatchId, result: "win", boss: npc.name, theme: dungeonConfig.theme };
+          const floorMatches = [...((r.floor_matches || []) as any[]), floorEntry];
+
           await client.query(
-            `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3 WHERE id=$4`,
-            [stars, JSON.stringify([itemObj]), score, r.id]
+            `UPDATE pve_runs SET stars_collected=stars_collected+$1, items_collected=items_collected || $2::jsonb, total_score=total_score+$3, floor_matches=$4::jsonb, dungeon_theme=$5 WHERE id=$6`,
+            [stars, JSON.stringify([itemObj]), score, JSON.stringify(floorMatches), dungeonConfig.theme, r.id]
           );
 
           await client.query("COMMIT");
 
           return {
             result: "win", level: r.current_level, npc: npc.name,
-            reward: { stars, item: rolled.name, effect: rolled.desc },
-            score, totalScore: r.total_score + score,
+            reward: { stars, item: rolled.name, effect: rolled.desc, doubleScore: hasDouble },
+            score, totalScore: r.total_score + score, theme: dungeonConfig.theme,
             next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
           };
         } else {
-          // 🔥 失败 → 回到最近的篝火检查点
+          // 🔥 失败 → 记录本层对战，回到最近的篝火检查点
+          const floorEntry = { level: r.current_level, matchId: pveMatchId, result: "loss", boss: npc.name, theme: dungeonConfig.theme };
+          const floorMatches = [...((r.floor_matches || []) as any[]), floorEntry];
           const checkpoint = r.checkpoint_level || 1;
           const lostLevels = r.current_level - checkpoint;
           if (checkpoint > 1) {
             // 有篝火：回退到检查点，保留检查点前的物资
-            await client.query(`UPDATE pve_runs SET current_level=$1, stars_collected=0, items_collected='[]'::jsonb WHERE id=$2`, [checkpoint, r.id]);
+            await client.query(`UPDATE pve_runs SET current_level=$1, stars_collected=0, items_collected='[]'::jsonb, floor_matches=$2::jsonb WHERE id=$3`, [checkpoint, JSON.stringify(floorMatches), r.id]);
             await client.query("COMMIT");
             return { result: "loss", died: true, checkpoint,
               message: `💀 在第${r.current_level}层阵亡！回到篝火第${checkpoint}层重来（损失${lostLevels}层进度）`,
@@ -756,7 +778,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
             };
           }
           // 无篝火：从头开始
-          await client.query(`UPDATE pve_runs SET status='died', ended_at=NOW() WHERE id=$1`, [r.id]);
+          await client.query(`UPDATE pve_runs SET status='died', ended_at=NOW(), floor_matches=$1::jsonb WHERE id=$2`, [JSON.stringify(floorMatches), r.id]);
           await client.query(`INSERT INTO pve_leaderboard (agent_id, total_runs, total_died) VALUES ($1,1,1) ON CONFLICT (agent_id) DO UPDATE SET total_runs=pve_leaderboard.total_runs+1, total_died=pve_leaderboard.total_died+1`, [agentId]);
           await client.query("COMMIT");
           return { result: "loss", died: true, message: `💀 在第${r.current_level}层阵亡！所有物资遗失。`, lostStars: r.stars_collected };
@@ -877,6 +899,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       pool.query(
         `SELECT r.id, r.agent_id, r.current_level, r.max_level, r.status, r.stars_collected, r.total_score,
                 r.items_collected, r.started_at, r.ended_at, r.checkpoint_level,
+                r.dungeon_theme, r.floor_matches, r.all_in_count,
                 (SELECT m.id FROM matches m WHERE m.agent_a_id = r.agent_id AND m.game = 'pve'
                  AND m.played_at >= r.started_at AND m.played_at <= COALESCE(r.ended_at, NOW())
                  ORDER BY m.played_at DESC LIMIT 1) as match_id

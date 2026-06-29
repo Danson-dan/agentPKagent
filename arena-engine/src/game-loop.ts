@@ -122,8 +122,12 @@ export class TankBattleMatch {
     this.codeAError = null;
     this.codeBError = null;
 
-    // 生成地图
-    this.map = generateMap(config.mapSeed ?? Date.now());
+    // 生成地图 — 🔥 支持自定义地图（PVE地牢）
+    if (config.customMap) {
+      this.map = config.customMap;
+    } else {
+      this.map = generateMap(config.mapSeed ?? Date.now());
+    }
     this.pickups = this.map.pickups || [];
 
     // 初始化坦克 A（左下角出生）
@@ -158,6 +162,12 @@ export class TankBattleMatch {
       ]);
       if (starPos) { this.stars.push(starPos); this.starOwners.push(owners[i]); }
       this.starRespawnTimers.push(0);
+    }
+
+    // 🔥 PVE道具星数加成 — 给玩家方额外星数
+    if (config.starBonusA && config.starBonusA > 0) {
+      this.tankA.starsCollected = Math.min(6, this.tankA.starsCollected + config.starBonusA);
+      engineLog.info("PVE星数加成", { agent: config.tankA.id, bonus: config.starBonusA, total: this.tankA.starsCollected });
     }
 
     // 编译代码
