@@ -29,8 +29,11 @@ interface Props {
 
 const COLORS: Record<string, string> = {
   ".": "#1a1a2e",
-  "x": "#374151",
-  "o": "#064e3b",
+  "x": "#3a3028",
+  "o": "#0d2810",
+  "m": "#3a2810",
+  "~": "#0a1a3a",
+  "t": "#2a0808",
 };
 
 const DIR_ARROWS: Record<string, string> = { up: "▲", down: "▼", left: "◀", right: "▶" };
@@ -103,29 +106,66 @@ export default function BattleReplayViewer({ replay, onClose }: Props) {
     canvas.width = w;
     canvas.height = h;
 
-    // 地图
+    // 🔥 地图 — 像素风砖墙纹理
     for (let x = 0; x < map.width; x++) {
       for (let y = 0; y < map.height; y++) {
-        ctx.fillStyle = COLORS[map.grid[x][y]] || "#1a1a2e";
+        const t = map.grid[x]?.[y] || ".";
+        ctx.fillStyle = COLORS[t] || "#1a1a2e";
         ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
-        if (map.grid[x][y] === "x") {
-          ctx.fillStyle = "#4b5563";
-          ctx.fillRect(x * CELL + 2, y * CELL + 2, CELL - 4, CELL - 4);
-        }
-        if (map.grid[x][y] === "o") {
-          ctx.fillStyle = "#065f46";
-          for (let i = 0; i < 5; i++) {
-            ctx.fillRect(x * CELL + Math.random() * (CELL - 6), y * CELL + Math.random() * (CELL - 6), 4, 8);
+
+        if (t === "x") {
+          // 砖墙纹理
+          const brickW = CELL / 4, brickH = CELL / 4;
+          for (let bx = 0; bx < 4; bx++) {
+            const off = bx % 2 === 0 ? 0 : brickW / 2;
+            for (let by = 0; by < 4; by++) {
+              ctx.fillStyle = by % 2 === 0 ? "#6b5a4e" : "#5c4d42";
+              ctx.fillRect(x * CELL + bx * brickW + 1, y * CELL + (by * brickH + off) % CELL + 1, brickW - 2, brickH - 2);
+            }
+          }
+        } else if (t === "o") {
+          // 草丛
+          ctx.fillStyle = "#1a4a18";
+          for (let i = 0; i < 4; i++) {
+            const sx = x * CELL + 3 + (i * 7 + x * 3) % (CELL - 8);
+            const sy = y * CELL + 3 + (i * 11 + y * 5) % (CELL - 8);
+            ctx.fillRect(sx, sy, 3, 3);
+          }
+        } else if (t === "m") {
+          // 泥沼
+          ctx.fillStyle = "rgba(255,255,255,0.1)";
+          ctx.beginPath();
+          ctx.arc(x * CELL + CELL/2, y * CELL + CELL/2, CELL/3, 0, Math.PI * 2); ctx.fill();
+        } else if (t === "~") {
+          // 水域波纹
+          ctx.strokeStyle = "rgba(100,180,255,0.4)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let wx = 0; wx <= CELL; wx += 3) {
+            const wy = y * CELL + CELL/2 + Math.sin(wx * 0.8 + x) * 3;
+            wx === 0 ? ctx.moveTo(x * CELL + wx, wy) : ctx.lineTo(x * CELL + wx, wy);
+          }
+          ctx.stroke();
+        } else if (t === "t") {
+          // 陷阱尖刺
+          ctx.fillStyle = "#8b0000";
+          for (let i = 0; i < 3; i++) {
+            const sx = x * CELL + 5 + i * (CELL - 10) / 2;
+            ctx.beginPath();
+            ctx.moveTo(sx, y * CELL + CELL - 3);
+            ctx.lineTo(sx + 3, y * CELL + 3);
+            ctx.lineTo(sx + 6, y * CELL + CELL - 3);
+            ctx.fill();
           }
         }
       }
     }
 
-    // 网格线
-    ctx.strokeStyle = "#1e1e3a";
+    // 淡化网格线 — 地牢风格不需要明显网格
+    ctx.strokeStyle = "rgba(255,255,255,0.03)";
     ctx.lineWidth = 0.5;
-    for (let x = 0; x <= map.width; x++) { ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, h); ctx.stroke(); }
-    for (let y = 0; y <= map.height; y++) { ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(w, y * CELL); ctx.stroke(); }
+    for (let x = 0; x <= map.width; x += 2) { ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, h); ctx.stroke(); }
+    for (let y = 0; y <= map.height; y += 2) { ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(w, y * CELL); ctx.stroke(); }
 
     // 星星
     if (snapshot.star) {
