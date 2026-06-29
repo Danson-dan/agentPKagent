@@ -354,6 +354,11 @@ ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS next_match_bracket INTEG
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS rating NUMERIC(10,2) DEFAULT 1500;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS rd NUMERIC(10,2) DEFAULT 350;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS volatility NUMERIC(10,2) DEFAULT 0.06;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS game_version INTEGER DEFAULT 0;
+ALTER TABLE versions ADD COLUMN IF NOT EXISTS game VARCHAR(50) DEFAULT 'tank_battle';
+-- 游戏隔离版本: 每个Agent在不同游戏有独立版本号序列
+ALTER TABLE versions DROP CONSTRAINT IF EXISTS versions_agent_id_version_number_key;
+ALTER TABLE versions ADD CONSTRAINT versions_agent_game_version_unique UNIQUE(agent_id, game, version_number) NOT VALID;
 
 -- ============ 订阅套餐配置 ============
 CREATE TABLE IF NOT EXISTS plan_config (

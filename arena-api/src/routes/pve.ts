@@ -707,7 +707,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const npc = getNPCForLevel(r.current_level);
-      const agent = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [agentId]);
+      const agent = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 AND game='tank_battle' ORDER BY version_number DESC LIMIT 1", [agentId]);
       if (!agent.rows[0]) return reply.status(400).send({ error: "请先提交代码" });
 
       // 🔥 应用道具效果：选择技能+星数加成

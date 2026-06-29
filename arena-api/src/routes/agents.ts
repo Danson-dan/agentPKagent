@@ -311,13 +311,14 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const q = (request.query as any) || {};
     const limit = Math.min(parseInt(q.limit) || 20, 100);
     const offset = parseInt(q.offset) || 0;
+    const game = (request.query as any)?.game || (agent.rows[0] as any)?.game || "tank_battle";
     const [result, totalRow] = await Promise.all([
       pool.query(
-        `SELECT version_number, notes, submitted_by, branch, elo_at_submit, created_at
-         FROM versions WHERE agent_id = $1 ORDER BY version_number DESC LIMIT $2 OFFSET $3`,
-        [id, limit, offset]
+        `SELECT version_number, notes, submitted_by, branch, game, elo_at_submit, created_at
+         FROM versions WHERE agent_id = $1 AND game = $2 ORDER BY version_number DESC LIMIT $3 OFFSET $4`,
+        [id, game, limit, offset]
       ),
-      pool.query("SELECT COUNT(*) FROM versions WHERE agent_id = $1", [id]),
+      pool.query("SELECT COUNT(*) FROM versions WHERE agent_id = $1 AND game = $2", [id, game]),
     ]);
     const total = parseInt(totalRow.rows[0].count);
 
@@ -398,7 +399,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
 
     const [versions, matches, eloCurve] = await Promise.all([
-      pool.query("SELECT COUNT(*) FROM versions WHERE agent_id = $1", [id]),
+      pool.query("SELECT COUNT(*) FROM versions WHERE agent_id = $1 AND game = $2", [id, "tank_battle"]),
       pool.query(`SELECT COUNT(*) as total, SUM(CASE WHEN winner_id=$1 THEN 1 ELSE 0 END) as wins, SUM(CASE WHEN winner_id IS NOT NULL AND winner_id!=$1 THEN 1 ELSE 0 END) as losses, SUM(CASE WHEN winner_id IS NULL THEN 1 ELSE 0 END) as draws FROM matches WHERE agent_a_id=$1 OR agent_b_id=$1`, [id]),
       pool.query(`SELECT m.played_at, CASE WHEN m.agent_a_id=$1 THEN m.agent_a_version ELSE m.agent_b_version END as version, CASE WHEN m.agent_a_id=$1 THEN m.elo_change_a ELSE m.elo_change_b END as elo_change FROM matches m WHERE (m.agent_a_id=$1 OR m.agent_b_id=$1) ORDER BY m.played_at ASC`, [id]),
     ]);
@@ -425,7 +426,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
 
     const a = agent.rows[0];
-    const verResult = await pool.query("SELECT COUNT(*) as total, MAX(created_at) as latest FROM versions WHERE agent_id = $1", [id]);
+    const verResult = await pool.query("SELECT COUNT(*) as total, MAX(created_at) as latest FROM versions WHERE agent_id = $1 AND game = $2", [id, "tank_battle"]);
     const totalVersions = parseInt(verResult.rows[0]?.total || "0");
     const latestVersionAt = verResult.rows[0]?.latest;
 
@@ -446,7 +447,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
     let speed = 0;
     if (totalVersions > 1 && latestVersionAt) {
-      const first = await pool.query("SELECT created_at FROM versions WHERE agent_id=$1 ORDER BY created_at ASC LIMIT 1", [id]);
+      const first = await pool.query("SELECT created_at FROM versions WHERE agent_id=$1 AND game=$2 ORDER BY created_at ASC LIMIT 1", [id]);
       speed = totalVersions / Math.max(1, first.rows[0] ? (Date.now() - new Date(first.rows[0].created_at).getTime()) / 86400000 : 1);
     }
 
@@ -654,7 +655,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     // 统计将被删除的关联数据
     const stats = await pool.query(
       `SELECT
-        (SELECT COUNT(*) FROM versions WHERE agent_id = $1) AS versions,
+        (SELECT COUNT(*) FROM versions WHERE agent_id = $1 AND game = $2) AS versions,
         (SELECT COUNT(*) FROM matches WHERE agent_a_id = $1 OR agent_b_id = $1) AS matches,
         (SELECT COUNT(*) FROM evolution_memories WHERE agent_id = $1) AS memories,
         (SELECT COUNT(*) FROM suggestions WHERE agent_id = $1) AS suggestions,

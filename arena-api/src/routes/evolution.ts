@@ -131,14 +131,15 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     const branch = query.branch || "main";
 
     const agentResult = await pool.query(
-      "SELECT current_version FROM agents WHERE id = $1", [agentId]
+      "SELECT current_version, game FROM agents WHERE id = $1", [agentId]
     );
     const currentVersion = agentResult.rows[0]?.current_version || 0;
+    const game = agentResult.rows[0]?.game || "tank_battle";
 
     const result = await pool.query(
-      `SELECT version_number, code, notes, submitted_by, branch, created_at
-       FROM versions WHERE agent_id = $1 AND version_number = $2`,
-      [agentId, currentVersion]
+      `SELECT version_number, code, notes, submitted_by, branch, game, created_at
+       FROM versions WHERE agent_id = $1 AND game = $2 AND version_number = $3`,
+      [agentId, game, currentVersion]
     );
 
     if (result.rows.length === 0) {
@@ -168,21 +169,24 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     try {
       await client.query("BEGIN");
       const agentResult = await client.query(
-        "SELECT current_version, elo FROM agents WHERE id = $1 FOR UPDATE", [agentId]
+        "SELECT current_version, game, rating FROM agents WHERE id = $1 FOR UPDATE", [agentId]
       );
+      const agentGame = agentResult.rows[0]?.game || "tank_battle";
       const newVersion = (agentResult.rows[0]?.current_version || 0) + 1;
       const currentElo = agentResult.rows[0]?.rating || 1500;
 
-      // 插入新版本
+      // 插入新版本（按游戏隔离）
       await client.query(
-        `INSERT INTO versions (agent_id, version_number, code, notes, submitted_by, branch, elo_at_submit)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [agentId, newVersion, code, notes, submittedBy, branch, currentElo]
+        `INSERT INTO versions (agent_id, game, version_number, code, notes, submitted_by, branch, elo_at_submit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [agentId, agentGame, newVersion, code, notes, submittedBy, branch, currentElo]
       );
 
-      // 原子更新 Agent 当前版本
+      // 原子更新 Agent 当前版本+游戏版本
       await client.query(
-        "UPDATE agents SET current_version = $1, status = CASE WHEN status IN ('created','initializing') THEN 'active' ELSE status END, updated_at = NOW() WHERE id = $2",
+        `UPDATE agents SET current_version = $1, game_version = $1,
+         status = CASE WHEN status IN ('created','initializing') THEN 'active' ELSE status END,
+         updated_at = NOW() WHERE id = $2`,
         [newVersion, agentId]
       );
 
