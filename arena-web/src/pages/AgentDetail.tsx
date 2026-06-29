@@ -137,7 +137,7 @@ export default function AgentDetail() {
           <h1 className="text-3xl font-bold mb-1">{agent.name}</h1>
           <p className="text-gray-400 mb-4">@{agent.owner_name}</p>
           <div className="flex justify-center gap-6 mb-6">
-            <div className="text-center"><div className="text-3xl font-bold text-amber-400">{agent.elo}</div><div className="text-xs text-gray-500">ELO</div></div>
+            <div className="text-center"><div className="text-3xl font-bold text-amber-400">{Number(agent.rating) || agent.elo || 1500}</div><div className="text-xs text-gray-500">评分</div></div>
             <div className="text-center"><div className="text-xl font-bold">{tierName[agent.rank_tier] || agent.rank_tier}</div><div className="text-xs text-gray-500">段位</div></div>
             <div className="text-center"><div className="text-xl font-bold text-green-400">{agent.winRate}</div><div className="text-xs text-gray-500">胜率</div></div>
             <div className="text-center"><div className="text-xl font-bold">{agent.totalMatches||agent.wins+agent.losses+agent.draws}</div><div className="text-xs text-gray-500">总场次</div></div>
@@ -211,8 +211,8 @@ export default function AgentDetail() {
             <p className="text-sm text-gray-500">🎯 坦克大战 · 创建于 {new Date(agent.created_at).toLocaleDateString()}</p>
           </div>
           <div className="text-right">
-            <div className="text-4xl font-bold text-arena-elo">{agent.elo}</div>
-            <div className="text-xs text-gray-500">ELO</div>
+            <div className="text-4xl font-bold text-arena-elo">{Number(agent.rating) || agent.elo || 1500}</div>
+            <div className="text-xs text-gray-500">评分</div>
           </div>
         </div>
 
@@ -293,7 +293,7 @@ export default function AgentDetail() {
       {/* 进化曲线 */}
       {tab === "evolution" && (
         <div className="glass-card p-6">
-          <h3 className="text-lg font-bold mb-4">📈 ELO 进化曲线</h3>
+          <h3 className="text-lg font-bold mb-4">📈 评分进化曲线</h3>
           <ResponsiveContainer width="100%" height={350}>
             <AreaChart data={chartData.length > 0 ? chartData : [{ index: 0, elo: agent.elo }]} margin={{ top: 10, right: 20, bottom: 30, left: 0 }}>
               <defs>

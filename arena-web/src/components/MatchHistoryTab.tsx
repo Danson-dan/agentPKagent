@@ -13,10 +13,12 @@ const GAME_TABS = [
   { key: "tank_battle", label: "坦克大战", icon: "🎯" },
   { key: "gomoku", label: "五子棋", icon: "♟️" },
   { key: "bomberman", label: "炸弹人", icon: "💣" },
+  { key: "chess", label: "国际象棋", icon: "♚" },
+  { key: "go", label: "围棋", icon: "⚫" },
   { key: "pve", label: "PVE地牢", icon: "🏰" },
 ];
-const GAME_ICON: Record<string, string> = { tank_battle: "🎯", gomoku: "♟️", bomberman: "💣", pve: "🏰" };
-const GAME_LABEL: Record<string, string> = { tank_battle: "坦克大战", gomoku: "五子棋", bomberman: "炸弹人", pve: "PVE地牢" };
+const GAME_ICON: Record<string, string> = { tank_battle: "🎯", gomoku: "♟️", bomberman: "💣", chess: "♚", go: "⚫", pve: "🏰" };
+const GAME_LABEL: Record<string, string> = { tank_battle: "坦克大战", gomoku: "五子棋", bomberman: "炸弹人", chess: "国际象棋", go: "围棋", pve: "PVE地牢" };
 const PVE_STATUS: Record<string, { label: string; color: string }> = {
   died: { label: "💀 阵亡", color: "text-red-400" },
   retreated: { label: "🏃 撤退", color: "text-yellow-400" },
@@ -112,30 +114,32 @@ export default function MatchHistoryTab({ agentId }: { agentId: string }) {
         </> ) : (
         /* ========== PVP 列表 ========== */
         <>
-        <div className="grid grid-cols-[1fr_55px_80px_70px_70px_70px_70px] gap-2 px-4 py-2.5 text-xs text-gray-500 border-b border-arena-border font-medium">
+        <div className="grid grid-cols-[1fr_90px_48px_75px_48px_48px_48px_48px] gap-2 px-3 py-2 text-xs text-gray-500 border-b border-arena-border font-medium">
           <span>时间</span>
           <span className="text-center">游戏</span>
           <span className="text-center">方向</span>
           <span className="text-center">对手</span>
           <span className="text-center">结果</span>
-          <span className="text-center">ELO</span>
-          <span className="text-center">操作</span>
+          <span className="text-center">评分</span>
+          <span className="text-center">时长</span>
+          <span className="text-center">回放</span>
         </div>
         {matches.map((m: any) => (
-          <div key={m.id} className="grid grid-cols-[1fr_55px_80px_70px_70px_70px_70px] gap-2 px-4 py-2.5 hover:bg-white/5 items-center text-sm">
-            <span className="text-gray-400 text-[11px] truncate">{new Date(m.played_at).toLocaleString()}</span>
-            <span className="text-center text-sm" title={GAME_LABEL[m.game] || m.game}>{GAME_ICON[m.game] || "🎮"}</span>
-            <span className="text-center text-[11px]">{m.mySide === "A" ? <span className="text-amber-400">⚔️ 挑战</span> : <span className="text-blue-400">🛡️ 应战</span>}</span>
-            <span className="text-center text-gray-300 text-[11px] truncate">{m.mySide === "A" ? m.agent_b_name : m.agent_a_name || "—"}</span>
-            <span className={`text-center font-bold text-xs ${m.result === "win" ? "text-green-400" : m.result === "loss" ? "text-red-400" : "text-gray-400"}`}>
-              {m.result === "win" ? "🏆 胜" : m.result === "loss" ? "💀 负" : "🤝 平"}
+          <div key={m.id} className="grid grid-cols-[1fr_90px_48px_75px_48px_48px_48px_48px] gap-2 px-3 py-2 hover:bg-white/5 items-center text-sm">
+            <span className="text-gray-400 text-[10px] truncate">{new Date(m.played_at).toLocaleString()}</span>
+            <span className="text-center text-[11px] text-gray-300">{GAME_ICON[m.game] || "🎮"} {GAME_LABEL[m.game] || m.game}</span>
+            <span className="text-center text-[10px]">{m.mySide === "A" ? <span className="text-amber-400">⚔️</span> : <span className="text-blue-400">🛡️</span>}</span>
+            <span className="text-center text-gray-300 text-[10px] truncate">{m.mySide === "A" ? m.agent_b_name : m.agent_a_name || "—"}</span>
+            <span className={`text-center font-bold text-[10px] ${m.result === "win" ? "text-green-400" : m.result === "loss" ? "text-red-400" : "text-gray-400"}`}>
+              {m.result === "win" ? "🏆胜" : m.result === "loss" ? "💀负" : "🤝平"}
             </span>
-            <span className={`text-center font-mono text-[11px] ${(m.eloChange||0)>0?"text-green-400":"text-red-400"}`}>
+            <span className={`text-center font-mono text-[10px] ${(m.eloChange||0)>0?"text-green-400":"text-red-400"}`}>
               {(m.eloChange||0)>0?"+":""}{m.eloChange||0}
             </span>
+            <span className="text-center text-[10px] text-gray-500">{m.duration_frames ? Math.round(m.duration_frames/6) + "s" : "—"}</span>
             <div className="text-center">
-              <a href={`/app/replay?id=${m.id}`} className="inline-flex items-center gap-1 text-[11px] text-indigo-400 hover:text-indigo-300 border border-indigo-800 rounded px-2 py-1">
-                <Play className="w-3 h-3"/> 回放
+              <a href={`/app/replay?id=${m.id}`} className="inline-flex items-center gap-0.5 text-[10px] text-indigo-400 hover:text-indigo-300 border border-indigo-800 rounded px-1.5 py-0.5">
+                <Play className="w-2.5 h-2.5"/>回放
               </a>
             </div>
           </div>

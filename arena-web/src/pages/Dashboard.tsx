@@ -12,10 +12,14 @@ import { showToast } from "../components/Toast";
 import { Swords, TrendingUp, Zap, Code, ArrowRight } from "lucide-react";
 
 const RANK_COLORS: Record<string, string> = {
+  "化神期": "text-purple-400", "元婴期": "text-indigo-400", "金丹期": "text-yellow-400",
+  "筑基期": "text-green-400", "练气期": "text-gray-300", "凡人": "text-gray-500",
   king: "rank-king", diamond: "rank-diamond", platinum: "rank-platinum",
   gold: "rank-gold", silver: "rank-silver", bronze: "rank-bronze",
 };
 const RANK_NAME: Record<string, string> = {
+  "化神期": "🧘 化神期", "元婴期": "🔮 元婴期", "金丹期": "⚜️ 金丹期",
+  "筑基期": "🏗️ 筑基期", "练气期": "🌱 练气期", "凡人": "👤 凡人",
   king: "👑 王者", diamond: "💎 钻石", platinum: "🥇 铂金",
   gold: "🥈 黄金", silver: "🥉 白银", bronze: "🗿 青铜",
 };
@@ -59,8 +63,8 @@ function AgentCard({ agent, onDelete }: { agent: any; onDelete: () => void }) {
 
         <div className="grid grid-cols-3 gap-3 mb-3">
           <div className="text-center">
-            <div className="text-2xl font-bold text-arena-elo">{agent.elo}</div>
-            <div className="text-xs text-gray-500">ELO</div>
+            <div className="text-2xl font-bold text-amber-400">{Number(agent.rating) || agent.elo || 1500}</div>
+            <div className="text-xs text-gray-500">{RANK_NAME[agent.rank_tier] || agent.rank_tier || "评分"}</div>
           </div>
           <div className="text-center">
             <div className="text-2xl font-bold text-gray-200">{winRate}%</div>
