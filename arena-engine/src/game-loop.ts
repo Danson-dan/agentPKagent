@@ -373,8 +373,10 @@ export class TankBattleMatch {
       hp: tank.hp,
       maxHp: tank.maxHp,
 
-      // 🔥 注入动作方法 — 所有方法将动作推入队列
+      // 🔥 注入动作方法 — go自动避陷阱
       go: (steps?: number) => {
+        const next = nextPosition(tank.position, tank.direction);
+        if (isTrapTile(this.map, next)) return; // 智能避陷阱
         tank.actionQueue.push({ type: "go", params: [steps ?? 1] });
       },
       turn: (dir: "left" | "right" | "up" | "down") => {
