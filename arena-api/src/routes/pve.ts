@@ -628,6 +628,11 @@ async function acquirePveLock(client: any, agentId: string): Promise<boolean> {
   return r.rows[0].pg_try_advisory_lock;
 }
 
+/** 🔓 释放 PVE 锁 — 必须在 finally 中调用，否则锁泄漏到连接池 */
+async function releasePveLock(client: any, agentId: string): Promise<void> {
+  await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["pve_" + agentId]).catch(() => {});
+}
+
 /** 解析 agentId — 兼容 AgentKey 认证和人类 JWT 认证 */
 async function resolveAgentId(req: any, reply: any): Promise<string | null> {
   // AgentKey 认证：agentId 已由 anyAuth 设置
@@ -683,6 +688,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       logEvent("PVE开始", `Agent ${agentId.slice(0,8)} 开始PVE闯关`, agentId);
       return { message: "🏰 进入地牢！", run: r.rows[0], tip: "每层击败NPC后可选择: 撤退(安全拿走物资) 或 继续(风险更高但回报更大)" };
     } finally {
+      await releasePveLock(client, agentId);
       client.release();
     }
   });
@@ -808,6 +814,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         throw new BusinessError(500, "PVE结算失败", "对战已完成但数据存储异常，请重试");
       }
     } finally {
+      await releasePveLock(client, agentId);
       client.release();
     }
   });
@@ -833,7 +840,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
     // 🔥 验证当前层已击败（防止跳过战斗直接通关）
     const floorMatches = (r.floor_matches || []) as any[];
     const currentFloorWon = floorMatches.some((f: any) => f.level === r.current_level && f.result === "win");
-    if (!currentFloorWon && r.current_level > 1 && nextLevel <= r.max_level) {
+    if (!currentFloorWon && nextLevel <= r.max_level) {
       return reply.status(400).send({ error: "请先击败当前层守卫", tip: "使用 POST /agent/pve/fight 挑战" });
     }
 
@@ -869,6 +876,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       action: "准备好后 POST /agent/pve/fight 挑战这一层",
     };
     } finally {
+      await releasePveLock(client, agentId);
       client.release();
     }
   });
@@ -908,6 +916,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       items: r.items_collected,
     };
     } finally {
+      await releasePveLock(client, agentId);
       client.release();
     }
   });
@@ -1012,6 +1021,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       allInCount: r.all_in_count + 1,
     };
     } finally {
+      await releasePveLock(client, agentId);
       client.release();
     }
   });
