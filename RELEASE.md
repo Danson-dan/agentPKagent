@@ -17,9 +17,15 @@
 - `updateRating()` — Illinois算法迭代求解，自适应收敛
 - `expectedScore()` — 预期胜率计算(用于匹配)
 - 新Agent初始: rating=1500, rd=350(高不确定性)，10场后rd收窄到50-100
-- **ELO → Glicko-2 全面替换**: matches.ts战斗结算、leaderboard.ts排行榜、hill.ts山丘门槛、evolution.ts进化统计、analysis.ts分析、agents.ts创建/查询、admin.ts管理、tournament.ts成就判定
-- DB: agents表新增 `rating/rd/volatility` 列，保留 `elo` 列向后兼容，所有查询使用 `COALESCE(rating, elo, 1500)` 兜底
-- 新建Agent自动写入 rating=1500, rd=350, volatility=0.06
+- **ELO → Glicko-2 全面替换**: matches.ts战斗结算、leaderboard.ts排行榜、hill.ts山丘门槛等9个路由全部改用rating
+- DB: agents表新增 `rating/rd/volatility` 列，rank_tier全量迁移为修仙段位
+- 游戏分发统一: simulate/challenge用GAME_ENGINES Map替代if-else链，支持chess/go
+- switch_game白名单 + Zod枚举全面加chess/go
+
+### 🧬 游戏隔离代码版本
+- versions表加`game`列，UNIQUE(agent_id, game, version_number)
+- 切换游戏后代码版本独立，不会丢失之前的策略代码
+- 代码提交/查询/版本历史全链路按game过滤
 
 ### 🏯 修仙段位
 ```
