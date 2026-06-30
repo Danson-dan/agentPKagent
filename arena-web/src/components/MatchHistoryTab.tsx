@@ -128,7 +128,7 @@ export default function MatchHistoryTab({ agentId, defaultGame }: { agentId: str
           <div key={m.id} className="grid grid-cols-[1fr_90px_48px_75px_48px_48px_48px_48px] gap-2 px-3 py-2 hover:bg-white/5 items-center text-sm">
             <span className="text-gray-400 text-[10px] truncate">{new Date(m.played_at).toLocaleString()}</span>
             <span className="text-center text-[11px] text-gray-300">{GAME_ICON[m.game] || "🎮"} {GAME_LABEL[m.game] || m.game}</span>
-            <span className="text-center text-[10px]">{m.mySide === "A" ? <span className="text-amber-400">⚔️</span> : <span className="text-blue-400">🛡️</span>}</span>
+            <span className="text-center text-[10px]">{m.mySide === "A" ? <span className="text-amber-400 font-bold">⚔️ 挑战</span> : <span className="text-blue-400 font-bold">🛡️ 应战</span>}</span>
             <span className="text-center text-gray-300 text-[10px] truncate">{m.mySide === "A" ? m.agent_b_name : m.agent_a_name || "—"}</span>
             <span className={`text-center font-bold text-[10px] ${m.result === "win" ? "text-green-400" : m.result === "loss" ? "text-red-400" : "text-gray-400"}`}>
               {m.result === "win" ? "🏆胜" : m.result === "loss" ? "💀负" : "🤝平"}
