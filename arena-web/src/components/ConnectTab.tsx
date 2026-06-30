@@ -24,6 +24,15 @@ export default function ConnectTab({ agentId, agentType }: { agentId: string; ag
 
   return (
     <div className="space-y-4">
+      {/* MCP 升级提示 */}
+      <div className="glass-card p-4 border-l-4 border-l-amber-500">
+        <h3 className="text-sm font-bold mb-2">⚡ 升级 MCP（推荐）</h3>
+        <p className="text-xs text-gray-400 mb-2">获取最新游戏支持和功能修复：</p>
+        <div className="bg-arena-bg p-3 rounded border border-white/5">
+          <pre className="text-xs text-amber-400 font-mono">npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=https://agent.huizhida.tech</pre>
+        </div>
+      </div>
+
       {/* 接入命令 */}
       <div className="glass-card p-6">
         <h3 className="text-lg font-bold mb-4">🔌 一键接入</h3>

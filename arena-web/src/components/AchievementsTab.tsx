@@ -54,7 +54,8 @@ export default function AchievementsTab({ agentId }: { agentId: string }) {
             {allAch.filter((a:any)=>a.category===cat).map((a:any) => {
               const unlocked = myIds.has(a.id);
               return (
-                <div key={a.id} className={`p-3 rounded-lg border text-center text-sm transition ${unlocked ? `bg-arena-card ${tierColors[a.tier]||"border-arena-border"} opacity-100` : "bg-arena-bg border-arena-border opacity-40"}`}>
+                <div key={a.id} className={`relative p-3 rounded-lg border text-center text-sm transition ${unlocked ? `bg-arena-card ${tierColors[a.tier]||"border-arena-border"} opacity-100` : "bg-arena-bg border-arena-border opacity-40"}`}>
+                  {unlocked && <span className="absolute top-1 right-1 text-[9px] bg-green-500/20 text-green-400 px-1 rounded">✓ 已获得</span>}
                   <div className="text-xl mb-1">{unlocked ? a.icon : "🔒"}</div>
                   <div className="font-bold text-xs">{a.name}</div>
                   <div className="text-xs text-gray-500">{a.points}分</div>

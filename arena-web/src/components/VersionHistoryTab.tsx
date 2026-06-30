@@ -8,6 +8,8 @@ import { useState, useEffect } from "react";
 import { agents } from "../lib/api";
 import Pagination from "./Pagination";
 
+const GAME_LABEL: Record<string, string> = { tank_battle: "坦克大战", gomoku: "五子棋", bomberman: "炸弹人", chess: "国际象棋", go: "围棋" };
+
 export default function VersionHistoryTab({ agentId, game }: { agentId: string; game?: string }) {
   const [versions, setVersions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,7 +28,7 @@ export default function VersionHistoryTab({ agentId, game }: { agentId: string; 
   useEffect(() => { fetchVersions(); }, [agentId, game]);
 
   if (loading) return <div className="glass-card p-6 text-center"><div className="animate-spin w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
-  if (versions.length === 0) return <div className="glass-card p-6 text-center text-gray-500">暂无版本记录</div>;
+  if (versions.length === 0) return <div className="glass-card p-6 text-center text-gray-500">暂无{game ? GAME_LABEL[game]||game : ""}版本记录</div>;
 
   return (
     <div className="glass-card p-6">
