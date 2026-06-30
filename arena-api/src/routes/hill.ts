@@ -47,7 +47,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
     if (!currentKing.rows[0]) {
       // 王座空缺 → 挑战者自动加冕
       kingAgentId = challengerId;
-      prizePool = 5; // 初始奖池
+      prizePool = 10; // 初始奖池
       await pool.query(
         `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, $2)`, [challengerId, prizePool]
       );
@@ -98,21 +98,22 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
       );
 
       if (replay.result.winner === challengerId) {
-        // 挑战者获胜 → 成为新王，获得奖池
+        // 🔥 挑战者获胜 → 成为新王，获得奖池40%（彩票机制，奖池滚雪球）
+        const winnerShare = Math.floor(prizePool * 0.4);
+        const carryover = prizePool - winnerShare;
         await client.query("UPDATE hill_records SET dethroned_at=NOW() WHERE id=$1", [king.id]);
         await client.query(
           `INSERT INTO hill_records (king_agent_id, challenger_agent_id, match_id, prize_pool)
-           VALUES ($1, $2, $3, 5)`, [challengerId, kingAgentId, matchId]
+           VALUES ($1, $2, $3, $4)`, [challengerId, kingAgentId, matchId, carryover]
         );
-        // 原子 ELO 变更
-        await client.query("UPDATE agents SET elo=GREATEST(elo+$1,0) WHERE id=$2", [prizePool, challengerId]);
-        await client.query("UPDATE agents SET elo=GREATEST(elo-$1,0) WHERE id=$2", [prizePool, kingAgentId]);
+        // 赢家得40%奖池，旧王不扣ELO（奖池来自门票累积）
+        await client.query("UPDATE agents SET elo=GREATEST(elo+$1,0) WHERE id=$2", [winnerShare, challengerId]);
         await checkHillAchievements(client, challengerId, "king");
         await client.query("COMMIT");
-        logEvent("hill_dethrone", `${c.name} 击败 ${king.name} 加冕新王`, challengerId);
+        logEvent("hill_dethrone", `${c.name} 击败 ${king.name} 加冕新王 (奖池${prizePool}→得${winnerShare}→留${carryover})`, challengerId);
         return {
           message: `🔥 ${c.name} 击败 ${king.name}，加冕为新山丘之王！`,
-          newKing: c.name, prizeEarned: prizePool, defenses: king.defenses,
+          newKing: c.name, prizeEarned: winnerShare, prizePool: carryover, defenses: king.defenses,
         };
       } else if (replay.result.winner === kingAgentId) {
         // 🔥 王者守住 → 获得 ELO 奖励 + 门票收入 + 记录挑战者和回放
@@ -132,7 +133,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
       }
 
       await client.query("COMMIT");
-      return { message: "平局，王座不变，门票退还", king: king.name, prizePool: king.prize_pool };
+      return { message: "🤝 平局！王座不变，门票已注入奖池", king: king.name, prizePool };
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;
