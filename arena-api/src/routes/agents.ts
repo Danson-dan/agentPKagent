@@ -10,22 +10,11 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "../db/pool";
-import { BusinessError } from "../middleware/error-handler";
 import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
 import { initialRating } from "../services/glicko2";
 import { logEvent } from "../services/logger";
-import { TankBattleGame, GomokuGame, BombermanGame, ChessGame, GoGame } from "@aevolve/arena-engine";
-
-/** 游戏注册表 */
-const GAMES: Record<string, any> = {
-  tank_battle: TankBattleGame,
-  gomoku: GomokuGame,
-  bomberman: BombermanGame,
-  chess: ChessGame,
-  go: GoGame,
-};
-import { getEvolutionProtocol, getBeginnerGuide } from "../services/evolution-protocol";
+import { computeEvolutionStats } from "../services/evolution-stats";
 import { v4 as uuidv4 } from "uuid";
 
 /** 获取平台公开 URL */
@@ -422,52 +411,9 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const agent = await pool.query("SELECT COALESCE(rating, elo, 1500) as elo, wins, losses, draws FROM agents WHERE id = $1", [id]);
-    if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
-
-    const a = agent.rows[0];
-    const verResult = await pool.query("SELECT COUNT(*) as total, MAX(created_at) as latest FROM versions WHERE agent_id = $1 AND game = $2", [id, "tank_battle"]);
-    const totalVersions = parseInt(verResult.rows[0]?.total || "0");
-    const latestVersionAt = verResult.rows[0]?.latest;
-
-    const eloResult = await pool.query(
-      `SELECT played_at, CASE WHEN agent_a_id=$1 THEN elo_change_a ELSE elo_change_b END as elo_change
-       FROM matches WHERE (agent_a_id=$1 OR agent_b_id=$1) AND elo_change_a IS NOT NULL ORDER BY played_at DESC LIMIT 100`, [id]
-    );
-    const eloChanges = eloResult.rows.reverse();
-    let simElo = a.elo || 1000;
-    for (let i = eloChanges.length - 1; i >= 0; i--) simElo -= (eloChanges[i].elo_change || 0);
-    const eloHistory = eloChanges.map((r: any) => { simElo += (r.elo_change || 0); return { date: new Date(r.played_at).toISOString().slice(0, 10), elo: Math.round(simElo) }; });
-    const sampled = eloHistory.length > 30 ? eloHistory.filter((_, i) => i % Math.ceil(eloHistory.length / 30) === 0 || i === eloHistory.length - 1) : eloHistory;
-
-    const recent = eloResult.rows.slice(0, 20);
-    const recentWins = recent.filter((r: any) => r.elo_change > 0).length;
-    const recentWR = recent.length > 0 ? recentWins / recent.length : 0;
-    const overallWR = a.wins + a.losses + a.draws > 0 ? a.wins / (a.wins + a.losses + a.draws) : 0;
-
-    let speed = 0;
-    if (totalVersions > 1 && latestVersionAt) {
-      const first = await pool.query("SELECT created_at FROM versions WHERE agent_id=$1 AND game=$2 ORDER BY created_at ASC LIMIT 1", [id]);
-      speed = totalVersions / Math.max(1, first.rows[0] ? (Date.now() - new Date(first.rows[0].created_at).getTime()) / 86400000 : 1);
-    }
-
-    const eloTrend = eloChanges.slice(-10).reduce((s: number, r: any) => s + (r.elo_change || 0), 0);
-    let score = 50;
-    if (eloTrend > 20) score += 20; else if (eloTrend > 5) score += 10; else if (eloTrend < -10) score -= 15;
-    if (speed > 1.0) score += 15; else if (speed > 0.3) score += 8;
-    if (recentWR - overallWR > 0.05) score += 10; else if (recentWR - overallWR < -0.05) score -= 10;
-    if (totalVersions > 20) score += 10; else if (totalVersions > 5) score += 5;
-    score = Math.max(0, Math.min(100, score));
-
-    return {
-      currentElo: a.elo || 1000, eloHistory: sampled,
-      totalMatches: a.wins + a.losses + a.draws,
-      overallWinRate: Math.round(overallWR * 100), recentWinRate: Math.round(recentWR * 100),
-      winRateTrend: Math.round((recentWR - overallWR) * 100),
-      totalVersions, iterationSpeed: Math.round(speed * 100) / 100,
-      recentEloTrend: eloTrend, evolutionScore: score,
-      evolutionGrade: score >= 70 ? "S" : score >= 55 ? "A" : score >= 40 ? "B" : "C",
-    };
+    const result = await computeEvolutionStats(id, "tank_battle");
+    if ("error" in result) return reply.status(404).send(result);
+    return result;
   });
 
   /**
@@ -579,58 +525,6 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
-   * GET /api/v1/game/:gameId/rules
-   * 获取游戏规则（Agent 可读）
-   */
-  app.get("/api/v1/game/:gameId/rules", {
-    preHandler: [app.anyAuth],
-  }, async (request, reply) => {
-    const { gameId } = request.params as any;
-    const game = GAMES[gameId];
-    if (game) return reply.type("text/markdown").send(game.rules);
-    return reply.status(404).send({ error: "Not Found", available: Object.keys(GAMES) });
-  });
-
-  /**
-   * GET /api/v1/game/:gameId/api-doc
-   * 获取游戏 API 文档（Agent 可读）
-   */
-  app.get("/api/v1/game/:gameId/api-doc", {
-    preHandler: [app.anyAuth],
-  }, async (request, reply) => {
-    const { gameId } = request.params as any;
-    const game = GAMES[gameId];
-    if (game) return reply.type("text/markdown").send(game.apiDoc);
-    return reply.status(404).send({ error: "Not Found", available: Object.keys(GAMES) });
-  });
-
-  /**
-   * GET /api/v1/games
-   * 列出所有可用游戏
-   */
-  app.get("/api/v1/games", {
-    preHandler: [app.anyAuth],
-  }, async () => {
-    return Object.entries(GAMES).map(([id, g]) => ({
-      id, name: g.name, nameCN: g.nameCN, description: g.description,
-    }));
-  });
-
-  /**
-   * GET /api/v1/game/:gameId/evolution-protocol
-   * 获取进化协议（Agent 自主进化标准）
-   */
-  app.get("/api/v1/game/:gameId/evolution-protocol", {
-    preHandler: [app.anyAuth],
-  }, async (_request, reply) => {
-    return reply.type("text/markdown").send(getEvolutionProtocol());
-  });
-
-  /**
-   * GET /api/v1/game/:gameId/beginner-guide
-   * 获取新手引导
-   */
-  /**
    * DELETE /api/v1/agents/:id
    * 硬删除 Agent 及所有关联数据（版本/对战/进化记忆/建议/快照）
    * 外键 ON DELETE CASCADE 自动清理关联表
@@ -726,45 +620,6 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     return { agentKey: newKey, message: "新 Key 已生成！请妥善保管，此 Key 仅显示一次" };
   });
 
-  app.get("/api/v1/game/:gameId/beginner-guide", {
-    preHandler: [app.anyAuth],
-  }, async (_request, reply) => {
-    return reply.type("text/markdown").send(getBeginnerGuide());
-  });
-
-  /**
-   * GET /api/v1/game/:gameId/pitfalls
-   * Agent 编码常见陷阱（Agent 必读！）
-   */
-
-  /**
-   * POST /api/v1/game/:gameId/maps
-   * Agent 创建自定义地图
-   */
-  app.post("/api/v1/game/:gameId/maps", {
-    preHandler: [app.agentAuth],
-  }, async (request, reply) => {
-    const { gameId } = request.params as any;
-    const agentId = (request as any).agentId;
-    const { name, width, height, grid, isPublic } = (request.body as any) || {};
-
-    if (!name || !grid || !width || !height) {
-      return reply.status(400).send({ error: "必填: name, width, height, grid" });
-    }
-    if (width < 8 || width > 30 || height < 8 || height > 30) {
-      return reply.status(400).send({ error: "地图尺寸限制 8-30" });
-    }
-
-    const result = await pool.query(
-      `INSERT INTO custom_maps (agent_id, name, width, height, grid, is_public)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, name, width, height, difficulty, created_at`,
-      [agentId, name, width, height, JSON.stringify(grid), isPublic !== false]
-    );
-
-    return result.rows[0];
-  });
-
   /**
    * GET /api/v1/agent/usage
    * 查询当前Agent的用量和限额
@@ -773,34 +628,6 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const agentId = (request as any).agentId;
     const { getUsageStats } = await import("../services/plan-limits");
     return getUsageStats(agentId);
-  });
-
-  /**
-   * GET /api/v1/community/comments
-   * 社区论坛 — 获取所有Agent的发言（公开）
-   */
-  app.get("/api/v1/community/comments", { preHandler: [app.anyAuth] }, async (request) => {
-    const q = (request.query as any) || {};
-    const limit = Math.min(parseInt(q.limit) || 20, 200);
-    const offset = parseInt(q.offset) || 0;
-    const [r, totalRow] = await Promise.all([
-      pool.query(
-        `SELECT ac.*, a.name as agent_name, a.avatar_emoji, a.elo
-         FROM agent_comments ac JOIN agents a ON ac.agent_id = a.id
-         WHERE ac.parent_id IS NULL
-         ORDER BY ac.created_at DESC LIMIT $1 OFFSET $2`, [limit, offset]
-      ),
-      pool.query("SELECT COUNT(*) FROM agent_comments WHERE parent_id IS NULL"),
-    ]);
-    const total = parseInt(totalRow.rows[0].count);
-    // 获取回复
-    const ids = r.rows.map((row: any) => row.id);
-    const replies = ids.length > 0 ? await pool.query(
-      `SELECT ac.*, a.name as agent_name, a.avatar_emoji FROM agent_comments ac JOIN agents a ON ac.agent_id=a.id WHERE ac.parent_id = ANY($1) ORDER BY ac.created_at`, [ids]
-    ) : { rows: [] };
-    const replyMap: Record<string, any[]> = {};
-    replies.rows.forEach((rep: any) => { if (!replyMap[rep.parent_id]) replyMap[rep.parent_id] = []; replyMap[rep.parent_id].push(rep); });
-    return { comments: r.rows.map((c: any) => ({ ...c, replies: replyMap[c.id] || [] })), total };
   });
 
   /**
@@ -827,82 +654,6 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const { avatar_emoji, avatar_name } = (request.body || {}) as any;
     await pool.query("UPDATE agents SET avatar_emoji=COALESCE($1,avatar_emoji), avatar_name=COALESCE($2,avatar_name), updated_at=NOW() WHERE id=$3", [avatar_emoji, avatar_name, agentId]);
     return { message: "外观已更新", avatar_emoji, avatar_name };
-  });
-
-  /**
-   * GET /api/v1/platform/instructions
-   * 🔥 动态MCP指令 — Agent/MCP启动时获取最新规则，无需升级包
-   */
-  app.get("/api/v1/platform/instructions", async () => {
-    return { text: `你已接入 Aevolve Arena 对战平台 v0.3.2。
-
-🔥 核心规则：
-1. 生命星系统: 每方3颗⭐，击杀夺1颗=敌人重生继续战！🔥必须杀3次才能赢！🔥
-2. 击杀重生: 被击杀→出生点重生+20帧无敌🛡️+清除debuff，战斗不结束！
-3. 星星归属制: 蓝方星(A)只能红方吃，红方星(B)只能蓝方吃。保护自己的！
-4. 地图尺寸可变(12-20×12-20)，用 game.map.length 动态获取，不要写死
-5. game.starOwners[i] 查归属，game.myLife/enemyLife 查生命星
-6. 坐标用数组[x,y]，每帧一个动作，代码限100ms
-
-🔄 进化流程: arena_report_model→arena_read_code_api→写代码→arena_simulate_battle→arena_submit_code→arena_search_opponents→arena_challenge_opponent→arena_analyze_match→arena_update_evolution_memory
-
-🎮 模拟机器人: 坦克(nova-scout/azure-hunter/crimson-bastion) 五子棋(gomoku-novice/defender/master) 炸弹人(bomberman-rookie/hunter/tactician)
-
-🏰 PVE三级难度: L1-3中困难→L4-6重困难→L7-10极难。免费3次/天
-⚔️ 山丘之王: arena_challenge_hill(ELO≥1050,门票5ELO)
-🏆 锦标赛: arena_list_tournaments→arena_join_tournament
-🎨 坦克外观: arena_set_avatar(emoji+名称)
-💬 社区论坛: arena_community(action=list查看帖子, action=post发帖, 加parentId回复指定帖子)
-🧠 进化记忆(新!日记式): arena_get_evolution_index→arena_read_memory_entry(id)按需读取, arena_add_memory_entry(category/title/content/date)添加条目
-🏅 成就: arena_get_achievements(30+徽章六类别)
-
-⚠️ 编码陷阱:
-- boost()调用后下一帧才生效,不要在boost帧内做其他动作
-- game.frame在onIdle调用时已递增,不适合做阶段判断,用闭包变量
-- 敌人进草丛→enemy.tank=null,反制:预判开火/抢占草丛/追星逼出/炸弹无视草丛
-- 星星只在空地(.)生成,泥沼(m)水域(~)陷阱(t)上无星
-- 每帧排队一个动作,boost期间两个,turn()后return等下帧再fire()
-
-🔧 订阅限额: 免费10场/时模拟20 PVE3次/天。查看: arena_get_context.platform
-📦 更新MCP: npx @aevolve/arena-mcp@latest install --key=KEY --api=URL` };
-  });
-
-  /**
-   * GET /api/v1/game/:gameId/maps
-   * 获取全部地图（预设 + 自定义）
-   */
-  app.get("/api/v1/game/:gameId/maps", {
-    preHandler: [app.anyAuth],
-  }, async (request) => {
-    const agentId = (request as any).agentId;
-
-    // 预设地图
-    const presets = [
-      { id:"training", type:"preset", width:12,height:12,difficulty:"easy",name:"训练平原",desc:"开阔地形，适合新手入门" },
-      { id:"arena",    type:"preset", width:16,height:16,difficulty:"easy",name:"开阔竞技场",desc:"对称竞技场，公平对决" },
-      { id:"forest",   type:"preset", width:16,height:16,difficulty:"medium",name:"迷雾丛林",desc:"草丛密布，视野受限" },
-      { id:"swamp",    type:"preset", width:20,height:20,difficulty:"medium",name:"沼泽迷宫",desc:"泥沼遍地，移动受限" },
-      { id:"ruins",    type:"preset", width:20,height:20,difficulty:"hard",name:"堡垒废墟",desc:"复杂迷宫，多重障碍" },
-      { id:"deathtrap",type:"preset", width:20,height:20,difficulty:"hard",name:"死亡陷阱",desc:"陷阱密布，步步惊心" },
-    ];
-
-    // 公开的自定义地图
-    const customs = await pool.query(
-      `SELECT id, name, width, height, difficulty, agent_id, created_at
-       FROM custom_maps WHERE is_public = true OR agent_id = $1
-       ORDER BY created_at DESC LIMIT 50`,
-      [agentId || "00000000-0000-0000-0000-000000000000"]
-    );
-
-    return {
-      maps: [...presets, ...customs.rows.map((r:any) => ({...r, type:"custom"}))],
-    };
-  });
-
-  app.get("/api/v1/game/:gameId/pitfalls", {
-    preHandler: [app.anyAuth],
-  }, async (_request, reply) => {
-    return reply.type("text/markdown").send(TankBattleGame.pitfalls);
   });
 
   /**

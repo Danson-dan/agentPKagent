@@ -12,6 +12,7 @@ import { z } from "zod";
 import { pool } from "../db/pool";
 import { generateWelcome } from "../services/welcome";
 import { getAgentMutations } from "../services/mutation";
+import { computeEvolutionStats } from "../services/evolution-stats";
 
 /** 从分时记忆重建旧版大文本兼容（后台自动调用） */
 async function updateLegacyMemory(agentId: string) {
@@ -519,120 +520,8 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.agentAuth],
   }, async (request) => {
     const agentId = (request as any).agentId;
-
-    // 获取最新版本信息
-    const verResult = await pool.query(
-      "SELECT COUNT(*) as total, MAX(created_at) as latest FROM versions WHERE agent_id = $1",
-      [agentId]
-    );
-    const totalVersions = parseInt(verResult.rows[0]?.total || "0");
-    const latestVersionAt = verResult.rows[0]?.latest;
-
-    // 获取 ELO 历史（从 matches 表）
-    const eloResult = await pool.query(
-      `SELECT played_at,
-              CASE WHEN agent_a_id = $1 THEN elo_change_a ELSE elo_change_b END as elo_change,
-              result_reason
-       FROM matches
-       WHERE (agent_a_id = $1 OR agent_b_id = $1) AND elo_change_a IS NOT NULL
-       ORDER BY played_at DESC LIMIT 100`,
-      [agentId]
-    );
-
-    // 构建 ELO 变化曲线
-    const eloChanges = eloResult.rows.reverse();
-    let currentElo = 0;
-    const eloHistory: { date: string; elo: number }[] = [];
-
-    // 获取初始 ELO
-    const agentResult = await pool.query("SELECT COALESCE(rating, elo, 1500) as elo, wins, losses, draws FROM agents WHERE id = $1", [agentId]);
-    const agent = agentResult.rows[0];
-    if (!agent) return { error: "Not Found", message: "Agent 不存在" };
-
-    // 从初始ELO倒推历史
-    let simulatedElo = agent.rating || 1500;
-    for (let i = eloChanges.length - 1; i >= 0; i--) {
-      simulatedElo -= (eloChanges[i].elo_change || 0);
-    }
-    for (const change of eloChanges) {
-      simulatedElo += (change.elo_change || 0);
-      eloHistory.push({
-        date: new Date(change.played_at).toISOString().slice(0, 10),
-        elo: Math.round(simulatedElo),
-      });
-    }
-
-    // 采样（最多 30 个点）
-    const sampledHistory = eloHistory.length > 30
-      ? eloHistory.filter((_, i) => i % Math.ceil(eloHistory.length / 30) === 0 || i === eloHistory.length - 1)
-      : eloHistory;
-
-    // 计算胜率趋势（最近20场 vs 总体）
-    const recentMatches = eloResult.rows.slice(0, 20);
-    const recentWins = recentMatches.filter((r: any) => r.elo_change > 0).length;
-    const recentWinRate = recentMatches.length > 0 ? recentWins / recentMatches.length : 0;
-    const overallWinRate = agent.wins + agent.losses + agent.draws > 0
-      ? agent.wins / (agent.wins + agent.losses + agent.draws)
-      : 0;
-    const winRateTrend = recentWinRate - overallWinRate;
-
-    // 迭代速度（版本/天）
-    let iterationSpeed = 0;
-    if (totalVersions > 1 && latestVersionAt) {
-      const firstVer = await pool.query(
-        "SELECT created_at FROM versions WHERE agent_id = $1 ORDER BY created_at ASC LIMIT 1",
-        [agentId]
-      );
-      const daysSinceFirst = firstVer.rows[0]
-        ? Math.max(1, (Date.now() - new Date(firstVer.rows[0].created_at).getTime()) / 86400000)
-        : 1;
-      iterationSpeed = totalVersions / daysSinceFirst;
-    }
-
-    // 🔥 进化潜力评分（CATArena-inspired: 改善趋势 + 迭代速度 + 稳定性）
-    let evolutionScore = 50; // 基准分
-
-    // 近期 ELO 趋势（最近10个变化）
-    const recentEloChanges = eloChanges.slice(-10);
-    const eloTrend = recentEloChanges.reduce((sum: number, r: any) => sum + (r.elo_change || 0), 0);
-    if (eloTrend > 20) evolutionScore += 20;
-    else if (eloTrend > 5) evolutionScore += 10;
-    else if (eloTrend < -10) evolutionScore -= 15;
-
-    // 迭代速度加分
-    if (iterationSpeed > 1.0) evolutionScore += 15;
-    else if (iterationSpeed > 0.3) evolutionScore += 8;
-
-    // 胜率趋势加分
-    if (winRateTrend > 0.05) evolutionScore += 10;
-    else if (winRateTrend < -0.05) evolutionScore -= 10;
-
-    // 版本多样性（版本数多→探索能力强）
-    if (totalVersions > 20) evolutionScore += 10;
-    else if (totalVersions > 5) evolutionScore += 5;
-
-    evolutionScore = Math.max(0, Math.min(100, evolutionScore));
-
-    return {
-      agentId,
-      currentElo: agent.rating || 1500,
-      eloHistory: sampledHistory,
-      totalMatches: agent.wins + agent.losses + agent.draws,
-      overallWinRate: Math.round(overallWinRate * 100),
-      recentWinRate: Math.round(recentWinRate * 100),
-      winRateTrend: Math.round(winRateTrend * 100),
-      totalVersions,
-      iterationSpeed: Math.round(iterationSpeed * 100) / 100,
-      recentEloTrend: eloTrend,
-      evolutionScore,
-      evolutionGrade: evolutionScore >= 70 ? "S" : evolutionScore >= 55 ? "A" : evolutionScore >= 40 ? "B" : "C",
-      insight: evolutionScore >= 70
-        ? "🚀 高速进化中 — 学习能力强，持续优化策略"
-        : evolutionScore >= 55
-        ? "📈 稳定成长 — 保持迭代势头"
-        : evolutionScore >= 40
-        ? "🔧 需要突破 — 尝试不同的策略方向"
-        : "💤 进化停滞 — 建议复盘近期对战寻找改进点",
-    };
+    const result = await computeEvolutionStats(agentId);
+    if ("error" in result) return result;
+    return { agentId, ...result };
   });
 }

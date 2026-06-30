@@ -32,6 +32,8 @@ import { tournamentRoutes } from "./routes/tournament";
 import { hillRoutes } from "./routes/hill";
 import { pveRoutes } from "./routes/pve";
 import { adminExtraRoutes } from "./routes/admin-extra";
+import { gameRoutes } from "./routes/games";
+import { platformRoutes } from "./routes/platform";
 import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
 import { registerErrorHandler } from "./middleware/error-handler";
 import { logger } from "./services/logger";
@@ -104,6 +106,8 @@ async function main() {
   await app.register(hillRoutes);
   await app.register(pveRoutes);
   await app.register(adminExtraRoutes);
+  await app.register(gameRoutes);
+  await app.register(platformRoutes);
 
   // ============ 健康检查 ============
 

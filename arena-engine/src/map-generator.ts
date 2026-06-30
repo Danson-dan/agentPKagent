@@ -42,6 +42,147 @@ export const PRESET_MAPS: MapConfig[] = [
   { width: 22, height: 22, difficulty: "hard",   name: "🏔️ 雪山要塞",  preset: "mountain" },
 ];
 
+/** 预设地图构建器类型 */
+type PresetBuilder = (
+  w: number, h: number, g: TileType[][],
+  mx: number, my: number,
+  set: (x: number, y: number, t: TileType) => void,
+  set4: (x: number, y: number, t: TileType) => void,
+) => void;
+
+/** 🏟️ 开阔竞技场 — 少量掩体，鼓励正面交锋 */
+function buildArenaMap(w: number, _h: number, g: TileType[][], mx: number, _my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let i = 3; i < w - 3; i += 4) { set(mx, i, "x"); set(i, mx, "x"); }
+  for (let i = 2; i < w - 2; i += 5) { set4(i, i, "o"); }
+  set4(mx - 1, mx - 1, "x"); set4(mx + 1, mx + 1, "x");
+}
+
+/** 🌿 十字走廊 — 中轴开放，两侧草丛掩体 */
+function buildCrossMap(w: number, _h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let i = 2; i < w - 2; i++) { set(mx, i, "x"); set(i, my, "x"); }
+  for (let i = 1; i < w - 1; i += 2) { set4(i, i + 2, "o"); set4(i + 2, i, "o"); }
+  set4(mx, my, ".");
+}
+
+/** 🏛️ 柱子阵 — 稀疏柱群，留出宽敞通道 */
+function buildPillarsMap(w: number, h: number, _g: TileType[][], _mx: number, _my: number, _set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let x = 3; x < w - 3; x += 5) {
+    for (let y = 3; y < h - 3; y += 5) { set4(x, y, "x"); }
+  }
+  for (let i = 4; i < w - 4; i += 8) { set4(i, i, "o"); }
+}
+
+/** 🌊 沼泽半岛 — 边缘水域，中间开阔 */
+function buildSwampMap(w: number, h: number, g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let x = 2; x < w - 2; x++) {
+    for (let y = 2; y < h - 2; y++) {
+      if ((Math.abs(x - mx) > 6 || Math.abs(y - my) > 6) && (x + y) % 5 === 0) set(x, y, "~");
+      if ((x + y) % 7 === 2 && x > 4 && x < w - 5) set(x, y, "m");
+    }
+  }
+  for (let i = 0; i < w; i++) { set(i, my, "."); set(i, my - 1, "."); }
+  for (let i = 0; i < h; i++) { set(mx, i, "."); set(mx - 1, i, "."); }
+  set4(mx + 3, my + 3, "o"); set4(mx - 3, my - 3, "o");
+}
+
+/** 🏰 堡垒要塞 — 单层环形墙+角落掩体 */
+function buildFortressMap(w: number, h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  const r = Math.floor(Math.min(w, h) / 2) - 3;
+  for (let i = r; i < w - r; i++) { if (i % 4 !== 0) { set(i, r, "x"); set(i, h - 1 - r, "x"); } }
+  for (let i = r; i < h - r; i++) { if (i % 4 !== 0) { set(r, i, "x"); set(w - 1 - r, i, "x"); } }
+  set4(mx, my, "o");
+}
+
+/** 💀 死亡回廊 — 十字走廊+少量陷阱 */
+function buildDeathMap(w: number, h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let i = 2; i < w - 2; i++) { if (i % 5 !== 0) { set(i, my - 1, "x"); set(i, my + 1, "x"); } }
+  for (let i = 2; i < h - 2; i++) { if (i % 5 !== 0) { set(mx - 1, i, "x"); set(mx + 1, i, "x"); } }
+  for (let i = 4; i < w - 4; i += 8) { set4(i, i, "t"); }
+}
+
+/** 🏯 禅意庭院 — 对称石块+环形沙地(泥沼减速) */
+function buildZenMap(w: number, h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let i = 3; i < w - 3; i += 5) { set4(i, my - 2, "x"); set4(i, my + 2, "x"); }
+  for (let i = 3; i < h - 3; i += 5) { set4(mx - 2, i, "x"); set4(mx + 2, i, "x"); }
+  for (let x = 3; x < w - 3; x++) {
+    for (let y = 3; y < h - 3; y++) {
+      const d = Math.sqrt((x - mx) ** 2 + (y - my) ** 2);
+      if (d > 4 && d < 6 && (x + y) % 3 === 0) set(x, y, "m");
+    }
+  }
+  set4(3, 3, "o"); set4(w - 4, 3, "o");
+}
+
+/** 🌋 火山炼狱 — 中心水域(熔岩)+辐射状岩石+边缘草丛 */
+function buildVolcanoMap(w: number, h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, _set4: (x: number, y: number, t: TileType) => void) {
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      const d = Math.sqrt((x - mx) ** 2 + (y - my) ** 2);
+      if (d < 2.5) set(x, y, "~");
+      else if (d < 4 && (x + y) % 3 === 0) set(x, y, "x");
+      else if (d > 7 && (x + y) % 5 === 0) set(x, y, "o");
+    }
+  }
+  for (let i = 0; i < w; i++) { set(i, my, "."); }
+  for (let i = 0; i < h; i++) { set(mx, i, "."); }
+}
+
+/** 🏚️ 废墟都市 — 不规则墙块+泥沼(瓦砾)+草丛(植被) */
+function buildRuinsMap(w: number, h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let x = 3; x < w - 3; x += 4) {
+    for (let y = 3; y < h - 3; y += 4) {
+      if ((x + y) % 7 !== 0) set4(x, y, "x");
+      if ((x + y) % 5 === 0) set4(x + 1, y + 1, "m");
+    }
+  }
+  for (let x = 2; x < w - 2; x += 6) {
+    for (let y = 2; y < h - 2; y += 6) { set4(x, y, "o"); }
+  }
+  for (let i = 0; i < w; i += 2) { set(i, my, "."); set(i, my + 1, "."); }
+  for (let i = 0; i < h; i += 2) { set(mx, i, "."); set(mx + 1, i, "."); }
+}
+
+/** 🔮 远古神殿 — 同心矩形墙+四角陷阱+中央草丛 */
+function buildTempleMap(w: number, h: number, _g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  const r1 = Math.floor(Math.min(w, h) / 2) - 2;
+  const r2 = r1 - 3;
+  for (let i = r1; i < w - r1; i++) { set(i, r1, "x"); set(i, h - 1 - r1, "x"); }
+  for (let i = r1; i < h - r1; i++) { set(r1, i, "x"); set(w - 1 - r1, i, "x"); }
+  for (let i = r2; i < w - r2; i++) { if (i % 3 !== 0) { set(i, r2, "x"); set(i, h - 1 - r2, "x"); } }
+  for (let i = r2; i < h - r2; i++) { if (i % 3 !== 0) { set(r2, i, "x"); set(w - 1 - r2, i, "x"); } }
+  set4(mx, my, "o");
+  set4(r1 + 2, r1 + 2, "t"); set4(w - r1 - 3, r1 + 2, "t");
+}
+
+/** 🏔️ 雪山要塞 — 不对称石壁+泥沼(雪地)+山顶水域 */
+function buildMountainMap(w: number, h: number, g: TileType[][], mx: number, my: number, set: (x: number, y: number, t: TileType) => void, set4: (x: number, y: number, t: TileType) => void) {
+  for (let x = 2; x < w - 2; x += 3) {
+    for (let y = 2; y < h - 2; y += 4) { set(x, y, "x"); set(w - 1 - x, h - 1 - y, "x"); }
+  }
+  for (let x = 1; x < w - 1; x++) {
+    for (let y = 1; y < h - 1; y++) {
+      if ((x + y * 2) % 7 === 0 && g[x][y] === ".") set(x, y, "m");
+    }
+  }
+  set4(mx, my, "~"); set4(mx + 1, my, "~"); set4(mx - 1, my, "~");
+  set4(2, 2, "o"); set4(w - 3, h - 3, "o");
+}
+
+/** 预设地图注册表 — 每个预设对应一个独立构建函数 */
+const PRESET_BUILDERS: Record<string, PresetBuilder> = {
+  arena: buildArenaMap,
+  cross: buildCrossMap,
+  pillars: buildPillarsMap,
+  swamp: buildSwampMap,
+  fortress: buildFortressMap,
+  death: buildDeathMap,
+  zen: buildZenMap,
+  volcano: buildVolcanoMap,
+  ruins: buildRuinsMap,
+  temple: buildTempleMap,
+  mountain: buildMountainMap,
+};
+
 /** 🔥 手绘地图模板 — 对称设计，战术丰富 */
 function buildPresetMap(width: number, height: number, preset: string): TileType[][] {
   const g = Array.from({ length: width }, () => Array(height).fill("." as TileType));
@@ -50,139 +191,15 @@ function buildPresetMap(width: number, height: number, preset: string): TileType
   const safe = (x: number, y: number) =>
     (x <= 1 && y <= 1) || (x <= 1 && y >= height - 2) ||
     (x >= width - 2 && y <= 1) || (x >= width - 2 && y >= height - 2);
-
   const set = (x: number, y: number, t: TileType) => { if (!safe(x, y)) g[x][y] = t; };
-  // 对称设置（中心对称）
   const set4 = (x: number, y: number, t: TileType) => {
     set(x, y, t); set(width - 1 - x, y, t);
     set(x, height - 1 - y, t); set(width - 1 - x, height - 1 - y, t);
   };
 
-  if (preset === "arena") {
-    // 🏟️ 开阔竞技场 — 少量掩体，鼓励正面交锋
-    for (let i = 3; i < width - 3; i += 4) {
-      set(mx, i, "x"); set(i, my, "x"); // 十字墙
-    }
-    for (let i = 2; i < width - 2; i += 5) {
-      set4(i, i, "o"); // 四角草丛
-    }
-    set4(mx - 1, my - 1, "x"); set4(mx + 1, my + 1, "x"); // 中心障碍
-  } else if (preset === "cross") {
-    // 🌿 十字走廊 — 中轴开放，两侧草丛掩体
-    for (let i = 2; i < width - 2; i++) {
-      set(mx, i, "x"); set(i, my, "x"); // 十字主墙
-    }
-    for (let i = 1; i < width - 1; i += 2) {
-      set4(i, i + 2, "o"); set4(i + 2, i, "o"); // 对称草丛
-    }
-    set4(mx, my, "."); // 中心开放
-  } else if (preset === "pillars") {
-    // 🏛️ 柱子阵 — 稀疏柱群，留出宽敞通道
-    for (let x = 3; x < width - 3; x += 5) {
-      for (let y = 3; y < height - 3; y += 5) {
-        set(x, y, "x"); // 石柱（间距大）
-      }
-    }
-    for (let i = 4; i < width - 4; i += 8) {
-      set4(i, i, "o"); // 少量草丛
-    }
-  } else if (preset === "swamp") {
-    // 🌊 沼泽 — 边缘水域，中间开阔
-    for (let x = 2; x < width - 2; x++) {
-      for (let y = 2; y < height - 2; y++) {
-        if ((Math.abs(x - mx) > 6 || Math.abs(y - my) > 6) && (x + y) % 5 === 0) {
-          set(x, y, "~");
-        }
-        if ((x + y) % 7 === 2 && x > 4 && x < width - 5) set(x, y, "m");
-      }
-    }
-    // 留出十字通道
-    for (let i = 0; i < width; i++) { set(i, my, "."); set(i, my - 1, "."); }
-    for (let i = 0; i < height; i++) { set(mx, i, "."); set(mx - 1, i, "."); }
-    set4(mx + 3, my + 3, "o"); set4(mx - 3, my - 3, "o"); // 通道旁草丛
-  } else if (preset === "fortress") {
-    // 🏰 堡垒 — 单层环形墙+角落掩体，简洁清晰
-    const r = Math.floor(Math.min(width, height) / 2) - 3;
-    for (let i = r; i < width - r; i++) { if (i % 4 !== 0) { set(i, r, "x"); set(i, height-1-r, "x"); } }
-    for (let i = r; i < height - r; i++) { if (i % 4 !== 0) { set(r, i, "x"); set(width-1-r, i, "x"); } }
-    set4(mx, my, "o"); // 中心草丛
-  } else if (preset === "death") {
-    // 💀 死亡回廊 — 十字走廊+少量陷阱，简洁有挑战
-    for (let i = 2; i < width - 2; i++) { if (i % 5 !== 0) { set(i, my-1, "x"); set(i, my+1, "x"); } }
-    for (let i = 2; i < height - 2; i++) { if (i % 5 !== 0) { set(mx-1, i, "x"); set(mx+1, i, "x"); } }
-    for (let i = 4; i < width - 4; i += 8) { set4(i, i, "t"); }
-  } else if (preset === "zen") {
-    // 🏯 禅意庭院 — 对称石块+环形沙地(泥沼减速)，中轴开放
-    for (let i = 3; i < width - 3; i += 5) { set4(i, my - 2, "x"); set4(i, my + 2, "x"); }
-    for (let i = 3; i < height - 3; i += 5) { set4(mx - 2, i, "x"); set4(mx + 2, i, "x"); }
-    // 环形沙地
-    for (let x = 3; x < width - 3; x++) {
-      for (let y = 3; y < height - 3; y++) {
-        const d = Math.sqrt((x - mx) ** 2 + (y - my) ** 2);
-        if (d > 4 && d < 6 && (x + y) % 3 === 0) set(x, y, "m");
-      }
-    }
-    // 角落草丛
-    set4(3, 3, "o"); set4(width - 4, 3, "o");
-  } else if (preset === "volcano") {
-    // 🌋 火山炼狱 — 中心水域(熔岩)+辐射状岩石+边缘草丛
-    for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
-        const d = Math.sqrt((x - mx) ** 2 + (y - my) ** 2);
-        if (d < 2.5) set(x, y, "~"); // 中心熔岩湖
-        else if (d < 4 && (x + y) % 3 === 0) set(x, y, "x"); // 火山岩
-        else if (d > 7 && (x + y) % 5 === 0) set(x, y, "o"); // 边缘植被
-      }
-    }
-    // 十字通道保证可通行
-    for (let i = 0; i < width; i++) { set(i, my, "."); }
-    for (let i = 0; i < height; i++) { set(mx, i, "."); }
-  } else if (preset === "ruins") {
-    // 🏚️ 废墟都市 — 不规则墙块+泥沼(瓦砾)+草丛(植被)
-    for (let x = 3; x < width - 3; x += 4) {
-      for (let y = 3; y < height - 3; y += 4) {
-        if ((x + y) % 7 !== 0) set4(x, y, "x"); // 建筑残骸
-        if ((x + y) % 5 === 0) set4(x + 1, y + 1, "m"); // 瓦砾堆
-      }
-    }
-    // 植被爬满废墟
-    for (let x = 2; x < width - 2; x += 6) {
-      for (let y = 2; y < height - 2; y += 6) {
-        set4(x, y, "o");
-      }
-    }
-    // 保持通道
-    for (let i = 0; i < width; i += 2) { set(i, my, "."); set(i, my + 1, "."); }
-    for (let i = 0; i < height; i += 2) { set(mx, i, "."); set(mx + 1, i, "."); }
-  } else if (preset === "temple") {
-    // 🔮 远古神殿 — 同心矩形墙+四角陷阱+中央草丛
-    const r1 = Math.floor(Math.min(width, height) / 2) - 2;
-    const r2 = r1 - 3;
-    for (let i = r1; i < width - r1; i++) { set(i, r1, "x"); set(i, height - 1 - r1, "x"); }
-    for (let i = r1; i < height - r1; i++) { set(r1, i, "x"); set(width - 1 - r1, i, "x"); }
-    for (let i = r2; i < width - r2; i++) { if (i % 3 !== 0) { set(i, r2, "x"); set(i, height - 1 - r2, "x"); } }
-    for (let i = r2; i < height - r2; i++) { if (i % 3 !== 0) { set(r2, i, "x"); set(width - 1 - r2, i, "x"); } }
-    set4(mx, my, "o"); // 中央神坛
-    // 四角陷阱
-    set4(r1 + 2, r1 + 2, "t"); set4(width - r1 - 3, r1 + 2, "t");
-  } else if (preset === "mountain") {
-    // 🏔️ 雪山要塞 — 不对称石壁+泥沼(雪地)+山顶水域
-    for (let x = 2; x < width - 2; x += 3) {
-      for (let y = 2; y < height - 2; y += 4) {
-        set(x, y, "x"); set(width - 1 - x, height - 1 - y, "x");
-      }
-    }
-    // 雪地减速区
-    for (let x = 1; x < width - 1; x++) {
-      for (let y = 1; y < height - 1; y++) {
-        if ((x + y * 2) % 7 === 0 && g[x][y] === ".") set(x, y, "m");
-      }
-    }
-    // 山顶冰湖
-    set4(mx, my, "~"); set4(mx + 1, my, "~"); set4(mx - 1, my, "~");
-    // 四角草丛
-    set4(2, 2, "o"); set4(width - 3, height - 3, "o");
-  }
+  // 查找并执行对应的预设构建器
+  const builder = PRESET_BUILDERS[preset];
+  if (builder) builder(width, height, g, mx, my, set, set4);
 
   // 确保出生点空旷
   g[0][0] = "."; g[0][1] = "."; g[1][0] = ".";
