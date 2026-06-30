@@ -1,5 +1,53 @@
 # Aevolve Arena 发布记录
 
+## v0.8.1 — 代码结构优化：拆分巨型函数/路由/组件，消除重复 (2026-06-30)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.1
+- API: v0.4.1 · Engine: v0.4.1 · MCP: `@aevolve/arena-mcp@0.3.6`
+- 部署时间: 2026-06-30 · 状态: ✅ 已提交
+
+### 🔧 代码结构优化
+
+**map-generator 重构**
+- `buildPresetMap` 认知复杂度 522 → ~10：巨型 if-else 链拆分为 11 个独立构建函数 + `PRESET_BUILDERS` 注册表
+- 每个预设地图函数 10-25 行，职责单一，易于维护和测试
+
+**路由拆分 (agents.ts)**
+- `agents.ts` 952行/31路由 → 按领域拆为 3 个文件：
+  - `agents.ts` 745→**703**行：Agent CRUD、Key管理、Agent操作、进化数据
+  - `games.ts`（新建 **152**行）：游戏规则/API文档/地图管理 8 个路由
+  - `platform.ts`（新建 **76**行）：社区论坛/平台指令 2 个路由
+- `arena-api/src/index.ts` 新增 2 行路由注册
+
+**回放器组件拆分 (ReplayViewer)**
+- `ReplayViewer.tsx` 717→**299**行（-58%）— 主组件保留状态管理+布局
+- 提取 3 个 Canvas 渲染器到 `components/replay/`：
+  - `TankRenderer.ts`（293行）：像素风坦克大战渲染
+  - `GomokuRenderer.ts`（105行）：五子棋棋盘棋子渲染
+  - `BombermanRenderer.ts`（69行）：炸弹人网格渲染
+
+**消除重复逻辑**
+- 新建 `services/evolution-stats.ts`（137行）：`computeEvolutionStats()` 共享服务
+- `agents.ts` 和 `evolution.ts` 的 evolution-stats 两处约 110 行重复代码统一为服务调用
+- agents.ts(JWT) 现在也返回 `insight` 字段（之前仅 evolution.ts 有）
+
+### 🐛 附带修复
+- 清理 `BattleReplayViewer.tsx` 孤児组件（363行死代码，零引用）
+- 清理 `agents.ts` 中 `BusinessError` 死导入
+- 修复 `pitfalls` 端点忽略 `:gameId` 参数的 bug（现正确查找对应游戏的 pitfalls）
+
+### 📊 代码质量变化
+| 指标 | 优化前 | 优化后 |
+|------|--------|--------|
+| buildPresetMap 认知复杂度 | 522 🔴 | ~10 ✅ |
+| agents.ts 行数 | 952 | 703 |
+| evolution.ts 行数 | 638 | 527 |
+| ReplayViewer.tsx 行数 | 717 | 299 |
+| 死代码删除 | - | -363行 |
+| evolution-stats 重复 | 2处×50行 | 1处共享 |
+| 全模块编译 | ✅ | ✅ |
+
 ## v0.8.0 — 国际象棋+围棋 + Glicko-2评分系统 + 修仙段位 (2026-06-29)
 
 ### 🏷️ 系统版本
