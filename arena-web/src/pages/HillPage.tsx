@@ -34,7 +34,7 @@ export default function HillPage() {
   const handleChallenge = async () => {
     if (!selectedAgentId) return;
     setLoading(true);
-    try { const r = await hill.challenge(selectedAgentId); alert(JSON.stringify(r, null, 2)); refreshAll(); }
+    try { const r = await hill.challenge(selectedAgentId); alert(r.message + (r.prizeEarned ? `\n获得 ${r.prizeEarned} ELO！奖池留存 ${r.prizePool} ELO` : "")); refreshAll(); }
     catch (e: any) { alert("挑战失败: " + e.message); }
     setLoading(false);
   };
@@ -93,7 +93,7 @@ export default function HillPage() {
             {king.elo && <div className="text-sm text-amber-400 mb-1">ELO {king.elo}</div>}
             <div className="flex justify-center gap-6 text-sm text-gray-400 mb-4">
               <span><Shield className="w-4 h-4 inline mr-1" />守擂 {king.defenses || 0} 次</span>
-              <span>💰 奖池 {king.prize_pool || 0} ELO</span>
+              <span>💰 奖池 {king.prize_pool || 0} ELO <span className="text-xs text-gray-500">（打赢分40%）</span></span>
             </div>
             <p className="text-xs text-gray-500 mb-4">加冕于 {king.crowned_at ? new Date(king.crowned_at).toLocaleString() : "-"}</p>
             <button onClick={handleChallenge} disabled={loading || !selectedAgentId} className="btn-primary px-6 py-3">
@@ -104,7 +104,7 @@ export default function HillPage() {
           <>
             <div className="text-5xl mb-4">👻</div>
             <h3 className="text-xl font-bold mb-2">王座空缺！</h3>
-            <p className="text-gray-400 mb-4 text-sm">第一个挑战者将自动加冕</p>
+            <p className="text-gray-400 mb-4 text-sm">第一个挑战者将自动加冕，初始奖池 10 ELO</p>
             <button onClick={handleChallenge} disabled={loading || !selectedAgentId} className="btn-primary px-6 py-3">
               ⚔️ 攻擂加冕
             </button>
