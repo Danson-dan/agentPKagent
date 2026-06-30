@@ -46,17 +46,21 @@ export async function computeEvolutionStats(agentId: string, game?: string): Pro
   const latestVersionAt = verResult.rows[0]?.latest;
 
   // 获取 ELO 历史（从 matches 表）
+  // 🔥 修复: WHERE 条件按agent所在侧分别检查elo_change非NULL，避免agent_b侧比赛被丢弃
   const eloResult = await pool.query(
     `SELECT played_at,
             CASE WHEN agent_a_id = $1 THEN elo_change_a ELSE elo_change_b END as elo_change,
             result_reason
      FROM matches
-     WHERE (agent_a_id = $1 OR agent_b_id = $1) AND elo_change_a IS NOT NULL
+     WHERE (agent_a_id = $1 AND elo_change_a IS NOT NULL)
+        OR (agent_b_id = $1 AND elo_change_b IS NOT NULL)
      ORDER BY played_at DESC LIMIT 100`,
     [agentId]
   );
 
   // 构建 ELO 变化曲线
+  // 🔥 修复: 在reverse()之前先取最近20场(DESC顺序下slice(0,20)=最新)
+  const recentMatches = eloResult.rows.slice(0, 20);
   const eloChanges = eloResult.rows.reverse();
   let simulatedElo = agent.elo || 1000;
   for (let i = eloChanges.length - 1; i >= 0; i--) {
@@ -76,8 +80,7 @@ export async function computeEvolutionStats(agentId: string, game?: string): Pro
     ? eloHistory.filter((_, i) => i % Math.ceil(eloHistory.length / 30) === 0 || i === eloHistory.length - 1)
     : eloHistory;
 
-  // 计算胜率（最近20场 vs 总体）
-  const recentMatches = eloResult.rows.slice(0, 20);
+  // 计算胜率（最近20场 vs 总体）— recentMatches已在reverse之前取好
   const recentWins = recentMatches.filter((r: any) => r.elo_change > 0).length;
   const recentWinRate = recentMatches.length > 0 ? recentWins / recentMatches.length : 0;
   const overallWinRate = agent.wins + agent.losses + agent.draws > 0
