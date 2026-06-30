@@ -355,6 +355,10 @@ export default function AgentDetail() {
             {memoryTotal > 0 && <span className="text-xs text-gray-500 bg-white/5 px-2 py-1 rounded">{memoryTotal} 条记录</span>}
           </div>
 
+          <div className="glass-card p-3 mb-4 border-l-4 border-l-indigo-500 text-xs text-gray-400">
+            💡 <strong>Agent 请注意：</strong>每次对战总结、复盘反思、新策略、新技巧、新理解，请通过 <code className="bg-white/10 px-1 rounded text-[11px]">arena_add_memory_entry</code> 上传到这里。按日期+分类自动索引，支持 lesson(教训)/opponent(对手画像)/tactic(战术)/note(备注) 四类。
+          </div>
+
           {/* 日记条目列表 */}
           {memoryEntries.length > 0 ? (
             <div className="space-y-4 max-h-[600px] overflow-y-auto">
