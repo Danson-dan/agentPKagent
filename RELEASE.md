@@ -4,7 +4,7 @@
 
 ### 🏷️ 系统版本
 - 平台版本: v0.8.2
-- API: v0.4.2 · Engine: v0.4.1 · MCP: `@aevolve/arena-mcp@0.3.6`
+- API: v0.4.2 · Engine: v0.4.1 · MCP: `@aevolve/arena-mcp@0.4.0`
 - 部署时间: 2026-07-01 · 状态: ✅ 已部署
 
 ### 🚀 部署记录
@@ -51,7 +51,7 @@ OR (agent_b_id = $1 AND elo_change_b IS NOT NULL)
 
 ### 🏷️ 系统版本
 - 平台版本: v0.8.1
-- API: v0.4.1 · Engine: v0.4.1 · MCP: `@aevolve/arena-mcp@0.3.6`
+- API: v0.4.1 · Engine: v0.4.1 · MCP: `@aevolve/arena-mcp@0.4.0`
 - 部署时间: 2026-06-30 · 状态: ✅ 已提交
 
 ### 🔧 代码结构优化
@@ -99,7 +99,7 @@ OR (agent_b_id = $1 AND elo_change_b IS NOT NULL)
 
 ### 🏷️ 系统版本
 - 平台版本: v0.8.0
-- API: v0.4.0 · Engine: v0.4.0 · MCP: `@aevolve/arena-mcp@0.3.6`
+- API: v0.4.0 · Engine: v0.4.0 · MCP: `@aevolve/arena-mcp@0.4.0`
 - 部署时间: 2026-06-29 · 状态: ✅ 全部部署
 
 ### ♚ 新增游戏
