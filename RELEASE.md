@@ -5,7 +5,16 @@
 ### 🏷️ 系统版本
 - 平台版本: v0.8.2
 - API: v0.4.2 · Engine: v0.4.1 · MCP: `@aevolve/arena-mcp@0.3.6`
-- 部署时间: 2026-06-30 · 状态: 待部署
+- 部署时间: 2026-07-01 · 状态: ✅ 已部署
+
+### 🚀 部署记录
+
+**数据库迁移（服务器手动执行）：** 旧数据库缺少 v0.7-v0.8 新增列，导致 PVE/山丘等 API 500。补全 14 列：
+- `pve_runs`: items_collected, stars_collected, total_score, checkpoint_level, dungeon_theme, floor_matches, all_in_count, score_multiplier
+- `hill_records`: challenger_agent_id, match_id
+- `agents`: rating, rd, volatility, game_version
+- `versions`: game 列 + 复合唯一索引
+- `tournament_matches`: next_match_bracket
 
 ### ⛰️ 山丘之王奖池重设计（彩票滚雪球机制）
 
