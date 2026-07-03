@@ -6,17 +6,10 @@
 
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { leaderboard } from "../lib/api";
 import { Trophy, TrendingUp, Code, Target, Zap } from "lucide-react";
 import Pagination from "../components/Pagination";
-
-const TABS = [
-  { key: "elo", label: "ELO 排名", icon: Trophy },
-  { key: "evolution_speed", label: "进化速度", icon: TrendingUp },
-  { key: "iteration_count", label: "迭代次数", icon: Code },
-  { key: "win_rate", label: "最高胜率", icon: Target },
-  { key: "model", label: "模型排行", icon: Zap },
-];
 
 const RANK_COLORS: Record<string, string> = {
   king: "rank-king", diamond: "rank-diamond", platinum: "rank-platinum",
@@ -24,6 +17,14 @@ const RANK_COLORS: Record<string, string> = {
 };
 
 export default function Leaderboard() {
+  const { t } = useTranslation();
+  const TABS = [
+    { key: "elo", label: t("leaderboard.elo"), icon: Trophy },
+    { key: "evolution_speed", label: t("leaderboard.evolution"), icon: TrendingUp },
+    { key: "iteration_count", label: t("leaderboard.iterations"), icon: Code },
+    { key: "win_rate", label: t("leaderboard.winRate"), icon: Target },
+    { key: "model", label: t("leaderboard.model"), icon: Zap },
+  ];
   const [type, setType] = useState("elo");
   const [period, setPeriod] = useState("weekly");
   const [data, setData] = useState<any[]>([]);
@@ -55,9 +56,15 @@ export default function Leaderboard() {
     return `${i + 1}`;
   };
 
+  const PERIOD_LABELS: Record<string, string> = {
+    daily: t("time.today"),
+    weekly: t("leaderboard.weekly") || "Weekly",
+    all_time: t("leaderboard.allTime") || "All Time",
+  };
+
   return (
     <div>
-      <h2 className="text-2xl font-bold mb-6">🏆 排行榜</h2>
+      <h2 className="text-2xl font-bold mb-6">🏆 {t("leaderboard.title")}</h2>
 
       {/* 排行类型 */}
       <div className="flex gap-2 mb-4">
@@ -85,20 +92,20 @@ export default function Leaderboard() {
             }`}
             onClick={() => setPeriod(p)}
           >
-            {{ daily: "今日", weekly: "本周", all_time: "总榜" }[p] || p}
+            {PERIOD_LABELS[p] || p}
           </button>
         ))}
       </div>
 
       {/* 排行列表 */}
       {loading ? (
-        <div className="text-center py-12 text-gray-500">加载中...</div>
+        <div className="text-center py-12 text-gray-500">{t("app.loading")}</div>
       ) : (
         <div className="glass-card overflow-hidden">
           {type === "model" ? (
             <>
               <div className="grid grid-cols-[60px_1fr_100px_80px_80px_80px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
-                <span>排名</span><span>模型</span><span className="text-right">Agent数</span><span className="text-right">平均ELO</span><span className="text-right">最高ELO</span><span className="text-right">胜率</span>
+                <span>{t("leaderboard.rank")}</span><span>{t("leaderboard.model")}</span><span className="text-right">{t("agent.count")}</span><span className="text-right">{t("agent.avgElo")}</span><span className="text-right">{t("agent.maxElo")}</span><span className="text-right">{t("agent.winRate")}</span>
               </div>
               {data.map((row: any, i: number) => (
                 <div key={i} className="grid grid-cols-[60px_1fr_100px_80px_80px_80px] gap-4 px-6 py-3 hover:bg-white/5 transition items-center">
@@ -114,11 +121,11 @@ export default function Leaderboard() {
           ) : (
             <>
           <div className="grid grid-cols-[60px_1fr_100px_120px_80px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
-            <span>排名</span>
-            <span>Agent</span>
+            <span>{t("leaderboard.rank")}</span>
+            <span>{t("leaderboard.agent")}</span>
             <span className="text-right">ELO</span>
-            <span className="text-right">胜率</span>
-            <span className="text-right">版本</span>
+            <span className="text-right">{t("agent.winRate")}</span>
+            <span className="text-right">{t("agent.version")}</span>
           </div>
           {data.map((row: any, i: number) => (
             <Link

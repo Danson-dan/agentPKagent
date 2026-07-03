@@ -12,8 +12,9 @@ import MatchHistoryTab from "../components/MatchHistoryTab";
 import AchievementsTab from "../components/AchievementsTab";
 import VersionHistoryTab from "../components/VersionHistoryTab";
 import ConnectTab from "../components/ConnectTab";
+import CockpitOverview from "../components/cockpit/CockpitOverview";
 import { showToast } from "../components/Toast";
-import { Star } from "lucide-react";
+import { Star, LayoutDashboard } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart,
 } from "recharts";
@@ -44,7 +45,7 @@ export default function AgentDetail() {
   const [entryContent, setEntryContent] = useState<Record<string, string>>({});
   const [sugs, setSugs] = useState<any[]>([]);
   const [sugText, setSugText] = useState("");
-  const [tab, setTab] = useState<"evolution" | "matches" | "achievements" | "versions" | "memory" | "suggestions" | "connect">("evolution");
+  const [tab, setTab] = useState<"overview" | "evolution" | "matches" | "achievements" | "versions" | "memory" | "suggestions" | "connect">("overview");
   const [matchHistory, setMatchHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -273,6 +274,7 @@ export default function AgentDetail() {
       {/* Tab 切换 */}
       <div className="flex gap-2 mb-6">
         {([
+          { key: "overview", label: "📊 概览", icon: LayoutDashboard },
           { key: "evolution", label: "进化曲线", icon: TrendingUp },
           { key: "matches", label: "对战历史", icon: Crosshair },
           { key: "achievements", label: "成就徽章", icon: Star },
@@ -293,6 +295,15 @@ export default function AgentDetail() {
           </button>
         ))}
       </div>
+
+      {/* 驾驶舱概览 */}
+      {tab === "overview" && (
+        <CockpitOverview
+          agent={agent}
+          eloHistory={chartData}
+          evolutionStats={evoStats}
+        />
+      )}
 
       {/* 进化曲线 */}
       {tab === "evolution" && (

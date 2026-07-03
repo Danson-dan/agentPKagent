@@ -1,12 +1,15 @@
 #
 # @Author: Danson zheng
 # @Date: 2026-06-23
+# @Update: 2026-07-03 — 敏感值移出，改 .env.prod 环境变量引用（防泄露入库）
 # @Description: 生产环境 Docker Compose — agent.huizhida.tech 云服务器部署
 #
 # 区别于 docker-compose.yml（本地开发）:
 #   - 端口绑定 127.0.0.1（不对外暴露数据库/Redis）
-#   - JWT_SECRET 等敏感值在此设置（生产环境）
+#   - 敏感值从 .env.prod 读取（gitignore，不入库）
 #   - Caddy 反向代理 → HTTPS
+#
+# 启动: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
 #
 
 services:
@@ -15,16 +18,16 @@ services:
     image: postgres:16-alpine
     container_name: aevolve-db
     environment:
-      POSTGRES_USER: aevolve
-      POSTGRES_PASSWORD: aevolve_prod
-      POSTGRES_DB: aevolve
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "127.0.0.1:5434:5432"
     volumes:
       - aevolve_pgdata:/var/lib/postgresql/data
       - ./arena-api/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aevolve"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -57,13 +60,13 @@ services:
     environment:
       NODE_ENV: production
       PORT: 9760
-      DATABASE_URL: postgresql://aevolve:aevolve_prod@postgres:5432/aevolve
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: aevolve-prod-hzd2025-secure
-      AGENT_KEY_SECRET: aevolve-prod-hzd2025-secure
-      CORS_ORIGIN: https://agent.huizhida.tech
+      JWT_SECRET: ${JWT_SECRET}
+      AGENT_KEY_SECRET: ${AGENT_KEY_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN}
       LOG_LEVEL: info
-      PUBLIC_URL: https://agent.huizhida.tech
+      PUBLIC_URL: ${PUBLIC_URL}
     depends_on:
       postgres:
         condition: service_healthy

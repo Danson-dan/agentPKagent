@@ -1,5 +1,95 @@
 # Aevolve Arena 发布记录
 
+## v0.8.3 — P0 安全与正确性修复批次 (2026-07-03)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.3 · API: v0.4.3 · Engine: v0.4.3 · MCP: `@aevolve/arena-mcp@0.4.0`
+- 部署时间: 2026-07-03 · 状态: ✅ 已部署（沙盒迁移完成）
+
+### 🔒 P0 沙盒安全迁移（CRITICAL）
+
+**#5 Worker Threads 沙盒 — 替代 dangerously 的 vm 沙盒**
+
+| 迁移项目 | 旧方式 | 新方式 | 改进 |
+|---------|--------|--------|------|
+| gomoku | 内联 `vm.compileFunction` + 直接同步执行 | Worker + `compileBoardAgent` | 真超时 + 真中断 |
+| bomberman | 同上 | Worker + `compileBoardAgent` | 同上 |
+| chess | 同上 | Worker + `compileBoardAgent` | 同上 |
+| go | 同上 | Worker + `compileBoardAgent` | 同上 |
+
+- **新建** `src/isolated-sandbox.ts`：Worker Threads 沙盒 + `compileBoardAgent` 便捷 API
+- 真超时：`worker.terminate()` 真正中断同步死循环（`vm` 的 `setTimeout` 做不到）
+- 注入白名单全局（Math/JSON/Array/Object），移除黑名单绕过风险
+- 每局对局编译一次 Agent，每帧执行独立超时 200ms
+- **保留** `sandbox.ts` 的 `tank-battle` 沙盒（异步 mutation 模式迁移复杂度高）
+
+### 🔒 P0 安全修复（7项）
+
+**#4 围棋 isSuicide 规则错误（CRITICAL）** — `games/go/index.ts`
+- 落子后直接数己方气，未先移除对方死子，「先吃后活」着法误判自杀致 Agent 判负
+- 修复：落子后先 `removeDeadStones(testBoard, color)` 再数气
+- 已用单元验证确认：旧逻辑误判先吃后活为自杀，新逻辑正确，真自杀仍判定
+
+**#6 4处SQL硬bug致端点500（CRITICAL）** — `agents.ts` / `leaderboard.ts`
+- `agents.ts:191` INSERT 用不存在的 `commit_message` 列 → 改为 `notes`（带初始代码 Agent 创建必崩）
+- `agents.ts:667` 删除统计 SQL 用 `$2` 但只 bind `[id]` → 去掉 `AND game=$2`（删 Agent 时应删所有 game 的版本）
+- `leaderboard.ts` 两处 `ORDER BY a.rating` 无别名 `a` → 改 `ORDER BY rating`
+
+**#11 AGENT_KEY_SECRET 强制独立（CRITICAL）** — `auth.ts` / `index.ts` / `docker-compose.yml` / `.env.example`
+- 去掉 `|| process.env.JWT_SECRET` 回落，密钥必须独立不可耦合轮换
+- 启动时 fail-fast 检查 + 相同值告警
+- docker-compose.yml 去掉 `:-${JWT_SECRET}` 回落
+
+**analysis.ts 越权校验（HIGH）** — `analysis.ts`
+- POST `/agent/analyze/:matchId` 与 GET `/agent/analysis/:matchId` 未校验 Agent 是否参战
+- 修复：加 `agentId === agent_a_id || agentId === agent_b_id` 校验，否则 403 + 日志
+
+**Agent Key 端点防泄露（HIGH）** — `agents.ts` / `api.ts`
+- `GET /agents/:id/key` 改 `POST`（防 GET 被日志/缓存/Referer 泄露）
+- 加 `Cache-Control: no-store` + `Pragma: no-cache` 响应头
+- regenerate-key 同步加 no-store；前端 `getKey` 改 POST
+
+**#9 trustProxy + 独立限流 + 注册防枚举（HIGH）** — `index.ts` / `auth.ts` / `agents.ts`
+- `Fastify({ trustProxy: true })` 让 nginx 后真实 IP 生效，全局限流不再共享一个桶
+- 登录(10/min)、注册(5/min)、Key 查看(10/min)、Key 重生成(5/min) 独立限流桶
+- 注册重复时消息模糊化，不明确告知用户名/邮箱已存在（防枚举）
+
+**#8 山丘之王 TOCTOU 并发竞态（HIGH）** — `hill.ts`
+- 「读王→对战(事务外数秒)→更新」三步分离致并发奖池丢失/双王
+- 修复：`pg_try_advisory_lock(hashtext('hill'))` 全局串行化整个挑战流程
+- 持锁期间所有 DB 操作复用同一 client；拿不到锁返回 429 提示重试
+
+**#7 MCP 安装器破坏性写入修复（CRITICAL）** — `arena-mcp/src/install.ts`
+- `writeTomlConfig` 直接覆盖 `~/.codex/config.toml` 致用户已有的 model/profile/其他 MCP 配置全部丢失 → 改为读-移除arena段-追加（保留所有其他段）
+- `writeCursorConfig` 同样直接覆盖 → 改为读-合并-写回
+- `readConfig` 文件损坏时抛错而非返回 {} 覆盖（避免破坏用户损坏但含数据的配置）
+- Codex TOML `args` 补 `--yes`（首次安装避免交互卡住）
+- 删除 `install.ts` 顶层 `install()` 调用，由 `index.ts` 命令路由唯一调度（防 TOCTOU 并发读写）
+- 已单元验证：用户配置段全保留、二次写入不产生重复段、key 正确替换
+
+**#5 rating/elo 双列统一（HIGH）** — 多文件 + 迁移脚本
+- 旧逻辑：真实对战只更新 Glicko-2 `rating`，`elo` 列恒为初始 1000；山丘只更新 `elo`；匹配/段位成就/快照全用 `elo` 判断 → 对手匹配聚在 1000 附近、白银及以上段位成就永不解锁、快照记 undefined 脏数据
+- 修复：`rating` 为唯一真实评分源，所有读用 `COALESCE(rating, elo, 1500)`，所有写统一 `rating`
+- 涉及：matches.ts（快照改 rating + 成就用 rating）、leaderboard.ts（对手匹配用 rating + 修 myElo 隐藏 bug）、hill.ts（4处 SELECT + 3处 UPDATE 改 rating）、agents.ts/platform.ts/mutation.ts/snapshot.ts/evolution-stats.ts（读用 COALESCE）
+- 新增 `db/migrate-rating-elo.ts` 迁移脚本：回填 rating（山丘 elo 迁移）+ 同步 elo←rating + 按 rating 重算段位
+- 部署时执行：`npx tsx src/db/migrate-rating-elo.ts`
+
+**#2 @fastify/jwt 升级修复认证绕过 CVE（CRITICAL）** — `arena-api/package.json`
+- `@fastify/jwt@9.1.0` 存在 critical CVE（GHSA-gmvf-9v4p-v8jc：空 HMAC secret 被异步 key resolver 接受 + Algorithm Confusion + 身份混淆 + ReDoS），攻击者可绕过 `humanAuth`/`anyAuth` 伪造身份
+- 升级 `@fastify/jwt@9.1.0 → 10.1.0`（fastify 已是 v5，无需连带升级）
+- 已验证 `app.jwt.sign()` / `app.jwt.verify()` / `request.jwtVerify()` 全兼容，编译通过
+- 剩余 audit 漏洞均为 vitest/vite（开发依赖，非运行时，不影响生产安全）
+
+**#1 密钥轮换自动化（HIGH）** — `scripts/rotate-keys.sh` / `ROTATION.md`
+- 代码修复：docker-compose.prod.yml 敏感值全部改为 `${VAR}` 环境变量引用
+- 新增 `.env.prod.example` 模板 + `.gitignore` 忽略 `.env.prod`
+- `scripts/rotate-keys.sh`：自动生成密钥 → ALTER USER → 更新 .env.prod → 重新部署 → 健康检查
+- `ROTATION.md`：手动步骤 + git filter-repo 清历史指引
+
+### 📊 待办 P0
+
+（全部完成 ✅ — 12/12）
+
 ## v0.8.2 — 山丘之王彩票奖池 + 进化统计bug修复 (2026-06-30)
 
 ### 🏷️ 系统版本

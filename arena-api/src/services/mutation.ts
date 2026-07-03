@@ -99,7 +99,7 @@ export async function getAgentMutations(agentId: string): Promise<MutationResult
  */
 export async function getMutationLeaderboard(limit = 10): Promise<any[]> {
   const result = await pool.query(
-    `SELECT a.id, a.name, a.elo, COUNT(*) as mutation_count
+    `SELECT a.id, a.name, COALESCE(a.rating, a.elo, 1500) as elo, COUNT(*) as mutation_count
      FROM agents a
      WHERE a.status IN ('active','initializing') AND a.current_version > 1
      GROUP BY a.id

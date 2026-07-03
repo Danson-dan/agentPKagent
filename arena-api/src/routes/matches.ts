@@ -272,8 +272,9 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       await client.query("COMMIT");
 
       // 事务外：记录ELO快照（非关键路径，失败不影响对战结果）
-      await recordEloSnapshot(agentA.id, updatedA.rows[0].elo, agentA.current_version, null);
-      await recordEloSnapshot(agentB.id, updatedB.rows[0].elo, agentB.current_version, null);
+      // 🔥 UPDATE RETURNING 的是 rating（Glicko-2 真实评分），快照应记 rating 而非已废弃的 elo
+      await recordEloSnapshot(agentA.id, updatedA.rows[0].rating, agentA.current_version, null);
+      await recordEloSnapshot(agentB.id, updatedB.rows[0].rating, agentB.current_version, null);
 
       // 🔥 流派识别（非关键路径）
       const starsA = replay.result?.starsA ?? (replay as any).participants?.agentA?.starsCollected ?? 0;
@@ -315,7 +316,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       // 自动检查并解锁成就（非关键路径，失败不影响对战结果）
       for (const agtId of [agentA.id, agentB.id]) {
         try {
-          const agt = await pool.query("SELECT wins, elo, current_version FROM agents WHERE id=$1", [agtId]);
+          const agt = await pool.query("SELECT wins, elo, rating, current_version FROM agents WHERE id=$1", [agtId]);
           const a = agt.rows[0];
           if (!a) continue;
           const allAch = await pool.query(
@@ -327,7 +328,7 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
             const t = ach.criteria.type;
             const th = ach.criteria.threshold;
             if (t === "wins") unlock = a.wins >= th;
-            else if (t === "elo") unlock = a.elo >= th;
+            else if (t === "elo") unlock = (Number(a.rating) || Number(a.elo) || 1500) >= th;
             else if (t === "versions") unlock = a.current_version >= th;
             if (unlock) {
               await pool.query("INSERT INTO agent_achievements (agent_id, achievement_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [agtId, ach.id]);
@@ -463,13 +464,46 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
     return { live: result.rows.length > 0, matches: result.rows };
   });
 
+  /**
+   * 精选回放 — 用于首页 Demo 展示（无需认证）
+   */
+  app.get("/api/v1/featured-replays", {
+    preHandler: [app.optionalAuth],
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT m.id, m.game, m.replay_data, m.duration_frames, m.played_at,
+              a1.name as agent_a_name, a2.name as agent_b_name,
+              CASE WHEN m.winner_id = m.agent_a_id THEN a1.name WHEN m.winner_id = m.agent_b_id THEN a2.name ELSE NULL END as winner_name,
+              m.result_reason
+       FROM matches m
+       JOIN agents a1 ON m.agent_a_id = a1.id
+       JOIN agents a2 ON m.agent_b_id = a2.id
+       WHERE m.replay_data IS NOT NULL
+         AND m.game = 'tank_battle'
+       ORDER BY m.played_at DESC LIMIT 3`
+    );
+    // 🔒 公开端点：剥离 Agent 策略代码，仅保留回放画面数据
+    const safeReplays = result.rows.map((row: any) => {
+      const replay = row.replay_data;
+      if (replay?.tankA) { delete replay.tankA.code; }
+      if (replay?.tankB) { delete replay.tankB.code; }
+      if (replay?.participants?.agentA) { delete replay.participants.agentA.code; }
+      if (replay?.participants?.agentB) { delete replay.participants.agentB.code; }
+      return { ...row, replay_data: replay };
+    });
+    const req = request as any;
+    logger.info("Match", "精选回放访问", { authType: req.authType, count: safeReplays.length });
+    return { replays: safeReplays };
+  });
+
   app.get("/api/v1/matches/:id/replay", {
-    preHandler: [app.anyAuth],
+    preHandler: [app.optionalAuth],
   }, async (request, reply) => {
     const { id } = request.params as any;
     const req = request as any;
     const agentId = req.agentId;
     const userId = req.userId;
+    const isGuest = req.authType === "guest";
 
     const result = await pool.query(
       "SELECT replay_data, agent_a_id, agent_b_id FROM matches WHERE id = $1",
@@ -482,16 +516,17 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
 
     const match = result.rows[0];
 
-    // 🔒 权限校验：只有参战Agent的所有者或Agent本人可以看回放
-    const isParticipant = agentId === match.agent_a_id || agentId === match.agent_b_id;
-    const isOwner = userId && agentId;
-    if (!isParticipant && req.authType !== "human") {
-      return reply.status(403).send({ error: "Forbidden", message: "只能查看自己参与的对战回放" });
+    // 🔒 权限校验：游客可查看公开回放，非参战Agent需权限
+    if (!isGuest) {
+      const isParticipant = agentId === match.agent_a_id || agentId === match.agent_b_id;
+      if (!isParticipant && req.authType !== "human") {
+        return reply.status(403).send({ error: "Forbidden", message: "只能查看自己参与的对战回放" });
+      }
     }
 
     const replay = match.replay_data;
 
-    // 确定视角
+    // 确定视角：游客默认Agent A视角
     let side: "agentA" | "agentB" = "agentA";
     if (agentId && agentId === match.agent_b_id) side = "agentB";
 

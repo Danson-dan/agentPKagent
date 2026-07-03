@@ -32,7 +32,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
    * POST /api/v1/auth/register
    * 注册新用户
    */
-  app.post("/api/v1/auth/register", async (request, reply) => {
+  app.post("/api/v1/auth/register", {
+    // 🔒 注册独立限流：防用户名/邮箱枚举与批量注册
+    config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
     const body = registerSchema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
@@ -46,7 +49,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       [email, username]
     );
     if (existing.rows.length > 0) {
-      return reply.status(409).send({ error: "Conflict", message: "用户名或邮箱已存在" });
+      // 🔒 防枚举：不明确告知是用户名还是邮箱已存在
+      return reply.status(409).send({ error: "Conflict", message: "注册失败，请更换用户名或邮箱后重试" });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -77,7 +81,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
    * POST /api/v1/auth/login
    * 用户登录
    */
-  app.post("/api/v1/auth/login", async (request, reply) => {
+  app.post("/api/v1/auth/login", {
+    // 🔒 登录独立限流：防暴力破解（bcrypt cost 12 仍可分布式打）
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
     const body = loginSchema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });

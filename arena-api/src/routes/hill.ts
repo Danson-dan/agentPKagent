@@ -13,9 +13,9 @@ import { resolveAgentId } from "../middleware/resolve-agent";
 
 export async function hillRoutes(app: FastifyInstance): Promise<void> {
   /** 当前山丘之王 */
-  app.get("/api/v1/hill", { preHandler: [app.anyAuth] }, async () => {
+  app.get("/api/v1/hill", { preHandler: [app.optionalAuth] }, async () => {
     const king = await pool.query(
-      `SELECT hr.*, a.name, a.elo, a.avatar_emoji, a.avatar_color, a.rank_tier,
+      `SELECT hr.*, a.name, COALESCE(a.rating, a.elo, 1500) as elo, a.avatar_emoji, a.avatar_color, a.rank_tier,
               a.wins, a.losses
        FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id
        WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1`
@@ -36,55 +36,65 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
     const c = challenger.rows[0];
     if ((Number(c.rating) || 1500) < 1100) return reply.status(400).send({ error: "段位需≥练气期(1100分)才能挑战山丘之王" });
 
-    // 获取当前山丘之王
-    const currentKing = await pool.query(
-      `SELECT hr.*, a.name, a.elo FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id
-       WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1`
-    );
-
-    let kingAgentId: string, prizePool: number;
-
-    if (!currentKing.rows[0]) {
-      // 王座空缺 → 挑战者自动加冕
-      kingAgentId = challengerId;
-      prizePool = 10; // 初始奖池
-      await pool.query(
-        `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, $2)`, [challengerId, prizePool]
-      );
-      return { message: "👑 王座空缺，挑战者自动加冕！", newKing: c.name, prizePool };
-    }
-
-    const king = currentKing.rows[0];
-    kingAgentId = king.king_agent_id;
-    prizePool = king.prize_pool + 5; // 门票累积
-
-    if (kingAgentId === challengerId) return reply.status(400).send({ error: "你已经是山丘之王了" });
-
-    // 执行对战
-    const kingVer = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
-    const chalVer = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
-
-    if (!kingVer.rows[0] || !chalVer.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
-
-    const kingCodeVer = kingVer.rows[0].version_number || 0;
-    const chalCodeVer = chalVer.rows[0].version_number || 0;
-
-    // 直接对战
-    const battleSeed = Date.now();
-    const replay = await runTankBattle({
-      game: "tank_battle", mapSeed: battleSeed, maxFrames: 600,
-      tankA: { id: kingAgentId, name: king.name, code: kingVer.rows[0].code, codeVersion: kingCodeVer, skill: "shield" },
-      tankB: { id: challengerId, name: c.name, code: chalVer.rows[0].code, codeVersion: chalCodeVer, skill: "random" },
-    });
-
-    // 🔒 事务包裹：门票扣除 + 王座更新 + ELO 变更 + 匹配记录的原子性
-    const matchId = uuidv4();
+    // 🔒 全局串行化挑战：防 TOCTOU 并发竞态（奖池丢失/出现双王）
+    // 整个「读王→对战→更新」流程持锁，其他挑战者拿不到锁立即返回 429
     const client = await pool.connect();
+    let locked = false;
     try {
+      const lockRes = await client.query("SELECT pg_try_advisory_lock(hashtext('hill')) as locked");
+      locked = lockRes.rows[0].locked;
+      if (!locked) {
+        return reply.status(429).send({ error: "Too Many Requests", message: "已有挑战正在进行，请稍后重试" });
+      }
+
+      // 获取当前山丘之王（持锁读取，保证期间无其他挑战者介入）
+      const currentKing = await client.query(
+        `SELECT hr.*, a.name, COALESCE(a.rating, a.elo, 1500) as elo FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id
+         WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1`
+      );
+
+      let kingAgentId: string, prizePool: number;
+
+      if (!currentKing.rows[0]) {
+        // 王座空缺 → 挑战者自动加冕
+        kingAgentId = challengerId;
+        prizePool = 10; // 初始奖池
+        await client.query(
+          `INSERT INTO hill_records (king_agent_id, prize_pool) VALUES ($1, $2)`, [challengerId, prizePool]
+        );
+        logEvent("hill_crown", `${c.name} 王座空缺自动加冕 (初始奖池${prizePool})`, challengerId);
+        return { message: "👑 王座空缺，挑战者自动加冕！", newKing: c.name, prizePool };
+      }
+
+      const king = currentKing.rows[0];
+      kingAgentId = king.king_agent_id;
+      prizePool = king.prize_pool + 5; // 门票累积
+
+      if (kingAgentId === challengerId) return reply.status(400).send({ error: "你已经是山丘之王了" });
+
+      // 执行对战（纯计算，不查 DB，可安全持锁）
+      const kingVer = await client.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
+      const chalVer = await client.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
+
+      if (!kingVer.rows[0] || !chalVer.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
+
+      const kingCodeVer = kingVer.rows[0].version_number || 0;
+      const chalCodeVer = chalVer.rows[0].version_number || 0;
+
+      // 直接对战
+      const battleSeed = Date.now();
+      const replay = await runTankBattle({
+        game: "tank_battle", mapSeed: battleSeed, maxFrames: 600,
+        tankA: { id: kingAgentId, name: king.name, code: kingVer.rows[0].code, codeVersion: kingCodeVer, skill: "shield" },
+        tankB: { id: challengerId, name: c.name, code: chalVer.rows[0].code, codeVersion: chalCodeVer, skill: "random" },
+      });
+
+      // 🔒 事务包裹：门票扣除 + 王座更新 + ELO 变更 + 匹配记录的原子性
+      const matchId = uuidv4();
       await client.query("BEGIN");
 
-      // 🔥 扣除挑战者门票 ELO（在事务内）
-      await client.query("UPDATE agents SET elo=GREATEST(elo-5, 0) WHERE id=$1", [challengerId]);
+      // 🔥 扣除挑战者门票（统一写 rating 列，Glicko-2 真实评分）
+      await client.query("UPDATE agents SET rating=GREATEST(COALESCE(rating,elo,1500)-5, 0) WHERE id=$1", [challengerId]);
 
       // 🔥 保存对战记录到 matches 表
       await client.query(
@@ -107,7 +117,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
            VALUES ($1, $2, $3, $4)`, [challengerId, kingAgentId, matchId, carryover]
         );
         // 赢家得40%奖池，旧王不扣ELO（奖池来自门票累积）
-        await client.query("UPDATE agents SET elo=GREATEST(elo+$1,0) WHERE id=$2", [winnerShare, challengerId]);
+        await client.query("UPDATE agents SET rating=GREATEST(COALESCE(rating,elo,1500)+$1, 0) WHERE id=$2", [winnerShare, challengerId]);
         await checkHillAchievements(client, challengerId, "king");
         await client.query("COMMIT");
         logEvent("hill_dethrone", `${c.name} 击败 ${king.name} 加冕新王 (奖池${prizePool}→得${winnerShare}→留${carryover})`, challengerId);
@@ -122,7 +132,7 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
           `UPDATE hill_records SET prize_pool=$1, defenses=defenses+1, challenger_agent_id=$2, match_id=$3 WHERE id=$4`,
           [prizePool, challengerId, matchId, king.id]
         );
-        await client.query("UPDATE agents SET elo=elo+$1 WHERE id=$2", [defenseBonus, kingAgentId]);
+        await client.query("UPDATE agents SET rating=COALESCE(rating,elo,1500)+$1 WHERE id=$2", [defenseBonus, kingAgentId]);
         if (king.defenses + 1 >= 3) await checkHillAchievements(client, kingAgentId, "defender");
         await client.query("COMMIT");
         logEvent("hill_defense", `${king.name} 守擂成功 (${king.defenses+1}次)`, kingAgentId);
@@ -135,17 +145,19 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
       await client.query("COMMIT");
       return { message: "🤝 平局！王座不变，门票已注入奖池", king: king.name, prizePool };
     } catch (e) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw e;
     } finally {
+      // 🔓 释放全局挑战锁
+      if (locked) await client.query("SELECT pg_advisory_unlock(hashtext('hill'))").catch(() => {});
       client.release();
     }
   });
 
   /** 山丘历史 */
-  app.get("/api/v1/hill/history", { preHandler: [app.anyAuth] }, async () => {
+  app.get("/api/v1/hill/history", { preHandler: [app.optionalAuth] }, async () => {
     const r = await pool.query(
-      `SELECT hr.*, a.name, a.avatar_emoji, a.elo as king_elo,
+      `SELECT hr.*, a.name, a.avatar_emoji, COALESCE(a.rating, a.elo, 1500) as king_elo,
               c.name as challenger_name, c.avatar_emoji as challenger_emoji,
               m.id as replay_match_id
        FROM hill_records hr
@@ -158,14 +170,14 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** 山丘统计 */
-  app.get("/api/v1/hill/stats", { preHandler: [app.anyAuth] }, async () => {
+  app.get("/api/v1/hill/stats", { preHandler: [app.optionalAuth] }, async () => {
     const [totalReigns, longestDefense, largestPrize, uniqueKings, uniqueChallengers, currentKing] = await Promise.all([
       pool.query("SELECT COUNT(*) as cnt FROM hill_records"),
       pool.query("SELECT COALESCE(MAX(defenses), 0) as cnt FROM hill_records"),
       pool.query("SELECT COALESCE(MAX(prize_pool), 0) as cnt FROM hill_records"),
       pool.query("SELECT COUNT(DISTINCT king_agent_id) as cnt FROM hill_records"),
       pool.query("SELECT COUNT(DISTINCT challenger_agent_id) as cnt FROM hill_records WHERE challenger_agent_id IS NOT NULL"),
-      pool.query("SELECT hr.*, a.name, a.avatar_emoji, a.elo FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1"),
+      pool.query("SELECT hr.*, a.name, a.avatar_emoji, COALESCE(a.rating, a.elo, 1500) as elo FROM hill_records hr JOIN agents a ON a.id=hr.king_agent_id WHERE hr.dethroned_at IS NULL ORDER BY hr.crowned_at DESC LIMIT 1"),
     ]);
     return {
       totalReigns: parseInt(totalReigns.rows[0].cnt),

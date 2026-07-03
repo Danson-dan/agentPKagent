@@ -4,8 +4,8 @@
  * @Description: 五子棋游戏：15×15棋盘，纯策略零随机，五连即胜。检验Agent的空间推理与博弈树搜索能力
  */
 
-import * as vm from "node:vm";
 import { MatchConfig, MatchReplay } from "../../types";
+import { compileBoardAgent, type AgentHandle } from "../../isolated-sandbox";
 
 const SIZE = 15;
 const WIN_COUNT = 5;
@@ -19,20 +19,11 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
   let winner: string | null = null;
   let frames = 0;
 
-  const compileAgent = (code: string) => {
-    try {
-      // 🔒 沙盒隔离 — vm.compileFunction 替代裸 new Function
-      const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
-      for (const p of safePatterns) { if (code.includes(p)) return null; }
-      const ctx = vm.createContext({ Math: Object.freeze({ abs:Math.abs,acos:Math.acos,asin:Math.asin,atan:Math.atan,atan2:Math.atan2,ceil:Math.ceil,cos:Math.cos,exp:Math.exp,floor:Math.floor,log:Math.log,max:Math.max,min:Math.min,pow:Math.pow,random:Math.random,round:Math.round,sin:Math.sin,sqrt:Math.sqrt,tan:Math.tan,PI:Math.PI,E:Math.E }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "gomoku-sandbox", codeGeneration: { strings: false, wasm: false } });
-      const wrappedCode = `"use strict";\n${code}\nreturn onTurn(board, color, oppColor, turn);`;
-      const compiled = vm.compileFunction(wrappedCode, ["board", "color", "oppColor", "turn"], { parsingContext: ctx });
-      return compiled;
-    } catch { return null; }
-  };
-
-  const agentA = compileAgent(config.tankA.code);
-  const agentB = compileAgent(config.tankB.code);
+  // 🔒 Worker Threads 沙盒 — 真超时 + 进程隔离
+  const compiledA = await compileBoardAgent(config.tankA.code, ["board", "color", "oppColor", "turn"]);
+  const compiledB = await compileBoardAgent(config.tankB.code, ["board", "color", "oppColor", "turn"]);
+  const agentA: AgentHandle | null = compiledA.success ? compiledA.handle : null;
+  const agentB: AgentHandle | null = compiledB.success ? compiledB.handle : null;
 
   // 检查五连
   const checkWin = (b: Cell[][], x: number, y: number, c: Cell): boolean => {
@@ -67,17 +58,23 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
     frames++;
     const color: Cell = turn % 2 === 0 ? 1 : 2;
     const oppColor: Cell = color === 1 ? 2 : 1;
-    const agentFn = color === 1 ? agentA : agentB;
+    const agent = color === 1 ? agentA : agentB;
     const agentId = color === 1 ? config.tankA.id : config.tankB.id;
 
-    if (!agentFn) {
+    if (!agent) {
       winner = color === 1 ? config.tankB.id : config.tankA.id;
       timeline.push({ frame: turn, event: "agent_error", agentId });
       break;
     }
 
     try {
-      const [x, y] = agentFn(board, color, oppColor, turn);
+      const exec = await agent.execute([board, color, oppColor, turn], 200);
+      if (!exec.success) {
+        winner = color === 1 ? config.tankB.id : config.tankA.id;
+        timeline.push({ frame: turn, event: exec.errorType === "timeout" ? "agent_timeout" : "agent_error", agentId, error: exec.error });
+        break;
+      }
+      const [x, y] = exec.result as [number, number];
       if (typeof x !== "number" || typeof y !== "number" ||
           x < 0 || x >= SIZE || y < 0 || y >= SIZE || board[x][y] !== 0) {
         winner = color === 1 ? config.tankB.id : config.tankA.id;

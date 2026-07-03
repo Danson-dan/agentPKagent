@@ -3,8 +3,8 @@
  * @Date: 2026-06-29
  * @Description: 围棋引擎 — 9×9棋盘，气/提子/劫/领地计分，沙盒执行Agent代码
  */
-import * as vm from "node:vm";
 import { MatchConfig, MatchReplay } from "../../types";
+import { compileBoardAgent, type AgentHandle } from "../../isolated-sandbox";
 
 const SIZE = 9;
 type Stone = 1 | 2; // 1=黑 2=白
@@ -63,10 +63,12 @@ function removeDeadStones(board: Board, color: Stone): number {
   return removed;
 }
 
-/** 判断是否自杀（落子后自己的气为0且无法提对方子） */
+/** 判断是否自杀（落子后先提对方死子，再数己方气；气为0才是自杀） */
 function isSuicide(board: Board, x: number, y: number, color: Stone): boolean {
   const testBoard = cloneBoard(board);
   testBoard[x][y] = color;
+  // 🔥 先提走对方死子——"先吃后活"着法：一手既吃掉对方 group 又使己方存活
+  removeDeadStones(testBoard, color);
   const group = getGroup(testBoard, x, y, color);
   return countLiberties(testBoard, group) === 0;
 }
@@ -117,31 +119,29 @@ async function runGoBattle(config: MatchConfig): Promise<MatchReplay> {
   let prevBoard: Board | null = null; // 用于劫检测
   const MAX_MOVES = SIZE * SIZE * 2;
 
-  const compileAgent = (code: string) => {
-    try {
-      const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
-      for (const p of safePatterns) { if (code.includes(p)) return null; }
-      const ctx = vm.createContext({ Math: Object.freeze({ abs:Math.abs,ceil:Math.ceil,floor:Math.floor,max:Math.max,min:Math.min,random:Math.random,round:Math.round,sqrt:Math.sqrt,PI:Math.PI }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "go-sandbox", codeGeneration: { strings: false, wasm: false } });
-      const wrappedCode = `"use strict";\n${code}\nreturn onTurn(board, color, oppColor, passCount);`;
-      const compiled = vm.compileFunction(wrappedCode, ["board", "color", "oppColor", "passCount"], { parsingContext: ctx });
-      return compiled;
-    } catch { return null; }
-  };
-
-  const agentA = compileAgent(config.tankA.code);
-  const agentB = compileAgent(config.tankB.code);
+  // 🔒 Worker Threads 沙盒 — 真超时 + 进程隔离
+  const compiledA = await compileBoardAgent(config.tankA.code, ["board", "color", "oppColor", "passCount"]);
+  const compiledB = await compileBoardAgent(config.tankB.code, ["board", "color", "oppColor", "passCount"]);
+  const agentA: AgentHandle | null = compiledA.success ? compiledA.handle : null;
+  const agentB: AgentHandle | null = compiledB.success ? compiledB.handle : null;
 
   for (let moveNum = 0; moveNum < MAX_MOVES; moveNum++) {
     frames++;
     const color: Stone = moveNum % 2 === 0 ? 1 : 2;
     const oppColor: Stone = color === 1 ? 2 : 1;
-    const agentFn = color === 1 ? agentA : agentB;
+    const agent = color === 1 ? agentA : agentB;
     const agentId = color === 1 ? config.tankA.id : config.tankB.id;
 
-    if (!agentFn) { winner = color === 1 ? config.tankB.id : config.tankA.id; timeline.push({ frame: moveNum, event: "agent_error", agentId }); break; }
+    if (!agent) { winner = color === 1 ? config.tankB.id : config.tankA.id; timeline.push({ frame: moveNum, event: "agent_error", agentId }); break; }
 
     try {
-      const move: any = agentFn(board, color, oppColor, consecutivePasses);
+      const exec = await agent.execute([board, color, oppColor, consecutivePasses], 200);
+      if (!exec.success) {
+        winner = color === 1 ? config.tankB.id : config.tankA.id;
+        timeline.push({ frame: moveNum, event: exec.errorType === "timeout" ? "agent_timeout" : "agent_error", agentId, error: exec.error });
+        break;
+      }
+      const move: any = exec.result;
       // pass: 空字符串、"pass"、null、undefined
       if (!move || move === "pass" || (Array.isArray(move) && move[0] === "pass")) {
         consecutivePasses++;

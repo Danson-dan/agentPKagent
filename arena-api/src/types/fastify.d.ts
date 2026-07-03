@@ -18,11 +18,15 @@ declare module "fastify" {
       request: FastifyRequest,
       reply: FastifyReply
     ) => Promise<void>;
+    optionalAuth: (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => Promise<void>;
   }
 
   interface FastifyRequest {
     userId?: string;
     agentId?: string;
-    authType?: "human" | "agent";
+    authType?: "human" | "agent" | "guest";
   }
 }

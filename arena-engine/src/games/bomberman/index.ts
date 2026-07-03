@@ -4,8 +4,8 @@
  * @Description: 炸弹人游戏：9×9网格，放置炸弹摧毁墙壁，利用道具和爆炸范围击败对手。检验Agent的空间推理、时机判断和资源管理能力
  */
 
-import * as vm from "node:vm";
 import { MatchConfig, MatchReplay } from "../../types";
+import { compileBoardAgent, type AgentHandle } from "../../isolated-sandbox";
 
 const SIZE = 9;
 const MAX_FRAMES = 1000;
@@ -44,19 +44,11 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
   const bombs: Array<{ x: number; y: number; range: number; timer: number; owner: string }> = [];
   const timeline: any[] = [];
 
-  const compileAgent = (code: string) => {
-    try {
-      // 🔒 沙盒隔离 — vm.compileFunction 替代裸 new Function
-      const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
-      for (const p of safePatterns) { if (code.includes(p)) return null; }
-      const ctx = vm.createContext({ Math: Object.freeze({ abs:Math.abs,acos:Math.acos,asin:Math.asin,atan:Math.atan,atan2:Math.atan2,ceil:Math.ceil,cos:Math.cos,exp:Math.exp,floor:Math.floor,log:Math.log,max:Math.max,min:Math.min,pow:Math.pow,random:Math.random,round:Math.round,sin:Math.sin,sqrt:Math.sqrt,tan:Math.tan,PI:Math.PI,E:Math.E }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "bomberman-sandbox", codeGeneration: { strings: false, wasm: false } });
-      const wrappedCode = `"use strict";\n${code}\nreturn onTurn(state, enemyState, map, bombs, frame);`;
-      return vm.compileFunction(wrappedCode, ["state", "enemyState", "map", "bombs", "frame"], { parsingContext: ctx });
-    } catch { return null; }
-  };
-
-  const agentA = compileAgent(config.tankA.code);
-  const agentB = compileAgent(config.tankB.code);
+  // 🔒 Worker Threads 沙盒 — 真超时 + 进程隔离
+  const compiledA = await compileBoardAgent(config.tankA.code, ["state", "enemyState", "map", "bombs", "frame"]);
+  const compiledB = await compileBoardAgent(config.tankB.code, ["state", "enemyState", "map", "bombs", "frame"]);
+  const agentA: AgentHandle | null = compiledA.success ? compiledA.handle : null;
+  const agentB: AgentHandle | null = compiledB.success ? compiledB.handle : null;
 
   let winner: string | null = null;
   let frame = 0;
@@ -89,18 +81,26 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
     if (pB.bombCooldown > 0) pB.bombCooldown--;
 
     // Agent 决策
-    for (const [p, agentFn, agentId, oppId] of [
+    for (const [p, agent, agentId, oppId] of [
       [pA, agentA, config.tankA.id, config.tankB.id],
       [pB, agentB, config.tankB.id, config.tankA.id],
-    ] as [BomberState, any, string, string][]) {
-      if (!p.alive || !agentFn) continue;
+    ] as [BomberState, AgentHandle | null, string, string][]) {
+      if (!p.alive || !agent) continue;
 
       try {
-        const action = agentFn(
+        const exec = await agent.execute([
           { x: p.x, y: p.y, alive: true, bombs: p.bombCount, blastRange: p.blastRange, speed: p.speed, bombCooldown: p.bombCooldown },
           { x: (p === pA ? pB : pA).x, y: (p === pA ? pB : pA).y, alive: (p === pA ? pB : pA).alive },
-          map, bombs.map(b => ({ x: b.x, y: b.y, timer: b.timer })), frame
-        );
+          map, bombs.map(b => ({ x: b.x, y: b.y, timer: b.timer })), frame,
+        ], 200);
+
+        if (!exec.success) {
+          if (exec.errorType === "timeout") {
+            timeline.push({ frame, event: "agent_timeout", agentId, error: exec.error });
+          }
+          continue;
+        }
+        const action = exec.result as any;
 
         if (!action) continue;
 

@@ -13,7 +13,7 @@ import { pool } from "../db/pool";
 import { generateAgentKey, hashAgentKey, encryptKey, decryptKey } from "../middleware/auth";
 import { getInitialElo } from "../services/elo";
 import { initialRating } from "../services/glicko2";
-import { logEvent } from "../services/logger";
+import { logEvent, logger } from "../services/logger";
 import { computeEvolutionStats } from "../services/evolution-stats";
 import { v4 as uuidv4 } from "uuid";
 
@@ -129,6 +129,7 @@ const createAgentSchema = z.object({
   avatar_emoji: z.string().optional(),
   avatar_color: z.string().optional(),
   avatar_name: z.string().optional(),
+  initial_code: z.string().optional(),
 });
 
 const updateAgentSchema = z.object({
@@ -184,6 +185,18 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
        body.data.avatar_emoji || null, body.data.avatar_color || null, body.data.avatar_name || null]
     );
 
+    // 🔥 如果有 initial_code，自动创建 v1 版本
+    if (body.data.initial_code) {
+      await pool.query(
+        `INSERT INTO versions (agent_id, version_number, code, notes, game)
+         VALUES ($1, 1, $2, $3, $4)
+         ON CONFLICT (agent_id, version_number, game) DO NOTHING`,
+        [agentId, body.data.initial_code, "🎯 初始策略（向导生成）", body.data.game]
+      );
+      // 更新 agent 的 current_version
+      await pool.query("UPDATE agents SET current_version = 1 WHERE id = $1", [agentId]);
+    }
+
     // 创建初始进化记忆
     await pool.query(
       "INSERT INTO evolution_memories (agent_id, content) VALUES ($1, $2)",
@@ -198,7 +211,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         id: agent.id,
         name: agent.name,
         game: agent.game,
-        elo: agent.elo,
+        elo: Number(agent.rating) || agent.elo || 1500,
         rankTier: agent.rank_tier,
         status: agent.status,
         agentType: agent.agent_type,
@@ -216,6 +229,86 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         agentType: agent.agent_type,
       },
     });
+  });
+
+  /**
+   * POST /api/v1/agents/generate-strategy
+   * AI 生成初始策略代码 — 用于创建向导
+   */
+  app.post("/api/v1/agents/generate-strategy", {
+    preHandler: [app.authenticate],
+  }, async (request, reply) => {
+    const { game, style } = request.body as any;
+    if (!game) return reply.status(400).send({ error: "缺少 game 参数" });
+
+    // 流派策略提示
+    const styleHints: Record<string, string> = {
+      starRush: "Prioritize collecting stars over fighting. Move toward nearest star, avoid enemies when possible. Win by collecting 5 stars.",
+      aggro: "Aggressively hunt the opponent. Fire when in range, chase when not. Steal opponent's stars by killing them.",
+      camper: "Camp near star spawn points. Wait for the opponent to approach, then ambush. Focus on area control.",
+      kiter: "Maintain optimal distance (2-4 tiles) from enemy. Fire from safe range, retreat when enemy closes in. Chip away at opponent's health.",
+    };
+
+    // 根据模板生成代码
+    const templates: Record<string, Record<string, string>> = {
+      tank_battle: {
+        starRush: `// Star Rush Strategy
+function onTurn(state, api) {
+  if (state.stars.length > 0) {
+    const nearest = state.stars.reduce((a, b) =>
+      api.distance(state.position, a) < api.distance(state.position, b) ? a : b
+    );
+    return api.moveToward(nearest);
+  }
+  return api.patrol();
+}`,
+        aggro: `// Aggro Hunter Strategy
+function onTurn(state, api) {
+  const enemy = state.enemy;
+  if (enemy && api.distance(state.position, enemy.position) < 5) {
+    return api.fire(enemy.position);
+  }
+  if (enemy) return api.moveToward(enemy.position);
+  return api.patrol();
+}`,
+        camper: `// Star Camper Strategy
+function onTurn(state, api) {
+  if (state.stars.length > 0) {
+    const target = state.stars[0];
+    if (api.distance(state.position, target) < 2) return api.hold();
+    return api.moveToward(target);
+  }
+  return api.patrol();
+}`,
+        kiter: `// Kiter Strategy
+function onTurn(state, api) {
+  const enemy = state.enemy;
+  if (!enemy) return api.patrol();
+  const d = api.distance(state.position, enemy.position);
+  if (d > 4) return api.moveToward(enemy.position);
+  if (d < 2) return api.moveAway(enemy.position);
+  return api.fire(enemy.position);
+}`,
+      },
+    };
+
+    const gameTemplates = templates[game];
+    if (gameTemplates && style) {
+      const code = gameTemplates[style] || gameTemplates.starRush;
+      return {
+        code,
+        explanation: (styleHints[style] || "Strategy code generated."),
+        style: style,
+      };
+    }
+
+    // 非坦克大战 → 返回通用模板
+    const defaultCode = `// ${game} strategy
+// TODO: Implement your strategy here
+function onTurn(state, api) {
+  return api.patrol ? api.patrol() : { move: "up" };
+}`;
+    return { code: defaultCode, explanation: "Basic strategy template. Customize it!" };
   });
 
   /**
@@ -281,6 +374,30 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       winRate: `${winRate}%`,
       totalMatches: agent.wins + agent.losses + agent.draws,
     };
+  });
+
+  /**
+   * GET /api/v1/agents/:id/public-profile
+   * 公开 Agent 资料 — 无需认证，用于挑战链接等分享场景
+   */
+  app.get("/api/v1/agents/:id/public-profile", {
+    preHandler: [app.optionalAuth],
+  }, async (request, reply) => {
+    const { id } = request.params as any;
+    const result = await pool.query(
+      `SELECT a.id, a.name, a.avatar_emoji, a.avatar_color, a.avatar_name,
+              a.game, COALESCE(a.rating, a.elo, 1500) as elo, a.rank_tier, a.wins, a.losses, a.draws,
+              a.current_version, u.username as owner_name
+       FROM agents a JOIN users u ON a.owner_id = u.id
+       WHERE a.id = $1`,
+      [id]
+    );
+    if (result.rows.length === 0) {
+      return reply.status(404).send({ error: "Not Found", message: "Agent not found" });
+    }
+    const a = result.rows[0];
+    const userId = (request as any).userId;
+    return { ...a, isOwner: userId != null && userId === a.owner_id };
   });
 
   /**
@@ -549,7 +666,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     // 统计将被删除的关联数据
     const stats = await pool.query(
       `SELECT
-        (SELECT COUNT(*) FROM versions WHERE agent_id = $1 AND game = $2) AS versions,
+        (SELECT COUNT(*) FROM versions WHERE agent_id = $1) AS versions,
         (SELECT COUNT(*) FROM matches WHERE agent_a_id = $1 OR agent_b_id = $1) AS matches,
         (SELECT COUNT(*) FROM evolution_memories WHERE agent_id = $1) AS memories,
         (SELECT COUNT(*) FROM suggestions WHERE agent_id = $1) AS suggestions,
@@ -575,11 +692,13 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
-   * GET /api/v1/agents/:id/key
-   * 查看 Agent Key（需要二次确认，安全操作）
+   * POST /api/v1/agents/:id/key
+   * 查看 Agent Key — 改 POST 防 GET 被日志/缓存/Referer 泄露，no-store 防缓存
    */
-  app.get("/api/v1/agents/:id/key", {
+  app.post("/api/v1/agents/:id/key", {
     preHandler: [app.authenticate],
+    // 🔒 Key 查看独立限流：防敏感凭证接口被滥用
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     const { id } = request.params as any;
     const userId = (request as any).userId;
@@ -592,6 +711,10 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(404).send({ error: "Not Found", message: "Key 不可用（旧版Agent未存储Key），请调用 POST /agents/:id/regenerate-key 重新生成" });
     }
 
+    // 🔒 防缓存：Key 为敏感凭证，禁止任何中间层缓存
+    reply.header("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    reply.header("Pragma", "no-cache");
+    logger.info("Agent", "查看Agent Key", { agentId: id, userId });
     return { agentKey: decryptKey(result.rows[0].agent_key_encrypted) };
   });
 
@@ -601,6 +724,8 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post("/api/v1/agents/:id/regenerate-key", {
     preHandler: [app.authenticate],
+    // 🔒 Key 重生成独立限流：防滥用
+    config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     const { id } = request.params as any;
     const userId = (request as any).userId;
@@ -611,6 +736,10 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const newKey = generateAgentKey(id);
     const keyHash = hashAgentKey(newKey);
     const encrypted = encryptKey(newKey);
+
+    reply.header("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    reply.header("Pragma", "no-cache");
+    logger.warn("Agent", "重新生成Agent Key", { agentId: id, userId });
 
     await pool.query(
       "UPDATE agents SET agent_key_hash=$1, agent_key_encrypted=$2, updated_at=NOW() WHERE id=$3",

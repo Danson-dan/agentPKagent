@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .env
+.env.prod
+.env.local
 *.log
 .DS_Store
 arena-engine/dist/

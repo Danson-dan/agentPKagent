@@ -6,13 +6,17 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { agents, matches as matchApi } from "../lib/api";
-import { Play, Pause, SkipBack, SkipForward } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Download } from "lucide-react";
 import { drawTankBattle, drawGomoku, drawBomberman } from "../components/replay";
+import DecisionPanel from "../components/replay/DecisionPanel";
+import { exportGif, downloadGif } from "../lib/gif-exporter";
 
 const CELL = 20; // 适中大小
 
 export default function ReplayViewer() {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const matchId = searchParams.get("id") || "";
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -22,6 +26,8 @@ export default function ReplayViewer() {
   const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(true);
   const [agentList, setAgentList] = useState<any[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(0);
 
   useEffect(() => {
     agents.list().then(res => setAgentList(res.agents.filter((a:any)=>a.wins+a.losses+a.draws>0))).catch(()=>{});
@@ -87,6 +93,34 @@ export default function ReplayViewer() {
 
   useEffect(() => { draw(); }, [draw]);
 
+  // GIF 导出
+  const handleExportGif = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !replay) return;
+    setExporting(true);
+    setExportProgress(0);
+    try {
+      const maxFrames = replay.durationFrames || 300;
+      const exportFrames = Math.min(maxFrames, 600); // 上限 600 帧
+      const url = await exportGif({
+        canvas,
+        frameCount: exportFrames,
+        fps: 8,
+        onProgress: setExportProgress,
+        renderFrame: (f, ctx) => {
+          if (replay.game === "gomoku") drawGomoku(ctx, replay, f);
+          else if (replay.game === "bomberman") drawBomberman(ctx, replay, f);
+          else drawTankBattle(ctx, replay, f);
+        },
+      });
+      downloadGif(url);
+    } catch (e: any) {
+      alert("GIF export failed: " + (e.message || "Unknown error"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (loading && matchId) return <div className="text-center py-20"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto" /></div>;
 
   if (matchId && replay) {
@@ -137,6 +171,7 @@ export default function ReplayViewer() {
       skill_used: "border-l-purple-500", agent_crash: "border-l-red-600",
     };
     return (
+      <>
       <div className="flex gap-4 items-stretch">
         {/* 🔥 左栏：事件日志 */}
         <div className="flex-1 min-w-0 flex flex-col">
@@ -206,6 +241,14 @@ export default function ReplayViewer() {
             <select value={speed} onChange={e => setSpeed(Number(e.target.value))} className="bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[12px] text-gray-300">
               <option value={1}>1×</option><option value={3}>3×</option><option value={5}>5×</option><option value={10}>10×</option>
             </select>
+            <button
+              onClick={handleExportGif}
+              disabled={exporting}
+              className="text-gray-400 hover:text-indigo-400 p-1 transition disabled:opacity-50"
+              title={t("replay.exportGif")}
+            >
+              {exporting ? <span className="text-[10px] text-indigo-400">{exportProgress}%</span> : <Download className="w-3 h-3" />}
+            </button>
           </div>
           )}
         </div>
@@ -273,6 +316,15 @@ export default function ReplayViewer() {
           </div>
         </div>
       </div>
+      {/* 战术复盘面板 — 独立一行，不参与三栏布局 */}
+      <DecisionPanel
+        decisions={replay.decisionPoints || []}
+        currentFrame={frame}
+        agentAName={replay.participants?.agentA?.name || "Agent A"}
+        agentBName={replay.participants?.agentB?.name || "Agent B"}
+        agentAId={replay.participants?.agentA?.id}
+      />
+      </>
     );
   }
 

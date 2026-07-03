@@ -63,7 +63,7 @@ export async function dailySnapshot(): Promise<void> {
   const today = new Date().toISOString().split("T")[0];
 
   const result = await pool.query(
-    `SELECT id, elo,
+    `SELECT id, COALESCE(rating, elo, 1500) as elo,
             CASE WHEN wins + losses + draws > 0
               THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
               ELSE 0 END as win_rate

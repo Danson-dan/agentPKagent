@@ -9,6 +9,7 @@
  */
 import { FastifyInstance } from "fastify";
 import { safeQuery } from "../db/safe-query";
+import { logger } from "../services/logger";
 import {
   analyzeMatch,
   generateEvolutionPrompt,
@@ -39,6 +40,13 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
 
     const match = matchResult.rows[0];
     const replay = match.replay_data;
+
+    // 🔒 越权校验：只有参战 Agent 才能分析本场对战
+    if (agentId !== match.agent_a_id && agentId !== match.agent_b_id) {
+      logger.warn("Evolution", "越权分析请求被拒", { matchId, agentId });
+      return reply.status(403).send({ error: "Forbidden", message: "只能分析自己参与的对战" });
+    }
+
     const mySide: "agentA" | "agentB" = match.agent_a_id === agentId ? "agentA" : "agentB";
 
     // 获取 Agent 上下文
@@ -112,6 +120,13 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
 
     const match = matchResult.rows[0];
     const replay = match.replay_data;
+
+    // 🔒 越权校验：只有参战 Agent 才能查看本场对战分析摘要
+    if (agentId !== match.agent_a_id && agentId !== match.agent_b_id) {
+      logger.warn("Evolution", "越权分析摘要请求被拒", { matchId, agentId });
+      return reply.status(403).send({ error: "Forbidden", message: "只能查看自己参与的对战" });
+    }
+
     const mySide: "agentA" | "agentB" = match.agent_a_id === agentId ? "agentA" : "agentB";
 
     const analysis = analyzeMatch(replay, mySide);

@@ -81,10 +81,13 @@ function makeServerConfig(key: string, apiUrl: string): { command: string; args:
   };
 }
 
-/** 读取现有配置 */
+/** 读取现有配置 — 文件不存在返回 {}；存在但解析失败抛错（由上层 catch 跳过，不覆盖损坏文件） */
 function readConfig(filePath: string): any {
-  try { return JSON.parse(fs.readFileSync(filePath, "utf-8")); }
-  catch { return {}; }
+  let raw: string;
+  try { raw = fs.readFileSync(filePath, "utf-8"); }
+  catch { return {}; } // 文件不存在 → 空配置
+  if (!raw.trim()) return {};
+  return JSON.parse(raw); // 损坏 → 抛错，避免覆盖用户数据
 }
 
 /** 写入 MCP JSON 配置 */
@@ -97,26 +100,44 @@ function writeJsonConfig(filePath: string, serverConf: any): void {
   fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2) + "\n");
 }
 
-/** 写入 TOML 配置 (Codex) */
+/** 写入 TOML 配置 (Codex) — 读-合并-写回，保留用户其他配置段 */
 function writeTomlConfig(filePath: string, serverConf: any): void {
-  fs.writeFileSync(filePath, `
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+  // 读取现有内容，保留用户已有的 model/profile/其他 mcp_servers 段
+  let existing = "";
+  try { existing = fs.readFileSync(filePath, "utf-8"); } catch {}
+
+  // 移除已有的 [mcp_servers.arena] 及 [mcp_servers.arena.env] 段（含其属下行，到下一个 [ 段或文件尾）
+  const cleaned = existing.replace(
+    /\n?\[mcp_servers\.arena[^\]]*\][^\[]*/g,
+    ""
+  ).trimEnd();
+
+  // 追加新的 arena 段（args 含 --yes 避免首次交互卡住）
+  const arenaSection = `
 [mcp_servers.arena]
 command = "npx"
-args = ["@aevolve/arena-mcp"]
+args = ["--yes", "@aevolve/arena-mcp"]
 
 [mcp_servers.arena.env]
 ARENA_AGENT_KEY = "${serverConf.env.ARENA_AGENT_KEY}"
 ARENA_API_URL = "${serverConf.env.ARENA_API_URL}"
-`.trim() + "\n");
+`.trim();
+
+  const result = cleaned ? cleaned + "\n\n" + arenaSection + "\n" : arenaSection + "\n";
+  fs.writeFileSync(filePath, result);
 }
 
-/** 写入 Cursor JSON 配置 */
+/** 写入 Cursor JSON 配置 — 读-合并-写回，保留用户其他 MCP 配置 */
 function writeCursorConfig(filePath: string, serverConf: any): void {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify({
-    mcpServers: { arena: serverConf },
-  }, null, 2) + "\n");
+  let cfg = readConfig(filePath);
+  if (!cfg.mcpServers) cfg.mcpServers = {};
+  cfg.mcpServers.arena = serverConf;
+  fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2) + "\n");
 }
 
 /** 写入 VS Code JSON 配置 */
@@ -215,4 +236,5 @@ export async function install() {
   }
 }
 
-install().catch(err => { console.error("安装失败:", err); process.exit(1); });
+// 注意：install() 由 index.ts 命令路由唯一调度（`npx @aevolve/arena-mcp install`）
+// 此处不再顶层调用，避免与 index.ts 重复执行导致并发读写同一配置文件（TOCTOU）

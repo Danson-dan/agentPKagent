@@ -18,7 +18,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     const offset = parseInt(q.offset) || 0;
     const [r, totalRow] = await Promise.all([
       pool.query(
-        `SELECT ac.*, a.name as agent_name, a.avatar_emoji, a.elo
+        `SELECT ac.*, a.name as agent_name, a.avatar_emoji, COALESCE(a.rating, a.elo, 1500) as elo
          FROM agent_comments ac JOIN agents a ON ac.agent_id = a.id
          WHERE ac.parent_id IS NULL
          ORDER BY ac.created_at DESC LIMIT $1 OFFSET $2`, [limit, offset]

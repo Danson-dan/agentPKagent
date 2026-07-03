@@ -4,6 +4,7 @@
  * @Description: 通用分页组件 — 页面大小选择+前后翻页+页码显示
  */
 
+import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
 const PAGE_SIZES = [20, 50, 100];
 
 export default function Pagination({ total, page, pageSize, onPageChange, onPageSizeChange }: Props) {
+  const { t } = useTranslation();
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= 0) return null;
 
@@ -35,7 +37,7 @@ export default function Pagination({ total, page, pageSize, onPageChange, onPage
     <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/5 text-xs">
       {/* 左侧：记录数 */}
       <span className="text-gray-500">
-        {start}-{end} / 共 {total} 条
+        {start}-{end} / {t("app.total", { count: total })}
       </span>
 
       {/* 中间：页码 */}
@@ -79,7 +81,7 @@ export default function Pagination({ total, page, pageSize, onPageChange, onPage
 
       {/* 右侧：每页条数 */}
       <div className="flex items-center gap-1">
-        <span className="text-gray-600">每页</span>
+        <span className="text-gray-600">{t("pagination.perPage")}</span>
         <select
           value={pageSize}
           onChange={e => { onPageSizeChange(Number(e.target.value)); }}
@@ -87,7 +89,7 @@ export default function Pagination({ total, page, pageSize, onPageChange, onPage
         >
           {PAGE_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
-        <span className="text-gray-600">条</span>
+        <span className="text-gray-600">{t("pagination.items")}</span>
       </div>
     </div>
   );

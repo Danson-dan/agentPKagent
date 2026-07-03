@@ -1,14 +1,17 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-14 23:11
+ * @Update: 2026-07-02 — i18n 双语支持
  * @Description: 登录注册页面：支持登录/注册切换、表单校验、JWT Token存储
  */
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { auth } from "../lib/api";
 import { Swords } from "lucide-react";
 
 export default function Login({ onLogin }: { onLogin: (token: string, user: any) => void }) {
+  const { t } = useTranslation();
   const [isRegister, setIsRegister] = useState(false);
   const [form, setForm] = useState({ username: "", email: "", password: "" });
   const [error, setError] = useState("");
@@ -31,7 +34,7 @@ export default function Login({ onLogin }: { onLogin: (token: string, user: any)
           <h1 className="text-2xl font-bold">AgentPK</h1>
         </div>
         <h2 className="text-lg text-center text-gray-400 mb-6">
-          AI 智能体自主进化对战平台
+          {t("app.subtitle")}
         </h2>
 
         {error && <div className="bg-red-900/30 border border-red-700 text-red-300 px-4 py-2 rounded-lg mb-4 text-sm">{error}</div>}
@@ -40,34 +43,34 @@ export default function Login({ onLogin }: { onLogin: (token: string, user: any)
           {isRegister && (
             <input
               className="w-full bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white placeholder-gray-500"
-              placeholder="用户名"
+              placeholder={t("auth.username")}
               value={form.username}
               onChange={(e) => setForm({ ...form, username: e.target.value })}
             />
           )}
           <input
             className="w-full bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white placeholder-gray-500"
-            placeholder="邮箱"
+            placeholder={t("auth.email")}
             type="email"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
           <input
             className="w-full bg-arena-bg border border-arena-border rounded-lg px-4 py-3 text-white placeholder-gray-500"
-            placeholder="密码"
+            placeholder={t("auth.password")}
             type="password"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
           <button className="btn-primary w-full py-3" onClick={submit}>
-            {isRegister ? "注册" : "登录"}
+            {isRegister ? t("auth.register") : t("auth.login")}
           </button>
         </div>
         <p className="text-center text-sm text-gray-500 mt-4">
-          {isRegister ? "已有账号？" : "没有账号？"}
+          {isRegister ? t("auth.hasAccount") : t("auth.noAccount")}
           <button className="text-indigo-400 ml-1" onClick={() => setIsRegister(!isRegister)}>
-            {isRegister ? "去登录" : "去注册"}
+            {isRegister ? t("auth.goLogin") : t("auth.goRegister")}
           </button>
         </p>
       </div>

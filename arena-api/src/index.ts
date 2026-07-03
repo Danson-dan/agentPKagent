@@ -34,7 +34,7 @@ import { pveRoutes } from "./routes/pve";
 import { adminExtraRoutes } from "./routes/admin-extra";
 import { gameRoutes } from "./routes/games";
 import { platformRoutes } from "./routes/platform";
-import { humanAuth, agentAuth, anyAuth } from "./middleware/auth";
+import { humanAuth, agentAuth, anyAuth, optionalAuth } from "./middleware/auth";
 import { registerErrorHandler } from "./middleware/error-handler";
 import { logger } from "./services/logger";
 
@@ -47,8 +47,23 @@ if (!jwtSecret) {
 }
 const JWT_SECRET: string = jwtSecret;
 
+// 🔒 Agent Key 加密密钥必须独立于 JWT_SECRET，不可回落，否则无法独立轮换
+const agentKeySecret = process.env.AGENT_KEY_SECRET;
+if (!agentKeySecret) {
+  console.error("❌ 致命错误: 未设置 AGENT_KEY_SECRET 环境变量");
+  console.error("   必须独立于 JWT_SECRET（生成方式: openssl rand -hex 64）");
+  console.error("   启动方式: AGENT_KEY_SECRET=<random-secret> npm start");
+  process.exit(1);
+}
+if (agentKeySecret === JWT_SECRET) {
+  console.error("⚠️ 安全警告: AGENT_KEY_SECRET 与 JWT_SECRET 相同，无法独立轮换");
+  console.error("   请设置不同的值以解耦密钥");
+}
+
 async function main() {
   const app = Fastify({
+    // 🔒 信任反代：nginx 后 request.ip 取真实客户端 IP，限流才有效
+    trustProxy: true,
     logger: {
       level: process.env.NODE_ENV === "production" ? "info" : "debug",
       transport: process.env.NODE_ENV !== "production"
@@ -88,6 +103,7 @@ async function main() {
   app.decorate("authenticate", humanAuth);
   app.decorate("agentAuth", agentAuth);
   app.decorate("anyAuth", anyAuth);
+  app.decorate("optionalAuth", optionalAuth);
 
   // 🔥 全局错误处理（必须在路由之前注册）
   registerErrorHandler(app);

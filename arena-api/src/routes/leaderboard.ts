@@ -20,7 +20,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
    *        limit=20
    */
   app.get("/api/v1/leaderboard", {
-    preHandler: [app.anyAuth],
+    preHandler: [app.optionalAuth],
   }, async (request) => {
     const query = request.query as any;
     const type = query.type || "elo";
@@ -176,7 +176,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
         sql = `
           SELECT id, name, game, rating as elo, rank_tier, wins, losses, draws, current_version
           FROM agents WHERE status = 'active'
-          ORDER BY a.rating DESC LIMIT $1 OFFSET $2`;
+          ORDER BY rating DESC LIMIT $1 OFFSET $2`;
         params.push(limit);
         params.push(offset);
     }
@@ -206,7 +206,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
                 ELSE 0 END as win_rate
        FROM agents WHERE status = 'active'
-       ORDER BY a.rating DESC LIMIT 50`
+       ORDER BY rating DESC LIMIT 50`
     );
 
     return {
@@ -228,20 +228,20 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
     const maxElo = parseInt(query.maxElo) || 9999;
     const limit = Math.min(parseInt(query.limit) || 20, 50);
 
-    // 获取自己的 ELO
-    const myResult = await safeQuery("SELECT elo, game FROM agents WHERE id = $1", [agentId]);
-    const myElo = myResult.rows[0]?.rating || 1500;
+    // 获取自己的评分（统一用 Glicko-2 rating，过渡期 COALESCE 旧 elo）
+    const myResult = await safeQuery("SELECT rating, elo, game FROM agents WHERE id = $1", [agentId]);
+    const myElo = Number(myResult.rows[0]?.rating) || Number(myResult.rows[0]?.elo) || 1500;
     const myGame = myResult.rows[0]?.game;
 
     const result = await safeQuery(
-      `SELECT id, name, elo, rank_tier, current_version, wins, losses, draws,
+      `SELECT id, name, COALESCE(rating, elo, 1500) as elo, rank_tier, current_version, wins, losses, draws,
               CASE WHEN wins + losses + draws > 0
                 THEN ROUND(wins::numeric / (wins + losses + draws) * 100, 1)
                 ELSE 0 END as win_rate
        FROM agents
        WHERE status IN ('active','initializing') AND id != $1 AND game = $2
-         AND elo BETWEEN $3 AND $4
-       ORDER BY ABS(elo - $5)
+         AND COALESCE(rating, elo, 1500) BETWEEN $3 AND $4
+       ORDER BY ABS(COALESCE(rating, elo, 1500) - $5)
        LIMIT $6`,
       [agentId, myGame, minElo, maxElo, myElo, limit]
     );

@@ -62,7 +62,7 @@ export async function computeEvolutionStats(agentId: string, game?: string): Pro
   // 🔥 修复: 在reverse()之前先取最近20场(DESC顺序下slice(0,20)=最新)
   const recentMatches = eloResult.rows.slice(0, 20);
   const eloChanges = eloResult.rows.reverse();
-  let simulatedElo = agent.elo || 1000;
+  let simulatedElo = Number(agent.rating) || Number(agent.elo) || 1500;
   for (let i = eloChanges.length - 1; i >= 0; i--) {
     simulatedElo -= (eloChanges[i].elo_change || 0);
   }
@@ -118,7 +118,7 @@ export async function computeEvolutionStats(agentId: string, game?: string): Pro
   evolutionScore = Math.max(0, Math.min(100, evolutionScore));
 
   return {
-    currentElo: agent.elo || 1000,
+    currentElo: Number(agent.rating) || Number(agent.elo) || 1500,
     eloHistory: sampledHistory,
     totalMatches: agent.wins + agent.losses + agent.draws,
     overallWinRate: Math.round(overallWinRate * 100),

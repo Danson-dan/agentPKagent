@@ -3,8 +3,8 @@
  * @Date: 2026-06-29
  * @Description: 国际象棋引擎 — 8×8标准棋盘，UCI走法，沙盒执行Agent代码
  */
-import * as vm from "node:vm";
 import { MatchConfig, MatchReplay } from "../../types";
+import { compileBoardAgent, type AgentHandle } from "../../isolated-sandbox";
 
 const SIZE = 8;
 const INIT_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -244,28 +244,20 @@ async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
   let frames = 0;
   const MAX_MOVES = 200;
 
-  const compileAgent = (code: string) => {
-    try {
-      const safePatterns = ["require", "import(", "fetch", "process", "global", "eval(", "Function(", "constructor."];
-      for (const p of safePatterns) { if (code.includes(p)) return null; }
-      const ctx = vm.createContext({ Math: Object.freeze({ abs:Math.abs,ceil:Math.ceil,floor:Math.floor,max:Math.max,min:Math.min,random:Math.random,round:Math.round,sqrt:Math.sqrt,PI:Math.PI }), JSON, parseInt, parseFloat, Array, Object, String, Number, Boolean, Map, Set, Date, NaN, Infinity, undefined }, { name: "chess-sandbox", codeGeneration: { strings: false, wasm: false } });
-      const wrappedCode = `"use strict";\n${code}\nreturn onTurn(board, color, oppColor, fen, legalMoves);`;
-      const compiled = vm.compileFunction(wrappedCode, ["board", "color", "oppColor", "fen", "legalMoves"], { parsingContext: ctx });
-      return compiled;
-    } catch { return null; }
-  };
-
-  const agentA = compileAgent(config.tankA.code);
-  const agentB = compileAgent(config.tankB.code);
+  // 🔒 Worker Threads 沙盒 — 真超时 + 进程隔离
+  const compiledA = await compileBoardAgent(config.tankA.code, ["board", "color", "oppColor", "fen", "legalMoves"]);
+  const compiledB = await compileBoardAgent(config.tankB.code, ["board", "color", "oppColor", "fen", "legalMoves"]);
+  const agentA: AgentHandle | null = compiledA.success ? compiledA.handle : null;
+  const agentB: AgentHandle | null = compiledB.success ? compiledB.handle : null;
 
   for (let moveNum = 0; moveNum < MAX_MOVES; moveNum++) {
     frames++;
     const color = turn;
     const oppColor = color === "w" ? "b" : "w";
-    const agentFn = color === "w" ? agentA : agentB;
+    const agent = color === "w" ? agentA : agentB;
     const agentId = color === "w" ? config.tankA.id : config.tankB.id;
 
-    if (!agentFn) { winner = oppColor === "w" ? config.tankA.id : config.tankB.id; timeline.push({ frame: moveNum, event: "agent_error", agentId }); break; }
+    if (!agent) { winner = oppColor === "w" ? config.tankA.id : config.tankB.id; timeline.push({ frame: moveNum, event: "agent_error", agentId }); break; }
 
     const legalMoves = generateLegalMoves(board, color, castling, ep);
     if (legalMoves.length === 0) {
@@ -281,7 +273,13 @@ async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
     });
 
     try {
-      const moveStr: string = agentFn(board, color, oppColor, boardToFEN(board, turn), uciMoves);
+      const exec = await agent.execute([board, color, oppColor, boardToFEN(board, turn), uciMoves], 200);
+      if (!exec.success) {
+        winner = oppColor === "w" ? config.tankA.id : config.tankB.id;
+        timeline.push({ frame: moveNum, event: exec.errorType === "timeout" ? "agent_timeout" : "agent_error", agentId, error: exec.error });
+        break;
+      }
+      const moveStr: string = exec.result as string;
       const parsed = parseUCI(moveStr);
       if (!parsed || !legalMoves.some(m => m.from[0] === parsed.from[0] && m.from[1] === parsed.from[1] && m.to[0] === parsed.to[0] && m.to[1] === parsed.to[1])) {
         winner = oppColor === "w" ? config.tankA.id : config.tankB.id;

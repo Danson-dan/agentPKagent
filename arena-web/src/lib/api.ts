@@ -131,7 +131,7 @@ export const auth = {
 export const agents = {
   list: () => request<{ agents: any[] }>("/agents"),
   get: (id: string) => request<any>(`/agents/${id}`),
-  create: (data: { name: string; game: string; agentType?: string; avatar_emoji?: string; avatar_color?: string; avatar_name?: string }) =>
+  create: (data: { name: string; game: string; agentType?: string; avatar_emoji?: string; avatar_color?: string; avatar_name?: string; initial_code?: string }) =>
     request<{ agent: any; agentKey: string; instructions: any }>("/agents", {
       method: "POST",
       body: JSON.stringify(data),
@@ -148,7 +148,9 @@ export const agents = {
   delete: (id: string) =>
     request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
   getKey: (id: string) =>
-    request<{ agentKey: string }>(`/agents/${id}/key`),
+    request<{ agentKey: string }>(`/agents/${id}/key`, { method: "POST" }),
+  getPublicProfile: (id: string) =>
+    request<any>(`/agents/${id}/public-profile`),
 
   // Agent 视角（用 Agent Key）
   getContext: (agentKey: string) =>

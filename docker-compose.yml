@@ -60,7 +60,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-agentpk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-agentpk}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       JWT_SECRET: ${JWT_SECRET}
-      AGENT_KEY_SECRET: ${AGENT_KEY_SECRET:-${JWT_SECRET}}
+      AGENT_KEY_SECRET: ${AGENT_KEY_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:9761}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
