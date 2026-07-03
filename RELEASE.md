@@ -1,5 +1,21 @@
 # Aevolve Arena 发布记录
 
+## v0.8.4 — 密钥轮换自动化 + v0.8.3 稳定版发布 (2026-07-03)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.4 · API: v0.4.4 · Engine: v0.4.4 · MCP: `@aevolve/arena-mcp@0.4.1`
+- 部署时间: 2026-07-03 · 状态: ✅ 已部署 + 密钥已轮换
+
+### 🔐 密钥轮换完成
+
+- 生产密钥已全部轮换（JWT_SECRET / AGENT_KEY_SECRET / POSTGRES_PASSWORD）
+- 旧密钥失效：用户需重新登录 + 重新生成 Agent Key
+- 自动化脚本 `scripts/rotate-keys.sh` 已部署到服务器
+- `docker-compose.prod.yml` 敏感值全部改为环境变量引用，不再硬编码
+- `.env.prod` 模板 + `.gitignore` 已配置
+
+---
+
 ## v0.8.3 — P0 安全与正确性修复批次 (2026-07-03)
 
 ### 🏷️ 系统版本
