@@ -151,14 +151,15 @@ CREATE INDEX idx_lb_snapshot_agent ON leaderboard_snapshots(agent_id);
 -- ============ 锦标赛 ============
 CREATE TABLE IF NOT EXISTS tournaments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(200) NOT NULL,
-    game VARCHAR(50) NOT NULL DEFAULT 'tank_battle',
-    max_participants INTEGER DEFAULT 16,
+    name VARCHAR(100) NOT NULL,
+    game VARCHAR(50) DEFAULT 'tank_battle',
     status VARCHAR(20) DEFAULT 'open',     -- open | in_progress | completed | cancelled
-    creator_id UUID REFERENCES users(id),
-    created_at TIMESTAMPTZ DEFAULT NOW(),
+    created_by UUID REFERENCES users(id),
+    max_participants INTEGER DEFAULT 16,
+    current_round INTEGER DEFAULT 0,
     started_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ,
+    ended_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
     registration_deadline TIMESTAMPTZ      -- 报名截止时间，过期未满员标记 cancelled
 );
 

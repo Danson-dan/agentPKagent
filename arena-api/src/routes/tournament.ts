@@ -11,7 +11,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/tournaments", { preHandler: [app.anyAuth] }, async () => {
     // 🔥 lazy update: 报名截止且未满员的 open 锦标赛自动标记为 cancelled（前端显示"已结束"）
     await pool.query(
-      `UPDATE tournaments SET status='cancelled', completed_at=NOW()
+      `UPDATE tournaments SET status='cancelled', ended_at=NOW()
        WHERE status='open' AND registration_deadline IS NOT NULL AND NOW() > registration_deadline
          AND (SELECT COUNT(*) FROM tournament_participants tp WHERE tp.tournament_id=tournaments.id) < max_participants`
     );

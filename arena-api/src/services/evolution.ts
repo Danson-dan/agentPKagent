@@ -411,7 +411,13 @@ export async function autoReviewBattle(
   mySide: "agentA" | "agentB",
   scene: string
 ): Promise<void> {
+  // 🔒 用 SAVEPOINT 隔离复盘写入: INSERT失败时 ROLLBACK TO SAVEPOINT 恢复主事务,
+  //    避免 PG 事务进入 aborted 状态导致对战结算(含 matches)整体回滚
+  let spSet = false;
   try {
+    await client.query("SAVEPOINT auto_review_sp");
+    spSet = true;
+
     const analysis = analyzeMatch(replay as MatchReplay, mySide);
     const opponentSide = mySide === "agentA" ? "agentB" : "agentA";
     const opponentName = replay?.participants?.[opponentSide]?.name || "对手";
@@ -429,9 +435,12 @@ export async function autoReviewBattle(
        VALUES ($1, 'lesson', $2, $3, $4, CURRENT_DATE)`,
       [agentId, title, content, matchId]
     );
+    await client.query("RELEASE SAVEPOINT auto_review_sp");
+    spSet = false;
     logger.info("Evolution", "自动复盘写入", { agentId: agentId.slice(0, 8), matchId, scene, result: resultLabel });
   } catch (e: any) {
-    // 复盘失败不影响对战结果，仅记录告警
+    // 复盘失败: 回滚到 SAVEPOINT 恢复主事务, 不影响对战结算
+    if (spSet) await client.query("ROLLBACK TO SAVEPOINT auto_review_sp").catch(() => {});
     logger.warn("Evolution", "自动复盘失败(不影响对战)", { agentId: agentId.slice(0, 8), matchId, error: e.message });
   }
 }
