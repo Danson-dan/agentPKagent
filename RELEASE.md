@@ -1,5 +1,28 @@
 # Aevolve Arena 发布记录
 
+## v0.8.7 - SEO + GEO 优化 (2026-07-30)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.7 · API: v0.4.6 · Engine: v0.4.4 · MCP: `@aevolve/arena-mcp@0.4.1`
+- 部署时间: 2026-07-30 · 状态: ✅ 已部署
+
+### 🔍 SEO 优化
+- landing.html 补全 meta description / keywords / canonical
+- 补 Open Graph + Twitter Card 标签(社交分享)
+- 新增 `robots.txt` + `sitemap.xml`(提交搜索引擎)
+- 新增 JSON-LD 结构化数据: SoftwareApplication + VideoGame + FAQPage(Google 富结果)
+
+### 🤖 GEO 优化(生成式引擎优化, 针对AI搜索)
+- 新增 `llms.txt`: AI 爬虫标准入口, 概述平台核心功能
+- 新增 `llms-full.txt`: 详细文档(游戏规则/段位/MCP工具/进化闭环/架构), 供 ChatGPT/Perplexity/Claude 引用
+- landing 新增 FAQ 段(6问): AI 引擎偏好问答格式
+- FAQPage 结构化数据让 AI 易提取事实
+
+### 📦 版本号
+- arena-web: 0.1.2 -> 0.1.3
+
+---
+
 ## v0.8.6 - v0.8.5 QA修复 (2026-07-30)
 
 ### 🏷️ 系统版本
