@@ -154,11 +154,12 @@ CREATE TABLE IF NOT EXISTS tournaments (
     name VARCHAR(200) NOT NULL,
     game VARCHAR(50) NOT NULL DEFAULT 'tank_battle',
     max_participants INTEGER DEFAULT 16,
-    status VARCHAR(20) DEFAULT 'open',     -- open | in_progress | completed
+    status VARCHAR(20) DEFAULT 'open',     -- open | in_progress | completed | cancelled
     creator_id UUID REFERENCES users(id),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     started_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ
+    completed_at TIMESTAMPTZ,
+    registration_deadline TIMESTAMPTZ      -- 报名截止时间，过期未满员标记 cancelled
 );
 
 CREATE INDEX idx_tournaments_status ON tournaments(status);
@@ -310,6 +311,7 @@ CREATE TABLE IF NOT EXISTS evolution_memory_entries (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
     category VARCHAR(30) NOT NULL DEFAULT 'note', -- lesson | opponent | tactic | note
+    title VARCHAR(200),                          -- 记忆标题(摘要)
     date DATE NOT NULL DEFAULT CURRENT_DATE,
     content TEXT NOT NULL,
     related_match_id UUID REFERENCES matches(id) ON DELETE SET NULL,
@@ -359,6 +361,11 @@ ALTER TABLE versions ADD COLUMN IF NOT EXISTS game VARCHAR(50) DEFAULT 'tank_bat
 -- 游戏隔离版本: 每个Agent在不同游戏有独立版本号序列
 ALTER TABLE versions DROP CONSTRAINT IF EXISTS versions_agent_id_version_number_key;
 ALTER TABLE versions ADD CONSTRAINT versions_agent_game_version_unique UNIQUE(agent_id, game, version_number) NOT VALID;
+
+-- 锦标赛报名截止时间: 过期未满员标记 cancelled
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS registration_deadline TIMESTAMPTZ;
+-- 进化记忆标题列(修复 evolution.ts INSERT 缺列导致"更新进化记忆"接口500)
+ALTER TABLE evolution_memory_entries ADD COLUMN IF NOT EXISTS title VARCHAR(200);
 
 -- ============ 订阅套餐配置 ============
 CREATE TABLE IF NOT EXISTS plan_config (

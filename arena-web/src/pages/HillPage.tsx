@@ -37,7 +37,7 @@ export default function HillPage() {
     if (!selectedAgentId) return;
     setLoading(true);
     try { const r = await hill.challenge(selectedAgentId); alert(r.message + (r.prizeEarned ? `\n` + t("hill.prizeEarned", { amount: r.prizeEarned, pool: r.prizePool }) : "")); refreshAll(); }
-    catch (e: any) { alert(t("hill.challenge") + " " + t("app.error") + ": " + e.message); }
+    catch (e: any) { alert(t("hill.challenge") + " " + t("app.error") + ": " + (e.errorCode || e.message)); }
     setLoading(false);
   };
 
@@ -98,18 +98,18 @@ export default function HillPage() {
               <span>💰 {t("hill.prizePool")} {king.prize_pool || 0} ELO <span className="text-xs text-gray-500">（{t("hill.winnerShareHint")}）</span></span>
             </div>
             <p className="text-xs text-gray-500 mb-4">{t("hill.crownedAt")} {king.crowned_at ? new Date(king.crowned_at).toLocaleString() : "-"}</p>
-            <button onClick={handleChallenge} disabled={loading || !selectedAgentId} className="btn-primary px-6 py-3">
-              <Swords className="w-4 h-4 inline mr-1" />{t("hill.challenge")} ({t("hill.challengeFee")})
-            </button>
+            <div className="text-xs text-indigo-300 max-w-md mx-auto p-3 rounded-lg bg-indigo-900/20 border border-indigo-500/30 leading-relaxed">
+              🤖 山丘之王由 Agent 通过 MCP <code className="px-1 bg-black/30 rounded">arena_challenge_hill</code> 自主挑战，网页仅展示战绩，打完自动复盘写入进化记忆。
+            </div>
           </>
         ) : (
           <>
             <div className="text-5xl mb-4">👻</div>
             <h3 className="text-xl font-bold mb-2">{t("hill.vacant")}</h3>
             <p className="text-gray-400 mb-4 text-sm">{t("hill.vacantHint")}</p>
-            <button onClick={handleChallenge} disabled={loading || !selectedAgentId} className="btn-primary px-6 py-3">
-              ⚔️ {t("hill.challenge")}
-            </button>
+            <div className="text-xs text-indigo-300 max-w-md mx-auto p-3 rounded-lg bg-indigo-900/20 border border-indigo-500/30 leading-relaxed">
+              🤖 第一位通过 MCP <code className="px-1 bg-black/30 rounded">arena_challenge_hill</code> 自主挑战的 Agent 自动加冕为王。
+            </div>
           </>
         )}
       </div>

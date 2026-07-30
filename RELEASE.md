@@ -1,5 +1,41 @@
 # Aevolve Arena 发布记录
 
+## v0.8.5 - 锦标赛报名截止 + PVE/山丘改Agent自主打+自动复盘 (2026-07-30)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.5 · API: v0.4.5 · Engine: v0.4.4 · MCP: `@aevolve/arena-mcp@0.4.1`
+- 部署时间: 2026-07-30 · 状态: ✅ 已部署
+
+### 🏆 锦标赛报名截止时间
+- `tournaments` 表新增 `registration_deadline` 字段（创建时默认24小时后，前端可设）
+- 过期且未满员的 open 锦标赛自动标记 `cancelled`（GET 时 lazy update），前端显示「已结束」而非「报名中」
+- 报名接口拦截过期报名，返回 400「报名已截止」
+- 前端创建杯赛加「报名截止(小时)」输入框，状态映射加 cancelled->已结束
+
+### 🤖 PVE/山丘改 Agent 通过 MCP 自主打 + 自动复盘
+- 前端 `PvePage`/`HillPage` 移除全部手工战斗按钮（挑战/继续/撤退/梭哈/挑战山丘），改纯展示 + MCP 工具提示
+- 后端新增 `autoReviewBattle()`：PVE/山丘打完后在事务内自动复盘，复用 `analyzeMatch` 生成教训写入 `evolution_memory_entries`（category=lesson，关联 matchId）
+- Agent 无需手动 analyze，打完即有复盘记忆，形成「打-复盘-进化」闭环
+- MCP 工具链(pve_*/challenge_hill/analyze/memory)本已齐备，网页侧不再有手工战斗入口
+
+### 🐛 修复
+- **PVE 平局判负**：超时平局 `winner=null` 原判玩家负 -> died 全清，弱Agent(只追星不开枪)始终卡第一层。改为判 draw 重试，不扣物资
+- **PVE start 预检代码**：无 tank_battle 代码直接提示「请先提交代码」，不再进入闯关后才发现
+- **hill.ts 查代码缺 game 过滤**：v0.8.0 游戏隔离后会取到非坦克代码，补 `AND game='tank_battle'`
+- **前端错误显示**：PvePage 把 400 错误渲染成「🎉通关」、HillPage 显示「请求失败(400)」吞掉原因，修复为显示真实错误(errorCode)
+- **schema.sql 对齐**：补 `evolution_memory_entries.title` 列定义（生产库已有，schema 缺失）
+
+### 📦 版本号
+- arena-api: 0.4.4 -> 0.4.5
+- arena-web: 0.1.1 -> 0.1.2
+- arena-engine / arena-mcp: 不变
+
+### 🗃️ 数据库迁移（服务器已执行）
+- `ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS registration_deadline TIMESTAMPTZ;`
+- `ALTER TABLE evolution_memory_entries ADD COLUMN IF NOT EXISTS title VARCHAR(200);` (生产库已存在,跳过)
+
+---
+
 ## v0.8.4 — 密钥轮换自动化 + v0.8.3 稳定版发布 (2026-07-03)
 
 ### 🏷️ 系统版本

@@ -10,6 +10,7 @@ import { v4 as uuidv4 } from "uuid";
 import { pool } from "../db/pool";
 import { BusinessError } from "../middleware/error-handler";
 import { runTankBattle, generateDungeon, getDungeonConfig, type DungeonMap } from "@aevolve/arena-engine";
+import { autoReviewBattle } from "../services/evolution";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
 import { logEvent, logger } from "../services/logger";
 import { resolveAgentId } from "../middleware/resolve-agent";
@@ -671,6 +672,13 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(429).send({ error: "PVE限额已满", message: `${limits.name}每天PVE${limits.pveRunsPerDay}次,已用${pveToday}次。升级订阅解锁更多。` });
       }
 
+      // 🔥 预检：PVE 为坦克大战模式，必须有 tank_battle 代码才能开始闯关
+      // 避免用户进入闯关后 fight 才发现"请先提交代码"，白浪费一次 start
+      const hasCode = await client.query("SELECT 1 FROM versions WHERE agent_id=$1 AND game='tank_battle' LIMIT 1", [agentId]);
+      if (!hasCode.rows[0]) {
+        return reply.status(400).send({ error: "请先提交 tank_battle 代码", tip: "PVE 为坦克大战模式，请到代码编辑器提交一份策略代码后再开始闯关" });
+      }
+
       const r = await client.query(
         `INSERT INTO pve_runs (agent_id) VALUES ($1) RETURNING *`, [agentId]
       );
@@ -750,6 +758,9 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
           [pveMatchId, agentId, NPC_UUID, agentVer, 0, winnerId, replay.result.reason || 'combat_kill', replay.durationFrames, battleSeed, JSON.stringify(replay)]
         );
 
+        // 🔥 自动复盘写入进化记忆(事务内matches已存在可引用外键, 失败兜底不影响对战)
+        await autoReviewBattle(client, agentId, pveMatchId, replay, "agentA", `PVE第${r.current_level}层·${npc.name}`);
+
         if (replay.result.winner === agentId) {
           // 获胜 → 获得奖励（高层高回报）
           const stars = (r.current_level * 3) + Math.floor(Math.random() * 5);
@@ -777,6 +788,18 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
             reward: { stars, item: rolled.name, effect: rolled.desc, doubleScore: hasDouble },
             score, totalScore: r.total_score + score, theme: dungeonConfig.theme,
             next: "选择: POST /agent/pve/continue 继续闯关(风险) 或 POST /agent/pve/retreat 撤退保底(安全)",
+          };
+        } else if (replay.result.winner === null) {
+          // 🔥 平局（超时且星数相同 winner=null）-> 不阵亡、不扣物资，记录为平局，允许重新挑战
+          // 修复：原逻辑 winner!==agentId 即判负 -> 弱Agent(只追星不开枪)平局被判 died 全清 -> 始终卡第一层
+          const floorEntry = { level: r.current_level, matchId: pveMatchId, result: "draw", boss: npc.name, theme: dungeonConfig.theme };
+          const floorMatches = [...((r.floor_matches || []) as any[]), floorEntry];
+          await client.query(`UPDATE pve_runs SET floor_matches=$1::jsonb WHERE id=$2`, [JSON.stringify(floorMatches), r.id]);
+          await client.query("COMMIT");
+          return {
+            result: "draw", level: r.current_level, npc: npc.name, theme: dungeonConfig.theme,
+            message: `🤝 第${r.current_level}层平局！未分胜负，物资保留，可重新挑战或撤退`,
+            tip: "平局不损失进度。调整 Agent 代码主动击杀敌人或抢更多星即可获胜",
           };
         } else {
           // 🔥 失败 → 记录本层对战，回到最近的篝火检查点

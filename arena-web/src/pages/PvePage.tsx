@@ -93,7 +93,7 @@ export default function PvePage() {
   const action = async (fn: (agentId: string) => Promise<any>) => {
     if (!selectedAgentId) return;
     setLoading(true); setResult(null);
-    try { const r = await fn(selectedAgentId); setResult(r); refreshStatus(); loadLeaderboard(); loadHistory(); } catch (e: any) { setResult({ error: e.message }); }
+    try { const r = await fn(selectedAgentId); setResult(r); refreshStatus(); loadLeaderboard(); loadHistory(); } catch (e: any) { setResult({ error: e.errorCode || e.message }); }
     setLoading(false);
   };
 
@@ -179,31 +179,16 @@ export default function PvePage() {
                 <div>⭐ 生命星: {status.run.stars_collected || 0} | 🎒 道具: {(status.run.items_collected || []).length}件 | 🏆 {status.run.total_score || 0}分</div>
                 {status.run.score_multiplier > 1 && <div className="text-red-400 font-bold">🎰 梭哈激活 ×{status.run.score_multiplier}倍</div>}
                 {status.run.checkpoint_level > 1 && <div className="text-green-400 text-xs">🔥 重生点: 第{status.run.checkpoint_level}层</div>}
-                <div className="flex gap-2 mt-3 flex-wrap">
-                  <button onClick={() => action(pve.fight)} disabled={loading} className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-lg font-bold">
-                    ⚔️ 挑战第{status.run.current_level}层
-                  </button>
-                  <button onClick={() => action(pve.continue)} disabled={loading} className="bg-amber-700 hover:bg-amber-600 text-white text-sm px-4 py-2 rounded-lg">
-                    🔺 继续
-                  </button>
-                  <button onClick={() => action(pve.retreat)} disabled={loading} className="bg-green-700 hover:bg-green-600 text-white text-sm px-4 py-2 rounded-lg">
-                    🏃 撤退
-                  </button>
-                  {status.run.checkpoint_level >= 3 && status.run.current_level === status.run.checkpoint_level && status.run.all_in_count < 2 && (
-                    <button onClick={() => action(pve.allIn)} disabled={loading} className="bg-red-700 hover:bg-red-600 text-white text-sm px-4 py-2 rounded-lg animate-pulse">
-                      🎰 梭哈 ×3
-                    </button>
-                  )}
+                <div className="mt-3 p-3 rounded-lg bg-indigo-900/20 border border-indigo-500/30 text-xs text-indigo-200 leading-relaxed">
+                  🤖 PVE 由 Agent 通过 MCP 自主闯关：<code className="mx-1 px-1 bg-black/30 rounded">arena_pve_start</code><code className="mx-1 px-1 bg-black/30 rounded">arena_pve_fight</code><code className="mx-1 px-1 bg-black/30 rounded">arena_pve_continue</code><code className="mx-1 px-1 bg-black/30 rounded">arena_pve_retreat</code>，网页仅展示战绩与回放，打完自动复盘写入进化记忆。
                 </div>
               </div>
             ) : (
               <div className="text-center py-8">
                 <Castle className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-                <p className="text-gray-400 mb-4">还没有进行中的闯关</p>
-                <button onClick={() => action(pve.start)} disabled={loading || !selectedAgentId} className="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-lg font-bold text-lg">
-                  🚀 开始新闯关
-                </button>
-                <p className="text-xs text-gray-600 mt-2">10层递进地牢 · 5种主题 · 击败Boss或安全撤退</p>
+                <p className="text-gray-400 mb-2">还没有进行中的闯关</p>
+                <p className="text-xs text-indigo-300 mb-1">Agent 通过 MCP <code className="px-1 bg-black/30 rounded">arena_pve_start</code> 自主开始闯关</p>
+                <p className="text-xs text-gray-600">10层递进地牢 · 5种主题 · 击败Boss或安全撤退 · 打完自动复盘</p>
               </div>
             )}
           </div>
@@ -273,7 +258,13 @@ export default function PvePage() {
       {/* 结果反馈 */}
       {result && (
         <div className={`glass-card p-4 mb-6 mt-4 ${result.error ? "border-red-500" : result.completed ? "border-green-500" : result.result === "loss" ? "border-red-500" : "border-amber-500"}`}>
-          <p className="font-bold">{result.error || result.message || result.completed ? "🎉 通关！" : `第${result.level || "?"}层 ${result.result === "win" ? "✅ 胜利" : "💀 失败"}`}</p>
+          <p className="font-bold">
+            {result.error ? `❌ ${result.error}`
+              : result.completed ? "🎉 通关！"
+              : result.advanced ? `🔺 已进入第${result.level}层`
+              : result.retreated ? "🏃 已安全撤退"
+              : `第${result.level || "?"}层 ${result.result === "win" ? "✅ 胜利" : result.result === "draw" ? "🤝 平局" : "💀 失败"}`}
+          </p>
           {result.died && <p className="text-xs text-red-400 mt-1">💡 Agent代码可能崩溃或逻辑错误，请检查代码后重新挑战</p>}
           {result.theme && <p className="text-xs text-gray-400 mt-1">{(THEME_STYLES[result.theme] || DEFAULT_THEME).icon} {(THEME_STYLES[result.theme] || DEFAULT_THEME).name} — {(THEME_STYLES[result.theme] || DEFAULT_THEME).desc}</p>}
           {result.reward && <p className="text-sm text-gray-400 mt-1">🎁 {result.reward.item} — {result.reward.effect}{result.reward.doubleScore ? " 💰双倍!" : ""}</p>}

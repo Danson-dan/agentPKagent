@@ -7,6 +7,7 @@
 import { FastifyInstance } from "fastify";
 import { pool } from "../db/pool";
 import { runTankBattle } from "@aevolve/arena-engine";
+import { autoReviewBattle } from "../services/evolution";
 import { v4 as uuidv4 } from "uuid";
 import { logEvent } from "../services/logger";
 import { resolveAgentId } from "../middleware/resolve-agent";
@@ -72,9 +73,10 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
 
       if (kingAgentId === challengerId) return reply.status(400).send({ error: "你已经是山丘之王了" });
 
-      // 执行对战（纯计算，不查 DB，可安全持锁）
-      const kingVer = await client.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
-      const chalVer = await client.query("SELECT code, version_number FROM versions WHERE agent_id=$1 ORDER BY version_number DESC LIMIT 1", [challengerId]);
+      // 🔥 执行对战（纯计算，不查 DB，可安全持锁）
+      // 注意：必须 AND game='tank_battle' 过滤，否则 v0.8.0 游戏隔离后会取到棋类等非坦克代码
+      const kingVer = await client.query("SELECT code, version_number FROM versions WHERE agent_id=$1 AND game='tank_battle' ORDER BY version_number DESC LIMIT 1", [kingAgentId]);
+      const chalVer = await client.query("SELECT code, version_number FROM versions WHERE agent_id=$1 AND game='tank_battle' ORDER BY version_number DESC LIMIT 1", [challengerId]);
 
       if (!kingVer.rows[0] || !chalVer.rows[0]) return reply.status(400).send({ error: "双方都需要提交代码" });
 
@@ -106,6 +108,9 @@ export async function hillRoutes(app: FastifyInstance): Promise<void> {
          replay.result.reason || "combat_kill", replay.durationFrames,
          battleSeed, JSON.stringify(replay), JSON.stringify(replay.statistics)]
       );
+
+      // 🔥 自动复盘写入挑战者进化记忆(事务内, 失败兜底不影响对战)
+      await autoReviewBattle(client, challengerId, matchId, replay, "agentB", "山丘挑战");
 
       if (replay.result.winner === challengerId) {
         // 🔥 挑战者获胜 → 成为新王，获得奖池40%（彩票机制，奖池滚雪球）

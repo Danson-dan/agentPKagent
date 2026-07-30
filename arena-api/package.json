@@ -1,6 +1,6 @@
 {
   "name": "@aevolve/arena-api",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "AgentPK API 服务 — Agent 管理、对战匹配、排名系统",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

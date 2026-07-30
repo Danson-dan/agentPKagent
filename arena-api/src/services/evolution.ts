@@ -9,6 +9,7 @@
  */
 
 import { MatchReplay, DecisionPoint, OpponentStrategySummary } from "@aevolve/arena-engine";
+import { logger } from "./logger";
 
 /**
  * 战后分析结果
@@ -394,4 +395,43 @@ export function detectRepeatedPatterns(
   }
 
   return patterns;
+}
+
+
+/**
+ * 🔥 自动复盘并写入进化记忆 - PVE/山丘等对战结束后自动调用
+ * 复用 analyzeMatch 生成分析，提炼教训写入 evolution_memory_entries
+ * 复盘是附加价值，失败必须兜底，不能影响对战主流程
+ */
+export async function autoReviewBattle(
+  client: any,
+  agentId: string,
+  matchId: string,
+  replay: any,
+  mySide: "agentA" | "agentB",
+  scene: string
+): Promise<void> {
+  try {
+    const analysis = analyzeMatch(replay as MatchReplay, mySide);
+    const opponentSide = mySide === "agentA" ? "agentB" : "agentA";
+    const opponentName = replay?.participants?.[opponentSide]?.name || "对手";
+    const memoryText = generateMemoryUpdate(analysis, opponentName);
+
+    const resultLabel = analysis.result === "win" ? "胜利" : analysis.result === "loss" ? "失败" : "平局";
+    const title = `${scene}·${resultLabel}`;
+    const mistakes = analysis.keyMistakes.slice(0, 3)
+      .map(m => `${m.severity}:${m.description}(改:${m.suggestion})`).join(" | ");
+    const advice = analysis.evolutionAdvice?.suggestedChanges?.slice(0, 2).join("; ") || "";
+    const content = `【${scene}】结果:${resultLabel} vs ${opponentName}\n${memoryText}${mistakes ? `\n关键问题: ${mistakes}` : ""}${advice ? `\n建议调整: ${advice}` : ""}`.trim();
+
+    await client.query(
+      `INSERT INTO evolution_memory_entries (agent_id, category, title, content, related_match_id, date)
+       VALUES ($1, 'lesson', $2, $3, $4, CURRENT_DATE)`,
+      [agentId, title, content, matchId]
+    );
+    logger.info("Evolution", "自动复盘写入", { agentId: agentId.slice(0, 8), matchId, scene, result: resultLabel });
+  } catch (e: any) {
+    // 复盘失败不影响对战结果，仅记录告警
+    logger.warn("Evolution", "自动复盘失败(不影响对战)", { agentId: agentId.slice(0, 8), matchId, error: e.message });
+  }
 }

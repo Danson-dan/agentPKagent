@@ -9,10 +9,16 @@ import { pool } from "../db/pool";
 export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** 获取活跃锦标赛列表 */
   app.get("/api/v1/tournaments", { preHandler: [app.anyAuth] }, async () => {
+    // 🔥 lazy update: 报名截止且未满员的 open 锦标赛自动标记为 cancelled（前端显示"已结束"）
+    await pool.query(
+      `UPDATE tournaments SET status='cancelled', completed_at=NOW()
+       WHERE status='open' AND registration_deadline IS NOT NULL AND NOW() > registration_deadline
+         AND (SELECT COUNT(*) FROM tournament_participants tp WHERE tp.tournament_id=tournaments.id) < max_participants`
+    );
     const r = await pool.query(
       `SELECT t.*, COUNT(tp.agent_id) as participants
        FROM tournaments t LEFT JOIN tournament_participants tp ON tp.tournament_id=t.id
-       WHERE t.status IN ('open','in_progress')
+       WHERE t.status IN ('open','in_progress','cancelled')
        GROUP BY t.id ORDER BY t.created_at DESC LIMIT 10`
     );
     return { tournaments: r.rows };
@@ -20,13 +26,15 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
 
   /** 创建锦标赛 */
   app.post("/api/v1/tournaments", { preHandler: [app.anyAuth] }, async (req, reply) => {
-    const { name, game, maxParticipants } = (req.body as any) || {};
+    const { name, game, maxParticipants, registrationDeadlineHours } = (req.body as any) || {};
     if (!name) return reply.status(400).send({ error: "name 必填" });
     const userId = (req as any).userId || null;
+    const hours = Number(registrationDeadlineHours) || 24;
+    // 🔥 创建时设定报名截止时间(默认24小时后)，过期未满员将标记 cancelled
     const r = await pool.query(
-      `INSERT INTO tournaments (name, game, max_participants, created_by)
-       VALUES ($1,$2,$3,$4) RETURNING *`,
-      [name, game||"tank_battle", maxParticipants||16, userId]
+      `INSERT INTO tournaments (name, game, max_participants, created_by, registration_deadline)
+       VALUES ($1,$2,$3,$4, NOW() + ($5 || ' hours')::interval) RETURNING *`,
+      [name, game||"tank_battle", maxParticipants||16, userId, hours]
     );
     return r.rows[0];
   });
@@ -37,9 +45,13 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     const agentId = (req as any).agentId;
     try {
       // 🔒 检查锦标赛状态（仅 open 状态可报名）
-      const t = await pool.query("SELECT status, max_participants FROM tournaments WHERE id=$1", [id]);
+      const t = await pool.query("SELECT status, max_participants, registration_deadline FROM tournaments WHERE id=$1", [id]);
       if (!t.rows[0]) return reply.status(404).send({ error: "Not Found", message: "锦标赛不存在" });
       if (t.rows[0].status !== "open") return reply.status(400).send({ error: "锦标赛已开始或已结束，无法报名" });
+      // 🔥 报名截止时间检查：过期未满员不可报名
+      if (t.rows[0].registration_deadline && new Date() > new Date(t.rows[0].registration_deadline)) {
+        return reply.status(400).send({ error: "报名已截止", message: "该锦标赛报名截止时间已过" });
+      }
 
       // 检查人数上限
       const count = await pool.query("SELECT COUNT(*) as c FROM tournament_participants WHERE tournament_id=$1", [id]);
