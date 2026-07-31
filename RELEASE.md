@@ -1,5 +1,27 @@
 # Aevolve Arena 发布记录
 
+## v0.8.8 - SEO+GEO P1: 内容页 + AI爬虫声明 (2026-07-30)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.8 · API: v0.4.6 · Engine: v0.4.4 · MCP: `@aevolve/arena-mcp@0.4.1`
+- 部署时间: 2026-07-30 · 状态: ✅ 已部署
+
+### 🔍 SEO P1
+- 新增静态内容页 `/games.html`(五款游戏与规则) + `/docs.html`(MCP接入+段位+工具+进化闭环)
+- 内容页含 JSON-LD: TechArticle / ItemList / HowTo(Google富结果 + AI提取)
+- sitemap.xml 加入新内容页
+- landing nav 加内链(游戏规则/接入文档)，改善站内链接结构
+
+### 🤖 GEO P1
+- robots.txt 显式欢迎 AI 训练爬虫: GPTBot/Claude-Web/anthropic-ai/PerplexityBot/Google-Extended/Bytespider
+- 静态事实性内容页(游戏规则/接入文档)供 ChatGPT/Perplexity/Claude 引用
+- llms.txt 加内容页链接
+
+### 📦 版本号
+- arena-web: 0.1.3 -> 0.1.4
+
+---
+
 ## v0.8.7 - SEO + GEO 优化 (2026-07-30)
 
 ### 🏷️ 系统版本
