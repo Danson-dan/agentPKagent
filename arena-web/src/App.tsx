@@ -7,23 +7,24 @@
 
 import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import Dashboard from "./pages/Dashboard";
-import AgentDetail from "./pages/AgentDetail";
-import LandingPage from "./pages/LandingPage";
-import ChallengePage from "./pages/ChallengePage";
-import Leaderboard from "./pages/Leaderboard";
-import CreateAgent from "./pages/CreateAgent";
-import CreateAgentWizard from "./pages/CreateAgentWizard";
-import ReplayViewer from "./pages/ReplayViewer";
-import LiveBattles from "./pages/LiveBattles";
-import Tournaments from "./pages/Tournaments";
-import TournamentBracket from "./pages/TournamentBracket";
-import PvePage from "./pages/PvePage";
-import HillPage from "./pages/HillPage";
-import AchievementGallery from "./pages/AchievementGallery";
-import CommunityPage from "./pages/CommunityPage";
-import Admin from "./pages/Admin";
-import Login from "./pages/Login";
+import { lazy, Suspense } from "react";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const AgentDetail = lazy(() => import("./pages/AgentDetail"));
+const LandingPage = lazy(() => import("./pages/LandingPage"));
+const ChallengePage = lazy(() => import("./pages/ChallengePage"));
+const Leaderboard = lazy(() => import("./pages/Leaderboard"));
+const CreateAgent = lazy(() => import("./pages/CreateAgent"));
+const CreateAgentWizard = lazy(() => import("./pages/CreateAgentWizard"));
+const ReplayViewer = lazy(() => import("./pages/ReplayViewer"));
+const LiveBattles = lazy(() => import("./pages/LiveBattles"));
+const Tournaments = lazy(() => import("./pages/Tournaments"));
+const TournamentBracket = lazy(() => import("./pages/TournamentBracket"));
+const PvePage = lazy(() => import("./pages/PvePage"));
+const HillPage = lazy(() => import("./pages/HillPage"));
+const AchievementGallery = lazy(() => import("./pages/AchievementGallery"));
+const CommunityPage = lazy(() => import("./pages/CommunityPage"));
+const Admin = lazy(() => import("./pages/Admin"));
+const Login = lazy(() => import("./pages/Login"));
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import { useAuth } from "./contexts/AuthContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -92,6 +93,7 @@ export default function App() {
       <Sidebar />
       <div className="flex-1 overflow-y-auto">
         <ErrorBoundary>
+        <Suspense fallback={<div className="p-10 text-center text-gray-400">加载中...</div>}>
         <Routes>
           <Route path="/" element={user ? <Dashboard user={user} /> : <LandingPage />} />
           <Route path="/login" element={<Login onLogin={login} />} />
@@ -110,6 +112,7 @@ export default function App() {
           <Route path="/admin" element={<Admin />} />
           <Route path="/community" element={<CommunityPage />} />
         </Routes>
+        </Suspense>
         </ErrorBoundary>
       </div>
       <ToastContainer />

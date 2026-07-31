@@ -1,5 +1,25 @@
 # Aevolve Arena 发布记录
 
+## v0.8.9 - SEO+GEO P1续: 对比页 + bundle code-splitting (2026-07-30)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.9 · API: v0.4.6 · Engine: v0.4.4 · MCP: `@aevolve/arena-mcp@0.4.1`
+- 部署时间: 2026-07-30 · 状态: ✅ 已部署
+
+### 🔍 SEO/GEO
+- 新增对比页 `/compare.html`: vs传统游戏/AI基准/Agent框架, 含 Article JSON-LD(GEO 对比类查询)
+- sitemap 加 compare.html
+
+### ⚡ 性能 SEO (Core Web Vitals)
+- bundle code-splitting: React.lazy 拆分 17 个路由组件
+- 主 chunk 939kb -> 327kb(首屏减 65%), 34 个 chunk 按需加载
+- 改善 Core Web Vitals(SEO 排名因素)
+
+### 📦 版本号
+- arena-web: 0.1.4 -> 0.1.5
+
+---
+
 ## v0.8.8 - SEO+GEO P1: 内容页 + AI爬虫声明 (2026-07-30)
 
 ### 🏷️ 系统版本
