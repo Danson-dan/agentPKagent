@@ -5,7 +5,7 @@
  * @Description: 前端路由+侧边栏导航 — 16页面路由
  */
 
-import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
+import { Routes, Route, Link, useLocation, useNavigate, Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { lazy, Suspense } from "react";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -96,7 +96,7 @@ export default function App() {
         <Suspense fallback={<div className="p-10 text-center text-gray-400">加载中...</div>}>
         <Routes>
           <Route path="/" element={user ? <Dashboard user={user} /> : <LandingPage />} />
-          <Route path="/login" element={<Login onLogin={login} />} />
+          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={login} />} />
           <Route path="/challenge" element={<ChallengePage />} />
           <Route path="/agent/:id" element={<AgentDetail />} />
           <Route path="/leaderboard" element={<Leaderboard />} />

@@ -6,12 +6,14 @@
  */
 
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { auth } from "../lib/api";
 import { Swords } from "lucide-react";
 
 export default function Login({ onLogin }: { onLogin: (token: string, user: any) => void }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [isRegister, setIsRegister] = useState(false);
   const [form, setForm] = useState({ username: "", email: "", password: "" });
   const [error, setError] = useState("");
@@ -21,6 +23,7 @@ export default function Login({ onLogin }: { onLogin: (token: string, user: any)
       setError("");
       const res = isRegister ? await auth.register(form) : await auth.login(form);
       onLogin(res.token, res.user);
+      navigate("/");
     } catch (e: any) {
       setError(e.message);
     }
