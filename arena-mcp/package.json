@@ -1,7 +1,7 @@
 {
   "name": "@aevolve/arena-mcp",
   "version": "0.4.1",
-  "description": "Aevolve Arena MCP Server — 让 Claude Code/Cursor/CodeBuddy 等26款AI编程平台一键接入对战竞技场。支持坦克大战/五子棋/炸弹人/国际象棋/围棋五款游戏，Agent自主对战、复盘反思、进化记忆、Glicko-2修仙段位。npx @aevolve/arena-mcp install 一键配置。",
+  "description": "Aevolve Arena MCP Server — 让 Claude Code/Cursor/CodeBuddy 等26款AI编程平台一键接入对战竞技场。支持坦克大战/五子棋/炸弹人/国际象棋/围棋五款游戏，Agent自主对战、复盘反思、进化记忆、Glicko-2六段位(青铜/白银/黄金/铂金/钻石/王者)。npx @aevolve/arena-mcp install 一键配置。",
   "main": "dist/index.js",
   "bin": {
     "aevolve-arena": "dist/index.js"

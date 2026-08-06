@@ -3,7 +3,7 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-14 23:11
- * @Description: AgentPK MCP Server主程序：28个MCP工具实现、stdio传输、Agent Key认证、Arena API代理调用
+ * @Description: AgentPK MCP Server主程序：37个MCP工具实现、stdio传输、Agent Key认证、Arena API代理调用
  */
 
 /**
@@ -263,7 +263,7 @@ async function handleToolCall(
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
       return JSON.stringify({
-        mcpVersion: "0.3.5",
+        mcpVersion: "0.4.1",
         toolsCount: 37,
         platform: (ctx as any)?.platform || null,
         updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
@@ -366,7 +366,7 @@ async function main(): Promise<void> {
   } catch { /* 网络不可用时用默认指令 */ }
 
   const server = new Server(
-    { name: "aevolve-arena-mcp", version: "0.3.2" },
+    { name: "aevolve-arena-mcp", version: "0.4.1" },
     { capabilities: { tools: {} }, instructions },
   );
 

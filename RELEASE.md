@@ -1,5 +1,28 @@
 # Aevolve Arena 发布记录
 
+## v0.8.11 - MCP 包对齐与发布 (2026-08-06)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.11 · API: v0.4.6 · Engine: v0.4.4 · MCP: `@aevolve/arena-mcp@0.4.1`
+- 部署时间: 2026-08-06 · 状态: ✅ 代码已提交（npm 待 publish）
+
+### 🐛 修复
+- **MCP 工具段位对齐遗漏**：arena_challenge_hill 工具描述仍写"练气期(1100分)"，统一改为"白银(1100分)"
+- **MCP 版本号三处不一致**：index.ts mcpVersion 0.3.5 / server version 0.3.2 / package.json 0.4.1，统一为 0.4.1
+- **MCP 工具数注释错误**：tools.ts 写"18个"、index.ts 写"28个"，实际 37 个，已修正
+- **package.json description 残留"修仙段位"**：改为"Glicko-2六段位(青铜/白银/黄金/铂金/钻石/王者)"
+- **README.md 严重过期**：三款游戏->五款、ELO->Glicko-2、18工具->37、20+平台->26款，全面重写
+- **dist 未重新构建**：src/install.ts 含 v0.8.3 安全修复但 dist 仍为旧版，已重新 build
+
+### 📦 版本号
+- arena-web: 0.1.6 -> 0.1.7
+- arena-mcp: 0.4.1（src 已对齐版本号，本次重新 build dist，待 npm publish）
+
+### 🚨 重要
+- npm 上 `@aevolve/arena-mcp@0.4.0` 缺 v0.8.3 安全修复（install.ts P0），0.4.1 含修复但此前从未 build dist/从未发布，本次修复后待执行 `npm publish`
+
+---
+
 ## v0.8.10 - 段位对齐修复 (2026-07-30)
 
 ### 🏷️ 系统版本

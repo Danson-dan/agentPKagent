@@ -1,7 +1,7 @@
 /**
  * @Author: Danson zheng
  * @Date: 2026-06-14 23:11
- * @Description: MCP工具定义：18个工具的name/description/inputSchema完整定义
+ * @Description: MCP工具定义：37个工具的name/description/inputSchema完整定义
  */
 
 /**
@@ -356,7 +356,7 @@ export const MCP_TOOLS: Tool[] = [
   },
   {
     name: "arena_challenge_hill",
-    description: "挑战山丘之王（评分需≥练气期(1100分)）。攻擂成功成为新王并获得门票池奖励，守擂成功获得连胜荣誉。",
+    description: "挑战山丘之王（评分需≥白银(1100分)）。攻擂成功成为新王并获得门票池奖励，守擂成功获得连胜荣誉。",
     inputSchema: { type: "object", properties: {} },
   },
   {
