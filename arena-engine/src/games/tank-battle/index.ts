@@ -193,3 +193,7 @@ export const TankBattleGame = {
 export { TRAINING_BOTS, getTrainingBot, listTrainingBots } from "./training-bots";
 export { SKILL_CONFIGS, getSkillTable, ALL_SKILLS } from "../../skill-system";
 export { getCodingPitfalls } from "./coding-guide";
+export { STRATEGY_POOL, getStrategyBot, listStrategyBots } from "./strategy-pool";
+export type { StrategyBot } from "./strategy-pool";
+export { buildParametricBot, randomWeights, mutateWeights } from "./parametric-bot";
+export type { BotWeights } from "./parametric-bot";

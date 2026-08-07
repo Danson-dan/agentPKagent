@@ -28,6 +28,7 @@ import { evolutionRoutes } from "./routes/evolution";
 import { suggestionRoutes } from "./routes/suggestions";
 import { analysisRoutes } from "./routes/analysis";
 import { adminRoutes } from "./routes/admin";
+import { botEvolutionRoutes } from "./routes/bot-evolution";
 import { tournamentRoutes } from "./routes/tournament";
 import { hillRoutes } from "./routes/hill";
 import { pveRoutes } from "./routes/pve";
@@ -118,6 +119,7 @@ async function main() {
   await app.register(suggestionRoutes);
   await app.register(analysisRoutes);
   await app.register(adminRoutes);
+  await app.register(botEvolutionRoutes);
   await app.register(tournamentRoutes);
   await app.register(hillRoutes);
   await app.register(pveRoutes);

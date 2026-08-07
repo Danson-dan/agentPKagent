@@ -265,6 +265,56 @@ const GO_TRAINING_BOTS = [
   }
   return best||"pass";
 }` },
+  { id: "go-tactical", name: "Tactical", difficulty: "hard" as const, description: "战术启发式：提子/救弱子/攻杀/位置价值，不填己方眼，领先时pass",
+    code: `function onTurn(board, color, oppColor, passCount) {
+  var S=9, me=color, op=oppColor;
+  function clone(b){var n=[];for(var i=0;i<S;i++)n.push(b[i].slice());return n;}
+  function grp(b,x,y,c){
+    var vis={},g=[],stk=[[x,y]],lib={};vis[x+","+y]=1;
+    while(stk.length){var p=stk.pop(),cx=p[0],cy=p[1];g.push(p);
+      var nb=[[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]];
+      for(var i=0;i<4;i++){var nx=nb[i][0],ny=nb[i][1],k=nx+","+ny;
+        if(nx<0||nx>=S||ny<0||ny>=S)continue;
+        if(b[nx][ny]===null)lib[k]=1;else if(b[nx][ny]===c&&!vis[k]){vis[k]=1;stk.push([nx,ny]);}}}
+    return {g:g,lib:Object.keys(lib).length};}
+  function play(b,x,y,c){if(b[x][y]!==null)return {ok:false};
+    b[x][y]=c;var opp=c===1?2:1,cap=0;
+    var nb=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+    for(var i=0;i<4;i++){var nx=nb[i][0],ny=nb[i][1];
+      if(nx<0||nx>=S||ny<0||ny>=S)continue;
+      if(b[nx][ny]===opp){var r=grp(b,nx,ny,opp);if(r.lib===0){cap+=r.g.length;for(var j=0;j<r.g.length;j++)b[r.g[j][0]][r.g[j][1]]=null;}}}
+    var my=grp(b,x,y,c);if(my.lib===0){b[x][y]=null;return {ok:false};}
+    return {ok:true,cap:cap,myLib:my.lib};}
+  function isEye(b,x,y,c){
+    var nb=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+    for(var i=0;i<4;i++){var nx=nb[i][0],ny=nb[i][1];if(nx<0||nx>=S||ny<0||ny>=S)continue;if(b[nx][ny]!==c)return false;}
+    var co=[[x-1,y-1],[x-1,y+1],[x+1,y-1],[x+1,y+1]],mc=0,oc=0;
+    for(var i=0;i<4;i++){var nx=co[i][0],ny=co[i][1];if(nx<0||nx>=S||ny<0||ny>=S)continue;if(b[nx][ny]===c)mc++;else if(b[nx][ny]===op)oc++;}
+    return oc===0||mc>=3;}
+  function pos(x,y){var d=Math.min(x,S-1-x),e=Math.min(y,S-1-y),ed=Math.min(d,e);
+    if(ed===0)return -8;if(ed===1)return 6;if(ed===2)return 12;return 8;}
+  var weakMine=[],weakOpp=[];
+  for(var i=0;i<S;i++)for(var j=0;j<S;j++){
+    if(board[i][j]===me){var r=grp(board,i,j,me);if(r.lib<=1)weakMine.push(r.g[0]);}
+    else if(board[i][j]===op){var r2=grp(board,i,j,op);if(r2.lib===2)weakOpp.push(r2.g[0]);}}
+  var best=null,bs=-1e9;
+  for(var x=0;x<S;x++)for(var y=0;y<S;y++){
+    if(board[x][y]!==null)continue;
+    if(isEye(board,x,y,me))continue;
+    var tb=clone(board);
+    var r=play(tb,x,y,me);if(!r.ok)continue;
+    var s=r.cap*120;
+    for(var i=0;i<weakMine.length;i++){var af=grp(tb,weakMine[i][0],weakMine[i][1],me);var bf=grp(board,weakMine[i][0],weakMine[i][1],me);if(af.lib>bf.lib)s+=60;}
+    for(var i=0;i<weakOpp.length;i++){var af=grp(tb,weakOpp[i][0],weakOpp[i][1],op);var bf=grp(board,weakOpp[i][0],weakOpp[i][1],op);if(af.lib<bf.lib)s+=25;}
+    s+=pos(x,y);
+    if(r.myLib===1)s-=50;else if(r.myLib>=3)s+=8;
+    s+=Math.random()*2;
+    if(s>bs){bs=s;best=[x,y];}
+  }
+  if(!best)return "pass";
+  if(bs<=0&&passCount>=1){var mn=0,on=0;for(var i=0;i<S;i++)for(var j=0;j<S;j++){if(board[i][j]===me)mn++;else if(board[i][j]===op)on++;}var ms=me===1?mn:mn+6.5,os=op===1?on:on+6.5;if(ms>os)return "pass";}
+  return best;
+}` },
 ];
 
 export const GoGame = {

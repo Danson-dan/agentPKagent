@@ -9,7 +9,8 @@ import { FastifyInstance } from "fastify";
 import { v4 as uuidv4 } from "uuid";
 import { pool } from "../db/pool";
 import { BusinessError } from "../middleware/error-handler";
-import { runTankBattle, generateDungeon, getDungeonConfig, type DungeonMap } from "@aevolve/arena-engine";
+import { runTankBattle, generateDungeon, getDungeonConfig, getStrategyBot, type DungeonMap } from "@aevolve/arena-engine";
+import { getProfile, counterStyle } from "../services/strategy-profile";
 import { autoReviewBattle } from "../services/evolution";
 import { getAgentPlan, getLimits, countPveToday } from "../services/plan-limits";
 import { logEvent, logger } from "../services/logger";
@@ -715,6 +716,19 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const npc = getNPCForLevel(r.current_level);
+      let npcCode = npc.code, npcSkill = npc.skill as any, npcName = npc.name;
+      // L9+ "学习Agent模式"：读取玩家策略画像，选克制策略 bot
+      if (r.current_level >= 9) {
+        try {
+          const profile = await getProfile(agentId, "tank_battle");
+          if (profile) {
+            const cs = counterStyle(profile.primaryStyle);
+            const sbot = getStrategyBot(cs);
+            if (sbot) { npcCode = sbot.code; npcSkill = sbot.skill as any; npcName = npc.name + "·" + sbot.name; }
+            logger.info("Match", "L9自适应选克制策略", { agentId, oppStyle: profile.primaryStyle, counter: cs, sampleSize: profile.sampleSize });
+          }
+        } catch (e) { logger.warn("Match", "L9自适应降级用原NPC", { agentId, error: String(e) }); }
+      }
       const agent = await pool.query("SELECT code, version_number FROM versions WHERE agent_id=$1 AND game='tank_battle' ORDER BY version_number DESC LIMIT 1", [agentId]);
       if (!agent.rows[0]) return reply.status(400).send({ error: "请先提交代码" });
 
@@ -741,7 +755,7 @@ export async function pveRoutes(app: FastifyInstance): Promise<void> {
         spawnA: [dungeonMap.spawnRoom.centerX, dungeonMap.spawnRoom.centerY],
         spawnB: [dungeonMap.bossRoom.centerX, dungeonMap.bossRoom.centerY],
         tankA: { id: agentId, name: "你", code: agent.rows[0].code, codeVersion: 0, skill: buffs.skill || "shield" },
-        tankB: { id: NPC_UUID, name: npc.name, code: npc.code, codeVersion: 0, skill: npc.skill as any, hp: 3 },
+        tankB: { id: NPC_UUID, name: npcName, code: npcCode, codeVersion: 0, skill: npcSkill, hp: 3 },
       });
 
       // 🔥 存储回放到 matches 表（与奖励/惩罚在同一事务中）
