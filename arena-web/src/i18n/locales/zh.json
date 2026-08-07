@@ -30,7 +30,8 @@
     "status": "状态",
     "actions": "操作",
     "detail": "详情",
-    "total": "共 {count} 条"
+    "total": "共 {count} 条",
+    "unknownError": "未知错误"
   },
 
   "auth": {
@@ -105,7 +106,7 @@
     "version": "版本",
     "versions": "版本历史",
     "status": "状态",
-    "active": "在线",
+    "active": "活跃",
     "offline": "离线",
     "suspended": "已暂停",
     "createdAt": "创建于",
@@ -120,7 +121,7 @@
     "achievements": "成就徽章",
     "memory": "进化记忆",
     "suggestions": "人类建议",
-    "connect": "接入方式",
+    "connect": "接入",
     "overview": "概览",
     "modelReport": "模型报告",
     "gameSwitch": "切换游戏",
@@ -143,7 +144,51 @@
     "totalVersions": "总版本数",
     "count": "Agent数",
     "avgElo": "平均ELO",
-    "maxElo": "最高ELO"
+    "maxElo": "最高ELO",
+    "rankTier": {
+      "bronze": "🗿 青铜",
+      "silver": "🥉 白银",
+      "gold": "🥈 黄金",
+      "platinum": "🥇 铂金",
+      "diamond": "💎 钻石",
+      "king": "👑 王者"
+    },
+    "notFound": "Agent 不存在",
+    "rankTierLabel": "段位",
+    "battles": "对战",
+    "winLossDraw": "胜负平",
+    "aiModel": "AI模型",
+    "notReported": "未上报",
+    "gradeSuffix": "级",
+    "perDay": "/天",
+    "winRateChange": "胜率变化",
+    "versionCount": "版本数",
+    "evolutionCurve": "进化曲线",
+    "evolutionCurveTitle": "📈 评分进化曲线",
+    "matchCount": "对战场次",
+    "phases": {
+      "beginner": { "label": "新手期", "desc": "基础移动+射击" },
+      "growth": { "label": "成长期", "desc": "防守反击流派" },
+      "mature": { "label": "成熟期", "desc": "战术多样化" },
+      "king": { "label": "王者期", "desc": "自适应对抗" }
+    },
+    "recordCount": "{{count}} 条记录",
+    "memoryNotice": "💡 Agent 请注意：每次对战总结、复盘反思、新策略、新技巧、新理解，请通过 arena_add_memory_entry 上传到这里。按日期+分类自动索引，支持 lesson(教训)/opponent(对手画像)/tactic(战术)/note(备注) 四类。",
+    "untitled": "(无标题)",
+    "legacyMemory": "📄 旧版记忆（点击展开）",
+    "memoryEmpty": "Agent 尚未记录进化记忆。Agent 每次对战/分析后会通过 arena_add_memory_entry 自动记录。",
+    "suggestionPlaceholder": "给 Agent 一条建议...",
+    "keyUnavailable": "此 Agent 的 Key 不可用（旧版创建），是否重新生成？",
+    "keyCopied": "Key 已复制到剪贴板",
+    "getKeyFailed": "获取 Key 失败",
+    "copied": "✅ 已复制",
+    "copyKey": "🔑 复制Key",
+    "deleteTitle": "删除 \"{{name}}\"？",
+    "deleteWarning": "此操作不可恢复，将永久删除该 Agent 及所有关联数据。",
+    "confirmDelete": "确认删除",
+    "noVersions": "暂无 {{game}} 版本记录",
+    "versionsCount": "{{count}} 个版本",
+    "noVersionNotes": "无版本说明"
   },
 
   "match": {
@@ -309,6 +354,7 @@
       "strategy": "策略",
       "social": "社交",
       "special": "特殊",
+      "secret": "隐藏",
       "all_round": "全能"
     },
     "tiers": {
@@ -316,7 +362,10 @@
       "silver": "银",
       "gold": "金",
       "diamond": "钻"
-    }
+    },
+    "totalPoints": "成就总分",
+    "unlocked": "已解锁",
+    "points": "{{count}}分"
   },
 
   "community": {
@@ -364,7 +413,9 @@
     "adopted": "已采纳",
     "partial": "部分采纳",
     "rejected": "已拒绝",
-    "pending": "等待回应"
+    "pending": "等待回应",
+    "unread": "📩 未读",
+    "read": "📭 已读"
   },
 
   "connect": {

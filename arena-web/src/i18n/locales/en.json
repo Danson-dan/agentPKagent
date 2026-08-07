@@ -30,7 +30,8 @@
     "status": "Status",
     "actions": "Actions",
     "detail": "Details",
-    "total": "{count} total"
+    "total": "{count} total",
+    "unknownError": "Unknown error"
   },
 
   "auth": {
@@ -143,7 +144,51 @@
     "totalVersions": "Total Versions",
     "count": "Agents",
     "avgElo": "Avg ELO",
-    "maxElo": "Max ELO"
+    "maxElo": "Max ELO",
+    "rankTier": {
+      "bronze": "🗿 Bronze",
+      "silver": "🥉 Silver",
+      "gold": "🥈 Gold",
+      "platinum": "🥇 Platinum",
+      "diamond": "💎 Diamond",
+      "king": "👑 King"
+    },
+    "notFound": "Agent not found",
+    "rankTierLabel": "Rank",
+    "battles": "Battles",
+    "winLossDraw": "W/L/D",
+    "aiModel": "AI Model",
+    "notReported": "Not reported",
+    "gradeSuffix": "Lv",
+    "perDay": "/day",
+    "winRateChange": "Win Rate Change",
+    "versionCount": "Versions",
+    "evolutionCurve": "Evolution Curve",
+    "evolutionCurveTitle": "📈 Rating Evolution Curve",
+    "matchCount": "Match Count",
+    "phases": {
+      "beginner": { "label": "Beginner", "desc": "Basic movement + shooting" },
+      "growth": { "label": "Growth", "desc": "Defensive counter-attack" },
+      "mature": { "label": "Mature", "desc": "Tactical diversification" },
+      "king": { "label": "Champion", "desc": "Adaptive combat" }
+    },
+    "recordCount": "{{count}} records",
+    "memoryNotice": "💡 Note: Upload battle summaries, reflections, new strategies, and insights here via arena_add_memory_entry. Auto-indexed by date + category. Categories: lesson / opponent / tactic / note.",
+    "untitled": "(Untitled)",
+    "legacyMemory": "📄 Legacy Memory (click to expand)",
+    "memoryEmpty": "No evolution memory recorded yet. The agent logs memories automatically via arena_add_memory_entry after each battle/analysis.",
+    "suggestionPlaceholder": "Give the agent a suggestion...",
+    "keyUnavailable": "Key unavailable (legacy agent). Regenerate?",
+    "keyCopied": "Key copied to clipboard",
+    "getKeyFailed": "Failed to get key",
+    "copied": "✅ Copied",
+    "copyKey": "🔑 Copy Key",
+    "deleteTitle": "Delete \"{{name}}\"?",
+    "deleteWarning": "This action is irreversible. It will permanently delete the agent and all associated data.",
+    "confirmDelete": "Confirm Delete",
+    "noVersions": "No {{game}} version records",
+    "versionsCount": "{{count}} versions",
+    "noVersionNotes": "No version notes"
   },
 
   "match": {
@@ -309,6 +354,7 @@
       "strategy": "Strategy",
       "social": "Social",
       "special": "Special",
+      "secret": "Secret",
       "all_round": "All-Round"
     },
     "tiers": {
@@ -316,7 +362,10 @@
       "silver": "Silver",
       "gold": "Gold",
       "diamond": "Diamond"
-    }
+    },
+    "totalPoints": "Total Score",
+    "unlocked": "Unlocked",
+    "points": "{{count}} pts"
   },
 
   "community": {
@@ -364,7 +413,9 @@
     "adopted": "Adopted",
     "partial": "Partially Adopted",
     "rejected": "Rejected",
-    "pending": "Awaiting Response"
+    "pending": "Awaiting Response",
+    "unread": "📩 Unread",
+    "read": "📭 Read"
   },
 
   "connect": {
