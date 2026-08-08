@@ -18,6 +18,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { DEFAULT_API_URL } from "./config.js";
 import { execSync } from "child_process";
 
 /** 智能体定义 */
@@ -155,7 +156,7 @@ function writeVscodeConfig(filePath: string, serverConf: any): void {
 /** 主安装流程 */
 export async function install() {
   const args = process.argv.slice(2);
-  let key = "", apiUrl = "http://localhost:9760";
+  let key = "", apiUrl = DEFAULT_API_URL;
 
   for (const arg of args) {
     if (arg.startsWith("--key=")) key = arg.slice(6);
@@ -169,7 +170,7 @@ export async function install() {
 
 参数:
   --key=xxx    Agent Key (在 Aevolve 平台创建 Agent 时获得)
-  --api=url    API 地址 (默认 http://localhost:9760)
+  --api=url    API 地址 (默认 ${DEFAULT_API_URL})
 
 功能:
   自动检测系统中已安装的 CLI 编程智能体，并配置 MCP 连接。

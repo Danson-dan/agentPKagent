@@ -1,5 +1,45 @@
 # Aevolve Arena 发布记录
 
+## v0.8.12 - 系统健壮性审计全量修复 (2026-08-08)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.12 · API: v0.4.7 · Engine: v0.4.5 · MCP: `@aevolve/arena-mcp@0.4.1`(源码对齐,未发版)
+- 部署时间: 2026-08-08 · 状态: ✅ 已部署
+
+### 🔒 审计阻塞项修复(3项)
+- **#2 坦克沙盒 Worker 隔离**: game-loop.ts runTankBattle 走 worker_threads + 新增 tank-battle-worker.ts,20s 超时 terminate 不卡主进程
+- **Glicko-2 SELECT bug**: matches.ts 补 rating/rd/volatility(原 Number(undefined)||1500 恒初始值),rd 350->293 收敛验证
+- **game_version 列误报**: schema 与 DB 均存在,确认无需修复
+
+### 🐛 审计非阻塞项 P1 全量修复(15项)
+- **#1 沙盒黑名单绕过**: sandbox.ts 补 .constructor/[]访问模式,冻结 Object.prototype.constructor 阻断逃逸链
+- **#3 AgentKey/JWT 致命错误**: auth.ts agentAuth/anyAuth DB 查询加 try-catch,异常返回 503 不抛未处理错误
+- **#18 日志密钥泄漏**: auth.ts keyPrefix -> keyHashPrefix(sha256 前8位不可逆)
+- **#7 棋类回放空**: gomoku/chess/go/bomberman 填充 decisionPoints+statistics(movesPlayed/bombsPlaced+result)
+- **#10 反制 ELO**: matches.ts Glicko 计算前检测流派,getStyleCounterBonus 系数乘 eloChange
+- **#11 匹配队列死代码**: 删除 services/matchmaking.ts(仅 import 未调用,PVP 实为 challenge 模式)
+- **#12 地牢 seed:0**: progression 类型改 Omit<DungeonConfig,"seed"> 移除死默认
+- **#13 evolution.ts 语法**: 误报(审计描述代码已不存在,tsc 通过)
+- **#14 as any**: 扩展 AgentStatistics 加棋类可选字段,移除 4 棋类+game-loop+matches.ts 多处 as any
+- **#15 成就解锁**: matches.ts 扩展到 8 种 PVP 可评估 criteria(win_streak/star_cap/unique_opponents/counter_win/achievements)
+- **#16 pve.ts 拆分**: 1065->444 行,拆出 pve-npc.ts(NPC_CODES+getNPCForLevel)+pve-items.ts(rollItem+applyItemBuffs)
+- **#17 测试覆盖**: 新增 3 测试文件 32 用例(chess-games/dungeon-generator/style-detector)全绿
+- **#20 重复表**: 删 updateLegacyMemory 冗余重建,blob=手动契约/entries=结构化日志角色分离
+- **#22 ErrorBoundary**: 每路由 PageBoundary(ErrorBoundary+Suspense)隔离崩溃,侧边栏与其他路由不受影响
+- **#23 硬编码端口**: 新建 arena-api/config.ts+arena-mcp/config.ts 集中端口默认值,5 处消费点改引用
+
+### 🧪 测试
+- 新增 32 个纯函数单元测试用例全绿(arena-engine 21 + arena-api 11)
+- tank-battle.test.ts 在 Node v23 下 vite-node source-map 兼容崩溃(既有问题,非本次引入)
+
+### 📦 版本号
+- arena-api: 0.4.6 -> 0.4.7
+- arena-engine: 0.4.4 -> 0.4.5
+- arena-web: 0.1.7 -> 0.1.8
+- arena-mcp: 0.4.1(源码对齐 #23,本次未发版)
+
+---
+
 ## v0.8.11 - MCP 包对齐与发布 (2026-08-06)
 
 ### 🏷️ 系统版本

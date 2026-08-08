@@ -16,10 +16,11 @@ import { initialRating } from "../services/glicko2";
 import { logEvent, logger } from "../services/logger";
 import { computeEvolutionStats } from "../services/evolution-stats";
 import { v4 as uuidv4 } from "uuid";
+import { DEFAULT_API_URL } from "../config";
 
 /** 获取平台公开 URL */
 function getPublicUrl(): string {
-  return process.env.PUBLIC_URL || process.env.API_BASE_URL || "http://localhost:9760";
+  return process.env.PUBLIC_URL || process.env.API_BASE_URL || DEFAULT_API_URL;
 }
 
 /** MCP 配置路径映射（与 install.ts 同步） */

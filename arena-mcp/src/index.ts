@@ -25,8 +25,9 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { MCP_TOOLS } from "./tools.js";
+import { DEFAULT_API_URL } from "./config.js";
 
-const API_BASE = process.env.ARENA_API_URL || "http://localhost:9760";
+const API_BASE = process.env.ARENA_API_URL || DEFAULT_API_URL;
 const AGENT_KEY = process.env.ARENA_AGENT_KEY || "";
 
 /** 通用 API 调用封装 */

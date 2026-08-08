@@ -16,6 +16,8 @@ type Cell = 0 | 1 | 2; // 0=空 1=黑 2=白
 async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
   const board: Cell[][] = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
   const timeline: any[] = [];
+  const decisionPoints: any[] = [];
+  let movesA = 0, movesB = 0;
   let winner: string | null = null;
   let frames = 0;
 
@@ -84,6 +86,15 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
 
       board[x][y] = color;
       timeline.push({ frame: turn, event: "move", agentId, color, position: [x, y] });
+      // 🔥 记录决策点（供回放决策面板展示）+ 统计落子数
+      decisionPoints.push({
+        frame: turn, agentId, type: "move",
+        context: `第${turn + 1}回合落子 [${x},${y}]`,
+        decisionMade: `[${x},${y}]`,
+        alternatives: [],
+        outcome: { description: checkWin(board, x, y, color) ? "形成五连" : "落子" },
+      });
+      if (color === 1) movesA++; else movesB++;
 
       if (checkWin(board, x, y, color)) {
         winner = agentId;
@@ -115,8 +126,11 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
       agentA: { id: config.tankA.id, name: config.tankA.name, codeVersion: config.tankA.codeVersion, skill: "gomoku" },
       agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: "gomoku" },
     },
-    statistics: { agentA: {} as any, agentB: {} as any },
-    decisionPoints: [], timeline, speakMessages: [],
+    statistics: {
+      agentA: { movesPlayed: movesA, result: winner === config.tankA.id ? "win" : winner === null ? "draw" : "loss" },
+      agentB: { movesPlayed: movesB, result: winner === config.tankB.id ? "win" : winner === null ? "draw" : "loss" },
+    },
+    decisionPoints, timeline, speakMessages: [],
     opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
     snapshots: [],
     eloChanges: { agentA: 0, agentB: 0 },

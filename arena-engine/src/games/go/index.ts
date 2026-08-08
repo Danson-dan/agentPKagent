@@ -113,6 +113,8 @@ function countScore(board: Board): { black: number; white: number } {
 async function runGoBattle(config: MatchConfig): Promise<MatchReplay> {
   const board: Board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
   const timeline: any[] = [];
+  const decisionPoints: any[] = [];
+  let movesA = 0, movesB = 0;
   let winner: string | null = null;
   let frames = 0;
   let consecutivePasses = 0;
@@ -185,6 +187,13 @@ async function runGoBattle(config: MatchConfig): Promise<MatchReplay> {
       prevBoard = snapshot;
       consecutivePasses = 0;
       timeline.push({ frame: moveNum, event: "move", agentId, color, position: [x, y], captured });
+      decisionPoints.push({
+        frame: moveNum, agentId, type: "move",
+        context: `第${moveNum + 1}手落子 [${x},${y}]${captured ? ` 提子${captured}` : ""}`,
+        decisionMade: `[${x},${y}]`, alternatives: [],
+        outcome: { description: captured > 0 ? `提${captured}子` : "落子" },
+      });
+      if (color === 1) movesA++; else movesB++;
     } catch {
       winner = color === 1 ? config.tankB.id : config.tankA.id;
       timeline.push({ frame: moveNum, event: "crash", agentId });
@@ -206,8 +215,11 @@ async function runGoBattle(config: MatchConfig): Promise<MatchReplay> {
       agentA: { id: config.tankA.id, name: config.tankA.name, codeVersion: config.tankA.codeVersion, skill: "go" },
       agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: "go" },
     },
-    statistics: { agentA: {} as any, agentB: {} as any },
-    decisionPoints: [], timeline, speakMessages: [],
+    statistics: {
+      agentA: { movesPlayed: movesA, result: winner === config.tankA.id ? "win" : winner === null ? "draw" : "loss" },
+      agentB: { movesPlayed: movesB, result: winner === config.tankB.id ? "win" : winner === null ? "draw" : "loss" },
+    },
+    decisionPoints, timeline, speakMessages: [],
     opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
     snapshots: [], eloChanges: { agentA: 0, agentB: 0 },
   };

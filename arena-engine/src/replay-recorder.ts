@@ -120,9 +120,9 @@ export function generateMatchSummary(replay: AgentReplay): string {
   lines.push(`- **ELO 变化**: ${replay.result.eloChange > 0 ? "+" : ""}${replay.result.eloChange}`);
   lines.push("");
   lines.push("### 你的数据");
-  lines.push(`- 开火: ${replay.statistics.shotsFired} 次, 命中: ${replay.statistics.shotsHit} 次, 命中率: ${(replay.statistics.accuracy * 100).toFixed(0)}%`);
-  lines.push(`- 吃星: ${replay.statistics.starsCollected} 颗`);
-  lines.push(`- 技能使用: ${Object.entries(replay.statistics.skillsUsed).map(([k, v]) => `${k}(${v})`).join(", ") || "无"}`);
+  lines.push(`- 开火: ${replay.statistics.shotsFired ?? 0} 次, 命中: ${replay.statistics.shotsHit ?? 0} 次, 命中率: ${((replay.statistics.accuracy ?? 0) * 100).toFixed(0)}%`);
+  lines.push(`- 吃星: ${replay.statistics.starsCollected ?? 0} 颗`);
+  lines.push(`- 技能使用: ${Object.entries(replay.statistics.skillsUsed ?? {}).map(([k, v]) => `${k}(${v})`).join(", ") || "无"}`);
   lines.push("");
   lines.push("### 对手策略");
   lines.push(`- 核心战术: ${replay.opponentStrategySummary.coreTactic}`);

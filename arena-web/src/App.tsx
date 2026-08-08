@@ -7,7 +7,7 @@
 
 import { Routes, Route, Link, useLocation, useNavigate, Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const AgentDetail = lazy(() => import("./pages/AgentDetail"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
@@ -83,6 +83,17 @@ function Sidebar() {
   );
 }
 
+/** 每路由错误边界+懒加载fallback：单页崩溃隔离在当前路由，侧边栏与其他路由不受影响 */
+function PageBoundary({ children }: { children: ReactNode }) {
+  return (
+    <ErrorBoundary>
+      <Suspense fallback={<div className="p-10 text-center text-gray-400">加载中...</div>}>
+        {children}
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 export default function App() {
   const { user, loading, login, logout } = useAuth();
 
@@ -92,28 +103,24 @@ export default function App() {
     <div className="flex gap-4 p-4 min-h-screen">
       <Sidebar />
       <div className="flex-1 overflow-y-auto">
-        <ErrorBoundary>
-        <Suspense fallback={<div className="p-10 text-center text-gray-400">加载中...</div>}>
         <Routes>
-          <Route path="/" element={user ? <Dashboard user={user} /> : <LandingPage />} />
-          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={login} />} />
-          <Route path="/challenge" element={<ChallengePage />} />
-          <Route path="/agent/:id" element={<AgentDetail />} />
-          <Route path="/leaderboard" element={<Leaderboard />} />
-          <Route path="/create" element={<CreateAgentWizard />} />
-          <Route path="/create/advanced" element={<CreateAgent />} />
-          <Route path="/live" element={<LiveBattles />} />
-          <Route path="/tournaments" element={<Tournaments />} />
-          <Route path="/tournament/:id" element={<TournamentBracket />} />
-          <Route path="/pve" element={<PvePage />} />
-          <Route path="/hill" element={<HillPage />} />
-          <Route path="/achievements" element={<AchievementGallery />} />
-          <Route path="/replay" element={<ReplayViewer />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/community" element={<CommunityPage />} />
+          <Route path="/" element={<PageBoundary>{user ? <Dashboard user={user} /> : <LandingPage />}</PageBoundary>} />
+          <Route path="/login" element={<PageBoundary>{user ? <Navigate to="/" replace /> : <Login onLogin={login} />}</PageBoundary>} />
+          <Route path="/challenge" element={<PageBoundary><ChallengePage /></PageBoundary>} />
+          <Route path="/agent/:id" element={<PageBoundary><AgentDetail /></PageBoundary>} />
+          <Route path="/leaderboard" element={<PageBoundary><Leaderboard /></PageBoundary>} />
+          <Route path="/create" element={<PageBoundary><CreateAgentWizard /></PageBoundary>} />
+          <Route path="/create/advanced" element={<PageBoundary><CreateAgent /></PageBoundary>} />
+          <Route path="/live" element={<PageBoundary><LiveBattles /></PageBoundary>} />
+          <Route path="/tournaments" element={<PageBoundary><Tournaments /></PageBoundary>} />
+          <Route path="/tournament/:id" element={<PageBoundary><TournamentBracket /></PageBoundary>} />
+          <Route path="/pve" element={<PageBoundary><PvePage /></PageBoundary>} />
+          <Route path="/hill" element={<PageBoundary><HillPage /></PageBoundary>} />
+          <Route path="/achievements" element={<PageBoundary><AchievementGallery /></PageBoundary>} />
+          <Route path="/replay" element={<PageBoundary><ReplayViewer /></PageBoundary>} />
+          <Route path="/admin" element={<PageBoundary><Admin /></PageBoundary>} />
+          <Route path="/community" element={<PageBoundary><CommunityPage /></PageBoundary>} />
         </Routes>
-        </Suspense>
-        </ErrorBoundary>
       </div>
       <ToastContainer />
     </div>

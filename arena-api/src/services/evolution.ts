@@ -121,16 +121,16 @@ function extractMistakes(replay: MatchReplay, myId: string): TacticalMistake[] {
     ? replay.statistics.agentA
     : replay.statistics.agentB;
 
-  if (myStats.accuracy < 0.2 && myStats.shotsFired > 5) {
+  if ((myStats.accuracy ?? 0) < 0.2 && (myStats.shotsFired ?? 0) > 5) {
     mistakes.push({
       frame: 0,
-      description: `命中率过低 (${(myStats.accuracy * 100).toFixed(0)}%)，开火时机选择需要优化`,
+      description: `命中率过低 (${((myStats.accuracy ?? 0) * 100).toFixed(0)}%)，开火时机选择需要优化`,
       severity: "major",
       suggestion: "在确保瞄准方向正确后再开火，避免浪费子弹",
     });
   }
 
-  if (myStats.starsCollected === 0 && replay.result.reason === "star_collected") {
+  if ((myStats.starsCollected ?? 0) === 0 && replay.result.reason === "star_collected") {
     mistakes.push({
       frame: 0,
       description: "因吃星数量不足而失败，忽略了星星目标",
@@ -172,18 +172,18 @@ function generateInsights(
   const myStats = mySide === "agentA" ? replay.statistics.agentA : replay.statistics.agentB;
   const oppStats = mySide === "agentA" ? replay.statistics.agentB : replay.statistics.agentA;
 
-  if (myStats.accuracy > oppStats.accuracy) {
+  if ((myStats.accuracy ?? 0) > (oppStats.accuracy ?? 0)) {
     insights.push({
       type: "self_strength",
-      description: `射击精度 (${(myStats.accuracy * 100).toFixed(0)}%) 优于对手 (${(oppStats.accuracy * 100).toFixed(0)}%)`,
+      description: `射击精度 (${((myStats.accuracy ?? 0) * 100).toFixed(0)}%) 优于对手 (${((oppStats.accuracy ?? 0) * 100).toFixed(0)}%)`,
       confidence: 0.9,
     });
   }
 
-  if (myStats.starsCollected < oppStats.starsCollected) {
+  if ((myStats.starsCollected ?? 0) < (oppStats.starsCollected ?? 0)) {
     insights.push({
       type: "self_weakness",
-      description: `控星能力弱于对手 (${myStats.starsCollected} vs ${oppStats.starsCollected})`,
+      description: `控星能力弱于对手 (${myStats.starsCollected ?? 0} vs ${oppStats.starsCollected ?? 0})`,
       confidence: 0.9,
     });
   }

@@ -249,15 +249,20 @@ export interface DecisionPoint {
 
 /** 统计数据 */
 export interface AgentStatistics {
-  shotsFired: number;
-  shotsHit: number;
-  accuracy: number;
-  skillsUsed: Record<string, number>;
-  starsCollected: number;
-  damageDealt: number;
-  damageTaken: number;
-  timeInCoverPct: number;
-  avgDistanceToEnemy: number;
+  // 坦克大战统计
+  shotsFired?: number;
+  shotsHit?: number;
+  accuracy?: number;
+  skillsUsed?: Record<string, number>;
+  starsCollected?: number;
+  damageDealt?: number;
+  damageTaken?: number;
+  timeInCoverPct?: number;
+  avgDistanceToEnemy?: number;
+  // 棋类统计（gomoku/chess/go 用 movesPlayed，bomberman 用 bombsPlaced）
+  movesPlayed?: number;
+  bombsPlaced?: number;
+  result?: "win" | "loss" | "draw";
 }
 
 /** 对手策略摘要 */

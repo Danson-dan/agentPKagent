@@ -38,8 +38,9 @@ import { platformRoutes } from "./routes/platform";
 import { humanAuth, agentAuth, anyAuth, optionalAuth } from "./middleware/auth";
 import { registerErrorHandler } from "./middleware/error-handler";
 import { logger } from "./services/logger";
+import { DEFAULT_API_PORT, DEFAULT_CORS_ORIGIN } from "./config";
 
-const PORT = parseInt(process.env.PORT || "9760");
+const PORT = parseInt(process.env.PORT || String(DEFAULT_API_PORT));
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
   console.error("❌ 致命错误: 未设置 JWT_SECRET 环境变量");
@@ -82,7 +83,7 @@ async function main() {
   });
 
   await app.register(cors, {
-    origin: process.env.CORS_ORIGIN || "http://localhost:9761",
+    origin: process.env.CORS_ORIGIN || DEFAULT_CORS_ORIGIN,
     credentials: true,
   });
 

@@ -43,6 +43,8 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
   const pB: BomberState = { x: SIZE-2, y: SIZE-2, alive: true, bombCount: 1, blastRange: 2, speed: 1, bombCooldown: 0 };
   const bombs: Array<{ x: number; y: number; range: number; timer: number; owner: string }> = [];
   const timeline: any[] = [];
+  const decisionPoints: any[] = [];
+  let bombsA = 0, bombsB = 0;
 
   // 🔒 Worker Threads 沙盒 — 真超时 + 进程隔离
   const compiledA = await compileBoardAgent(config.tankA.code, ["state", "enemyState", "map", "bombs", "frame"]);
@@ -123,6 +125,13 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
             bombs.push({ x: bx, y: by, range: p.blastRange, timer: BOMB_TIMER, owner: agentId });
             p.bombCooldown = 10;
             timeline.push({ frame, event: "bomb_placed", agentId, position: [bx, by] });
+            decisionPoints.push({
+              frame, agentId, type: "bomb",
+              context: `第${frame}帧在 [${bx},${by}] 放置炸弹`,
+              decisionMade: `炸弹 [${bx},${by}]`, alternatives: [],
+              outcome: { description: "等待爆炸" },
+            });
+            if (p === pA) bombsA++; else bombsB++;
           }
         }
       } catch { /* agent crash → skip turn */ }
@@ -146,8 +155,11 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
       agentA: { id: config.tankA.id, name: config.tankA.name, codeVersion: config.tankA.codeVersion, skill: "bomberman" },
       agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: "bomberman" },
     },
-    statistics: { agentA: {} as any, agentB: {} as any },
-    decisionPoints: [], timeline, speakMessages: [],
+    statistics: {
+      agentA: { bombsPlaced: bombsA, result: winner === config.tankA.id ? "win" : winner === null ? "draw" : "loss" },
+      agentB: { bombsPlaced: bombsB, result: winner === config.tankB.id ? "win" : winner === null ? "draw" : "loss" },
+    },
+    decisionPoints, timeline, speakMessages: [],
     opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
     snapshots: [],
     eloChanges: { agentA: 0, agentB: 0 },

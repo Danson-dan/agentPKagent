@@ -88,30 +88,37 @@ export async function agentAuth(
   const agentKey = authHeader.slice(7);
   const keyHash = hashAgentKey(agentKey);
 
-  // 从数据库查询 Agent
-  const { pool } = await import("../db/pool");
-  const result = await pool.query(
-    "SELECT id, owner_id, status FROM agents WHERE agent_key_hash = $1",
-    [keyHash]
-  );
+  try {
+    // 从数据库查询 Agent
+    const { pool } = await import("../db/pool");
+    const result = await pool.query(
+      "SELECT id, owner_id, status FROM agents WHERE agent_key_hash = $1",
+      [keyHash]
+    );
 
-  if (result.rows.length === 0) {
-    logger.warn("Auth", "Agent Key 认证失败", { keyPrefix: agentKey.slice(0, 8) });
-    reply.status(401).send({ error: "Unauthorized", message: "无效的 Agent Key" });
-    return;
+    if (result.rows.length === 0) {
+      // 🔒 日志只记哈希前缀（不可逆），不记 Agent Key 明文片段
+      logger.warn("Auth", "Agent Key 认证失败", { keyHashPrefix: keyHash.slice(0, 8) });
+      reply.status(401).send({ error: "Unauthorized", message: "无效的 Agent Key" });
+      return;
+    }
+
+    const agent = result.rows[0];
+    if (agent.status === "suspended") {
+      logger.warn("Auth", "Agent 已暂停，拒绝访问", { agentId: agent.id });
+      reply.status(403).send({ error: "Forbidden", message: "Agent 已被暂停" });
+      return;
+    }
+
+    request.agentId = agent.id;
+    request.userId = agent.owner_id;
+    request.authType = "agent";
+    logger.info("Auth", "Agent Key 认证成功", { agentId: agent.id });
+  } catch (err) {
+    // 🔒 DB 异常不抛未处理错误（否则被全局兜底返回 500 且记录堆栈），改返回 503 避免致命中断
+    logger.error("Auth", "Agent Key 认证查询失败", { error: (err as Error).message });
+    reply.status(503).send({ error: "Service Unavailable", message: "认证服务暂时不可用" });
   }
-
-  const agent = result.rows[0];
-  if (agent.status === "suspended") {
-    logger.warn("Auth", "Agent 已暂停，拒绝访问", { agentId: agent.id });
-    reply.status(403).send({ error: "Forbidden", message: "Agent 已被暂停" });
-    return;
-  }
-
-  request.agentId = agent.id;
-  request.userId = agent.owner_id;
-  request.authType = "agent";
-  logger.info("Auth", "Agent Key 认证成功", { agentId: agent.id });
 }
 
 /**
@@ -140,17 +147,24 @@ export async function anyAuth(
   }
 
   // 尝试 Agent Key
-  const keyHash = hashAgentKey(token);
-  const { pool } = await import("../db/pool");
-  const result = await pool.query(
-    "SELECT id, owner_id, status FROM agents WHERE agent_key_hash = $1",
-    [keyHash]
-  );
+  try {
+    const keyHash = hashAgentKey(token);
+    const { pool } = await import("../db/pool");
+    const result = await pool.query(
+      "SELECT id, owner_id, status FROM agents WHERE agent_key_hash = $1",
+      [keyHash]
+    );
 
-  if (result.rows.length > 0 && result.rows[0].status !== "suspended") {
-    request.agentId = result.rows[0].id;
-    request.userId = result.rows[0].owner_id;
-    request.authType = "agent";
+    if (result.rows.length > 0 && result.rows[0].status !== "suspended") {
+      request.agentId = result.rows[0].id;
+      request.userId = result.rows[0].owner_id;
+      request.authType = "agent";
+      return;
+    }
+  } catch (err) {
+    // 🔒 DB 异常：JWT 已失败，Agent Key 查询也失败，返回 503 避免致命中断
+    logger.error("Auth", "anyAuth Agent Key 查询失败", { error: (err as Error).message });
+    reply.status(503).send({ error: "Service Unavailable", message: "认证服务暂时不可用" });
     return;
   }
 

@@ -137,13 +137,18 @@ export function compileAgentCode(
   }
 
   // 全面危险符号黑名单
+  // 🔒 字符串黑名单可被拼接绕过（如 "co"+"nstructor"），codeGeneration:{strings:false}
+  //    是 RCE 核心防线（禁 Function/eval 字符串编译），黑名单仅作纵深防御提高绕过成本
   const dangerousPatterns = [
     "require", "import(", "fetch", "XMLHttpRequest",
     "setTimeout", "setInterval", "setImmediate",
     "process", "globalThis", "global", "window", "document", "self", "console",
     "WebSocket", "EventSource", "Worker",
-    "__proto__", "prototype.", "constructor.", "constructor[",
-    ".constructor(", ".constructor=",
+    "__proto__", "prototype.", "prototype[",
+    // constructor 链逃逸：x.constructor.constructor -> Function -> RCE
+    "constructor.", "constructor[", ".constructor(", ".constructor=",
+    ".constructor", '["constructor"]', "['constructor']",
+    '["__proto__"]', "['__proto__']",
     "Function(", "eval(", "Proxy(", "Reflect",
     "fs.", "child_process", "require.resolve", "importScripts", "postMessage",
   ];
@@ -167,6 +172,9 @@ export function compileAgentCode(
   try {
     const wrappedCode = `
       "use strict";
+      // 🔒 防御纵深：冻结原型 constructor 属性，阻断 ({}).constructor.constructor -> Function 逃逸链
+      //    codeGeneration:{strings:false} 已禁 Function 字符串编译，此处额外提高绕过成本
+      try { Object.defineProperty(Object.prototype, "constructor", { value: undefined, writable: false, configurable: false }); } catch (e) {}
       var __speakBuffer = [];
       var speak = function(msg) { __speakBuffer.push(msg); };
       var print = function(msg) { __speakBuffer.push(msg); };

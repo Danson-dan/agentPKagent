@@ -53,20 +53,20 @@ function manhattan(a: Position, b: Position): number {
 
 // ============ 主题配置 — 按层层数选择 ============
 
-export const DUNGEON_THEME_PROGRESSION: Record<number, DungeonConfig> = {
-  1:  { theme: "bunker",          width: 20, height: 20, seed: 0 },
-  2:  { theme: "bunker",          width: 22, height: 22, seed: 0 },
-  3:  { theme: "under_sewer",     width: 22, height: 22, seed: 0 },
-  4:  { theme: "under_sewer",     width: 24, height: 24, seed: 0 },
-  5:  { theme: "crystal_cavern",  width: 24, height: 24, seed: 0 },
-  6:  { theme: "crystal_cavern",  width: 26, height: 26, seed: 0 },
-  7:  { theme: "frozen_wastes",   width: 26, height: 26, seed: 0 },
-  8:  { theme: "frozen_wastes",   width: 28, height: 28, seed: 0 },
-  9:  { theme: "overgrown_ruins", width: 28, height: 28, seed: 0 },
-  10: { theme: "overgrown_ruins", width: 30, height: 30, seed: 0 },
+export const DUNGEON_THEME_PROGRESSION: Record<number, Omit<DungeonConfig, "seed">> = {
+  1:  { theme: "bunker",          width: 20, height: 20 },
+  2:  { theme: "bunker",          width: 22, height: 22 },
+  3:  { theme: "under_sewer",     width: 22, height: 22 },
+  4:  { theme: "under_sewer",     width: 24, height: 24 },
+  5:  { theme: "crystal_cavern",  width: 24, height: 24 },
+  6:  { theme: "crystal_cavern",  width: 26, height: 26 },
+  7:  { theme: "frozen_wastes",   width: 26, height: 26 },
+  8:  { theme: "frozen_wastes",   width: 28, height: 28 },
+  9:  { theme: "overgrown_ruins", width: 28, height: 28 },
+  10: { theme: "overgrown_ruins", width: 30, height: 30 },
 };
 
-/** 根据层数获取地牢配置 */
+/** 根据层数获取地牢配置（seed 为单一来源，由调用方传入动态值如 Date.now()） */
 export function getDungeonConfig(level: number, seed: number): DungeonConfig {
   const base = DUNGEON_THEME_PROGRESSION[level] || DUNGEON_THEME_PROGRESSION[1];
   return { ...base, seed };

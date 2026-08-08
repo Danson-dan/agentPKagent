@@ -240,6 +240,8 @@ function boardToFEN(board: Board, turn: "w" | "b"): string {
 async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
   let { board, turn, castling, ep } = parseFEN(INIT_FEN);
   const timeline: any[] = [];
+  const decisionPoints: any[] = [];
+  let movesA = 0, movesB = 0;
   let winner: string | null = null;
   let frames = 0;
   const MAX_MOVES = 200;
@@ -318,6 +320,13 @@ async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
 
       turn = oppColor;
       timeline.push({ frame: moveNum, event: "move", agentId, color, from, to, promo, fen: boardToFEN(board, turn) });
+      decisionPoints.push({
+        frame: moveNum, agentId, type: "move",
+        context: `第${moveNum + 1}回合 ${color === "w" ? "白" : "黑"}方走 ${moveStr}`,
+        decisionMade: moveStr, alternatives: [],
+        outcome: { description: isInCheck(board, turn) ? "将军" : "走子" },
+      });
+      if (color === "w") movesA++; else movesB++;
 
       // 检测将军
       if (isInCheck(board, turn)) {
@@ -344,8 +353,11 @@ async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
       agentA: { id: config.tankA.id, name: config.tankA.name, codeVersion: config.tankA.codeVersion, skill: "chess" },
       agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: "chess" },
     },
-    statistics: { agentA: {} as any, agentB: {} as any },
-    decisionPoints: [], timeline, speakMessages: [],
+    statistics: {
+      agentA: { movesPlayed: movesA, result: winner === config.tankA.id ? "win" : winner === null ? "draw" : "loss" },
+      agentB: { movesPlayed: movesB, result: winner === config.tankB.id ? "win" : winner === null ? "draw" : "loss" },
+    },
+    decisionPoints, timeline, speakMessages: [],
     opponentStrategySummary: { agentA: {} as any, agentB: {} as any },
     snapshots: [], eloChanges: { agentA: 0, agentB: 0 },
   };

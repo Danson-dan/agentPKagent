@@ -9,6 +9,8 @@
  * 帧驱动执行：每帧调用双方 onIdle → 处理动作队列 → 更新状态
  */
 
+import { Worker } from "worker_threads";
+import path from "path";
 import { engineLog } from "./logger";
 import {
   TankInstance, GameMap, Position, Direction, SkillType,
@@ -287,7 +289,7 @@ export class TankBattleMatch {
           agentA: { id: this.config.tankA.id, name: this.config.tankA.name, codeVersion: this.config.tankA.codeVersion, skill: this.config.tankA.skill },
           agentB: { id: this.config.tankB.id, name: this.config.tankB.name, codeVersion: this.config.tankB.codeVersion, skill: this.config.tankB.skill },
         },
-        statistics: { agentA: {} as any, agentB: {} as any },
+        statistics: { agentA: {}, agentB: {} },
         decisionPoints: [],
         timeline: this.timeline,
         speakMessages: [],
@@ -1259,9 +1261,73 @@ export class TankBattleMatch {
 }
 
 /**
- * 快速运行一场坦克对战
+ * 直接执行对战（不隔离，供 Worker 线程内部调用）
  */
-export async function runTankBattle(config: MatchConfig): Promise<MatchReplay> {
+export async function runTankBattleDirect(config: MatchConfig): Promise<MatchReplay> {
   const match = new TankBattleMatch(config);
   return match.run();
+}
+
+/** 整场超时阈值（正常对战 1-5s，死循环 20s 终止） */
+const MATCH_TIMEOUT_MS = 20000;
+
+/** 构造超时回放（bot 死循环导致整场超时，判平局避免卡死调用方） */
+function buildTimeoutReplay(config: MatchConfig): MatchReplay {
+  return {
+    matchId: `timeout_${config.mapSeed ?? 0}`,
+    game: config.game,
+    playedAt: new Date().toISOString(),
+    durationFrames: 0,
+    mapSeed: config.mapSeed ?? 0,
+    map: [] as unknown as GameMap,
+    result: {
+      matchId: "", winner: null, loser: null,
+      reason: "timeout", durationFrames: 0,
+    },
+    participants: {
+      agentA: { id: config.tankA.id, name: config.tankA.name, codeVersion: config.tankA.codeVersion, skill: config.tankA.skill },
+      agentB: { id: config.tankB.id, name: config.tankB.name, codeVersion: config.tankB.codeVersion, skill: config.tankB.skill as SkillType },
+    },
+    statistics: { agentA: {} as AgentStatistics, agentB: {} as AgentStatistics },
+    decisionPoints: [], timeline: [], speakMessages: [],
+    opponentStrategySummary: { agentA: {} as OpponentStrategySummary, agentB: {} as OpponentStrategySummary },
+    eloChanges: { agentA: 0, agentB: 0 },
+    snapshots: [],
+  };
+}
+
+/**
+ * 快速运行一场坦克对战（Worker 线程隔离）
+ * bot 代码死循环阻塞 Worker 而非主进程，整场超时后 worker.terminate() 强制终止。
+ */
+export async function runTankBattle(config: MatchConfig): Promise<MatchReplay> {
+  return new Promise((resolve) => {
+    let worker: Worker | null = null;
+    let settled = false;
+
+    const finish = (replay: MatchReplay) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (worker) { try { worker.terminate(); } catch { /* 已终止 */ } }
+      resolve(replay);
+    };
+
+    const timer = setTimeout(() => {
+      engineLog.warn("对战整场超时(疑似死循环)，终止 Worker", { agentA: config.tankA.id, agentB: config.tankB.id });
+      finish(buildTimeoutReplay(config));
+    }, MATCH_TIMEOUT_MS);
+
+    try {
+      worker = new Worker(path.join(__dirname, "tank-battle-worker.js"), { workerData: config });
+      worker.on("message", (msg: any) => {
+        if (msg.type === "done") finish(msg.replay as MatchReplay);
+        else if (msg.type === "error") finish(buildTimeoutReplay(config));
+      });
+      worker.on("error", () => finish(buildTimeoutReplay(config)));
+    } catch (e) {
+      engineLog.warn("Worker 启动失败，降级直接执行", { error: String(e) });
+      runTankBattleDirect(config).then(finish).catch(() => finish(buildTimeoutReplay(config)));
+    }
+  });
 }

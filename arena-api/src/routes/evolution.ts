@@ -14,28 +14,13 @@ import { generateWelcome } from "../services/welcome";
 import { getAgentMutations } from "../services/mutation";
 import { computeEvolutionStats } from "../services/evolution-stats";
 
-/** 从分时记忆重建旧版大文本兼容（后台自动调用） */
-async function updateLegacyMemory(agentId: string) {
-  try {
-    const entries = await pool.query(
-      `SELECT date, category, title, content FROM evolution_memory_entries WHERE agent_id=$1 ORDER BY date DESC, created_at DESC LIMIT 100`, [agentId]
-    );
-    if (entries.rows.length === 0) return;
-    let md = "# 🧠 进化记忆索引\n\n";
-    let currentDate = "";
-    for (const e of entries.rows) {
-      if (e.date !== currentDate) { md += `\n## ${e.date}\n`; currentDate = e.date; }
-      const catEmoji: Record<string,string> = { lesson:"📝", opponent:"🎯", tactic:"⚔️", note:"📌" };
-      md += `- ${catEmoji[e.category]||"📌"} **${e.category}**${e.title?" — "+e.title:""}: ${e.content.slice(0,120)}...\n`;
-      if (md.length > 10000) break; // 防止太大
-    }
-    await pool.query(
-      `INSERT INTO evolution_memories (agent_id, content, updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (agent_id) DO UPDATE SET content=$2, updated_at=NOW()`,
-      [agentId, md]
-    );
-  } catch {}
-}
-
+/**
+ * 进化记忆双表说明（#20 修复）：
+ * - evolution_memory_entries：结构化日志（多行，分类/标题/日期/内容），POST /entries 与 autoReviewBattle 写入，前端主显示。
+ * - evolution_memories：Agent 手动记忆 blob（单行 content），PUT/GET /evolution-memory 直读写，MCP/SDK 公共契约。
+ * 两表角色分离、内容不重复。此前 updateLegacyMemory 在每次插入条目时从 entries 重建 blob，
+ * 既冗余又会覆盖 Agent 通过 PUT 写入的手动记忆，已移除。entries 为结构化源，blob 仅存手动记忆。
+ */
 const submitCodeSchema = z.object({
   code: z.string().min(1).max(50000),
   notes: z.string().max(500).default(""),
@@ -368,9 +353,6 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
        RETURNING id, category, title, date, created_at`,
       [agentId, category || "lesson", title || null, content, date || null]
     );
-
-    // 同时更新旧版大文本（兼容）
-    await updateLegacyMemory(agentId);
 
     return result.rows[0];
   });
