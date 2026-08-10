@@ -222,7 +222,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/opponents", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const query = request.query as any;
     const minElo = parseInt(query.minElo) || 0;
     const maxElo = parseInt(query.maxElo) || 9999;

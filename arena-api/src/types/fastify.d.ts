@@ -28,5 +28,7 @@ declare module "fastify" {
     userId?: string;
     agentId?: string;
     authType?: "human" | "agent" | "guest";
+    requestId?: string;
+    startTime?: number;
   }
 }

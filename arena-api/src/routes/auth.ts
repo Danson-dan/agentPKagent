@@ -131,7 +131,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const result = await safeQuery(
       `SELECT id, username, email, avatar_url, plan, role, token_balance, created_at
        FROM users WHERE id = $1`,
-      [(request as any).userId]
+      [request.userId!]
     );
 
     if (result.rows.length === 0) {

@@ -40,7 +40,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/context", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     const [agentResult, memResult, indexResult, versionsResult, recentMatches] = await Promise.all([
       pool.query(
@@ -112,7 +112,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/code", {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const query = request.query as any;
     const branch = query.branch || "main";
 
@@ -147,7 +147,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
     }
 
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { code, notes, submittedBy, branch } = body.data;
 
     // 🔒 使用 SELECT FOR UPDATE 锁行，原子递增版本号（防并发竞争）
@@ -202,7 +202,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/versions", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const query = request.query as any;
     const limit = Math.min(parseInt(query.limit) || 20, 100);
 
@@ -223,7 +223,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     // 版本统计
     const versionStats = await pool.query(
@@ -292,7 +292,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution-index", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const result = await pool.query(
       `SELECT id, date, category, title, created_at
        FROM evolution_memory_entries WHERE agent_id=$1
@@ -343,7 +343,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/v1/agent/evolution-memory/entries", {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { category, title, content, date } = (request.body as any) || {};
     if (!content) return reply.status(400).send({ error: "content 必填" });
 
@@ -364,7 +364,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution-memory/entries", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const q = (request.query as any) || {};
     const limit = Math.min(parseInt(q.limit) || 30, 200);
     const offset = parseInt(q.offset) || 0;
@@ -407,7 +407,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution-memory/summary", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     const [byDate, byCategory, recent] = await Promise.all([
       pool.query(`SELECT date, COUNT(*) as count FROM evolution_memory_entries WHERE agent_id=$1 GROUP BY date ORDER BY date DESC LIMIT 14`, [agentId]),
@@ -430,7 +430,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution-memory/entries/:id", {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { id } = request.params as any;
     const result = await pool.query(
       "SELECT * FROM evolution_memory_entries WHERE id = $1 AND agent_id = $2",
@@ -447,7 +447,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/mutations", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const mutations = await getAgentMutations(agentId);
     return { mutations, totalMutations: mutations.filter(m => m.isMutation).length };
   });
@@ -459,7 +459,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution-memory", {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const result = await pool.query(
       "SELECT content, updated_at FROM evolution_memories WHERE agent_id = $1",
       [agentId]
@@ -482,7 +482,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
     }
 
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     await pool.query(
       `INSERT INTO evolution_memories (agent_id, content, updated_at)
@@ -501,7 +501,7 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/evolution-stats", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const result = await computeEvolutionStats(agentId);
     if ("error" in result) return result;
     return { agentId, ...result };

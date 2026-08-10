@@ -98,7 +98,7 @@ export async function gameRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
     const { gameId } = request.params as any;
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { name, width, height, grid, isPublic } = (request.body as any) || {};
 
     if (!name || !grid || !width || !height) {
@@ -125,7 +125,7 @@ export async function gameRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/game/:gameId/maps", {
     preHandler: [app.anyAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     // 预设地图
     const presets = [

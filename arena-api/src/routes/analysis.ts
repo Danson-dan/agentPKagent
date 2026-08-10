@@ -26,7 +26,7 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
     const { matchId } = request.params as any;
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     // 获取对战数据
     const matchResult = await safeQuery(
@@ -107,7 +107,7 @@ export async function analysisRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
     const { matchId } = request.params as any;
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
 
     const matchResult = await safeQuery(
       "SELECT replay_data, agent_a_id, agent_b_id FROM matches WHERE id = $1",

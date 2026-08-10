@@ -10,8 +10,10 @@
  *   4. "use strict" — this === undefined，阻止全局对象泄露
  *   5. 死循环正则检测 — 阻止 while(true)/for(;;)
  *
- * 已知限制：同步死循环(while(1){})会阻塞事件循环。
- * 棋类游戏请使用 isolated-sandbox.ts（Worker Threads 真中断）。
+ * 调用路径：runTankBattle(主进程) -> Worker 线程 -> runTankBattleDirect -> 本模块。
+ *   bot 死循环阻塞 Worker 而非主进程，20s 整局超时 worker.terminate() 强制终止。
+ *   仅 Worker 启动失败的降级路径（game-loop.ts runTankBattleDirect 直接调用）会阻塞主进程，属极罕见 fallback。
+ * 棋类游戏用 isolated-sandbox.ts（Worker Threads 真中断）。
  */
 import * as vm from "node:vm";
 import { OnIdleFunction, TankRuntime, EnemyInfo, GameState } from "./types";

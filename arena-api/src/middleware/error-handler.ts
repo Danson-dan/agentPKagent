@@ -38,15 +38,15 @@ class BusinessError extends Error {
 export function registerErrorHandler(app: FastifyInstance): void {
   // ── 注入 requestId ──
   app.addHook("onRequest", async (request) => {
-    (request as any).requestId =
+    request.requestId =
       (request.headers["x-request-id"] as string) ||
       randomBytes(8).toString("hex");
-    (request as any).startTime = Date.now();
+    request.startTime = Date.now();
   });
 
   // ── 响应日志（记录每个请求的耗时和状态码） ──
   app.addHook("onResponse", async (request, reply) => {
-    const req = request as any;
+    const req = request;
     const elapsed = Date.now() - (req.startTime || 0);
     if (reply.statusCode >= 400 || elapsed > 1000) {
       logger.warn("API", `请求异常或慢请求`, {
@@ -54,7 +54,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
         url: request.url,
         statusCode: reply.statusCode,
         elapsedMs: elapsed,
-        requestId: req.requestId,
+        requestId: req.requestId!,
       });
     }
   });
@@ -62,7 +62,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
   // ── 全局错误处理（兜底所有未捕获异常） ──
   app.setErrorHandler(
     (error: FastifyError | BusinessError | Error, request, reply) => {
-      const req = request as any;
+      const req = request;
 
       // Fastify 内置错误（校验失败、JSON解析等）
       if ("validation" in error && (error as FastifyError).validation) {
@@ -71,24 +71,24 @@ export function registerErrorHandler(app: FastifyInstance): void {
         const body: ApiErrorResponse = {
           error: "请求参数校验失败",
           message: fe.message,
-          requestId: req.requestId,
+          requestId: req.requestId!,
           details: fe.validation,
         };
         logger.warn("API", "参数校验失败", {
           method: request.method,
           url: request.url,
-          requestId: req.requestId,
+          requestId: req.requestId!,
           validation: fe.validation,
         });
         return reply.status(statusCode).send(body);
       }
 
       // 速率限制错误（已由 @fastify/rate-limit 处理，这里兜底）
-      if ("statusCode" in error && (error as any).statusCode === 429) {
+      if ("statusCode" in error && (error as { statusCode?: number }).statusCode === 429) {
         return reply.status(429).send({
           error: "请求过于频繁",
           message: error.message || "请稍后重试",
-          requestId: req.requestId,
+          requestId: req.requestId!,
         });
       }
 
@@ -97,13 +97,13 @@ export function registerErrorHandler(app: FastifyInstance): void {
         const body: ApiErrorResponse = {
           error: error.errorCode,
           message: error.message,
-          requestId: req.requestId,
+          requestId: req.requestId!,
           details: error.details,
         };
         logger.warn("API", "业务错误", {
           method: request.method,
           url: request.url,
-          requestId: req.requestId,
+          requestId: req.requestId!,
           errorCode: error.errorCode,
           message: error.message,
         });
@@ -112,20 +112,20 @@ export function registerErrorHandler(app: FastifyInstance): void {
 
       // 🔥 未预期异常（兜底） — 数据库崩溃、代码 bug 等
       const statusCode =
-        "statusCode" in error ? (error as any).statusCode || 500 : 500;
+        "statusCode" in error ? (error as { statusCode?: number }).statusCode || 500 : 500;
       const body: ApiErrorResponse = {
         error: "内部服务器错误",
         message:
           process.env.NODE_ENV === "production"
             ? "服务暂时不可用，请稍后重试"
             : error.message || "未知错误",
-        requestId: req.requestId,
+        requestId: req.requestId!,
       };
 
       logger.error("API", "未处理异常", {
         method: request.method,
         url: request.url,
-        requestId: req.requestId,
+        requestId: req.requestId!,
         errorName: error.name,
         errorMessage: error.message,
         stack: error.stack?.split("\n").slice(0, 3).join(" | "),
@@ -137,11 +137,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
 
   // ── 404 标准化 ──
   app.setNotFoundHandler((request, reply) => {
-    const req = request as any;
+    const req = request;
     return reply.status(404).send({
       error: "Not Found",
       message: `路由不存在: ${request.method} ${request.url}`,
-      requestId: req.requestId,
+      requestId: req.requestId!,
     });
   });
 }

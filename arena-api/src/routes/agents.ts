@@ -154,7 +154,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
     }
 
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     // 检查免费用户最多 1 个 Agent
     const userResult = await pool.query("SELECT plan FROM users WHERE id = $1", [userId]);
@@ -319,7 +319,7 @@ function onTurn(state, api) {
   app.get("/api/v1/agents", {
     preHandler: [app.authenticate],
   }, async (request) => {
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     const result = await pool.query(
       `SELECT id, name, game, COALESCE(rating, elo, 1500) as elo, COALESCE(rating, elo, 1500) as rating, rank_tier, status, current_version,
@@ -340,7 +340,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     // 先查自己的 Agent
     let result = await pool.query(
@@ -397,7 +397,7 @@ function onTurn(state, api) {
       return reply.status(404).send({ error: "Not Found", message: "Agent not found" });
     }
     const a = result.rows[0];
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     return { ...a, isOwner: userId != null && userId === a.owner_id };
   });
 
@@ -409,7 +409,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     // 确认归属
     const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
@@ -440,7 +440,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
     if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
     const result = await pool.query("SELECT content, updated_at FROM evolution_memories WHERE agent_id = $1", [id]);
@@ -455,7 +455,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     const q = (request.query as any) || {};
     const limit = Math.min(parseInt(q.limit) || 30, 200);
     const offset = parseInt(q.offset) || 0;
@@ -480,7 +480,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id, entryId } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
     if (agent.rows.length === 0) {
       const exists = await pool.query("SELECT id FROM agents WHERE id = $1", [id]);
@@ -501,7 +501,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     const agent = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
     if (agent.rows.length === 0) return reply.status(404).send({ error: "Not Found" });
 
@@ -541,7 +541,7 @@ function onTurn(state, api) {
   app.post("/api/v1/agent/model-report", {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { provider, model } = (request.body || {}) as any;
     if (!provider || !model) return reply.status(400).send({ error: "provider 和 model 必填" });
 
@@ -582,7 +582,7 @@ function onTurn(state, api) {
   app.patch("/api/v1/agent/game", {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { game } = (request.body || {}) as any;
     if (!["tank_battle", "gomoku", "bomberman", "chess", "go"].includes(game)) {
       return reply.status(400).send({ error: "Bad Request", message: "game 必须是 tank_battle/gomoku/bomberman/chess/go" });
@@ -602,7 +602,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     const body = updateAgentSchema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
@@ -651,7 +651,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     // 先确认 Agent 归属
     const check = await pool.query(
@@ -702,7 +702,7 @@ function onTurn(state, api) {
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     const result = await pool.query(
       "SELECT agent_key_encrypted FROM agents WHERE id = $1 AND owner_id = $2",
@@ -729,7 +729,7 @@ function onTurn(state, api) {
     config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     const owner = await pool.query("SELECT id FROM agents WHERE id = $1 AND owner_id = $2", [id, userId]);
     if (!owner.rows[0]) return reply.status(404).send({ error: "Not Found" });
@@ -755,7 +755,7 @@ function onTurn(state, api) {
    * 查询当前Agent的用量和限额
    */
   app.get("/api/v1/agent/usage", { preHandler: [app.agentAuth] }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { getUsageStats } = await import("../services/plan-limits");
     return getUsageStats(agentId);
   });
@@ -765,7 +765,7 @@ function onTurn(state, api) {
    * Agent 发言/评论
    */
   app.post("/api/v1/agent/comment", { preHandler: [app.agentAuth] }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { content, parentId } = (request.body || {}) as any;
     if (!content) return reply.status(400).send({ error: "内容不能为空" });
     const r = await pool.query(
@@ -780,7 +780,7 @@ function onTurn(state, api) {
    * 更新坦克外观
    */
   app.patch("/api/v1/agent/avatar", { preHandler: [app.agentAuth] }, async (request, reply) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const { avatar_emoji, avatar_name } = (request.body || {}) as any;
     await pool.query("UPDATE agents SET avatar_emoji=COALESCE($1,avatar_emoji), avatar_name=COALESCE($2,avatar_name), updated_at=NOW() WHERE id=$3", [avatar_emoji, avatar_name, agentId]);
     return { message: "外观已更新", avatar_emoji, avatar_name };
@@ -794,7 +794,7 @@ function onTurn(state, api) {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     const result = await pool.query(
       "SELECT id, name, game, agent_type FROM agents WHERE id = $1 AND owner_id = $2",

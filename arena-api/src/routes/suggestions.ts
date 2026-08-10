@@ -30,7 +30,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.authenticate],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
     const body = createSuggestionSchema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
@@ -62,7 +62,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/v1/agent/suggestions", {
     preHandler: [app.agentAuth],
   }, async (request) => {
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const query = request.query as any;
     const unreadOnly = query.unread === "true";
 
@@ -101,7 +101,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.authenticate],
   }, async (request) => {
     const { id } = request.params as any;
-    const userId = (request as any).userId;
+    const userId = request.userId!;
 
     const result = await safeQuery(
       `SELECT id, content, status, agent_response, related_version, created_at
@@ -122,7 +122,7 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
     preHandler: [app.agentAuth],
   }, async (request, reply) => {
     const { id } = request.params as any;
-    const agentId = (request as any).agentId;
+    const agentId = request.agentId!;
     const body = respondSchema.safeParse(request.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Bad Request", details: body.error.issues });
