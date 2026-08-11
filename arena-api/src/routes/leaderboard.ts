@@ -48,7 +48,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  FROM agents a
                  LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '1 day'
                  WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
-                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
+                 GROUP BY a.id ORDER BY a.rating DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         } else if (period === "weekly") {
           sql = `SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.wins, a.losses, a.draws,
                         a.current_version, a.llm_provider, a.llm_model, ${winRateExpr} as win_rate,
@@ -56,7 +56,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
                  FROM agents a
                  LEFT JOIN matches m ON (m.agent_a_id = a.id OR m.agent_b_id = a.id) AND m.played_at > NOW() - INTERVAL '7 days'
                  WHERE a.status IN ('active','initializing') ${game ? "AND a.game = $1" : ""}
-                 GROUP BY a.id ORDER BY elo_change DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
+                 GROUP BY a.id ORDER BY a.rating DESC NULLS LAST LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         } else {
           sql = `SELECT id, name, game, rating as elo, rank_tier, wins, losses, draws,
                         current_version, llm_provider, llm_model,
@@ -71,25 +71,16 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
       }
 
       case "evolution_speed":
-        // 近7天 ELO 日均涨幅
+        // 🔥 近7天版本提交次数（进化速度=近期迭代频率），从高到低
         sql = `
           SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.current_version,
-                 COALESCE(ls.avg_speed, 0) as evolution_speed
+                 COUNT(v.id) as evolution_speed
           FROM agents a
-          LEFT JOIN (
-            SELECT agent_id,
-                   ROUND(AVG(elo - lag_elo)::numeric, 1) as avg_speed
-            FROM (
-              SELECT agent_id, elo,
-                     LAG(elo) OVER (PARTITION BY agent_id ORDER BY date) as lag_elo
-              FROM leaderboard_snapshots
-              WHERE date >= CURRENT_DATE - INTERVAL '7 days'
-            ) sub
-            WHERE lag_elo IS NOT NULL
-            GROUP BY agent_id
-          ) ls ON a.id = ls.agent_id
+          LEFT JOIN versions v ON v.agent_id = a.id
+            AND v.created_at >= CURRENT_DATE - INTERVAL '7 days'
           WHERE a.status = 'active'
           ${game ? "AND a.game = $1" : ""}
+          GROUP BY a.id
           ORDER BY evolution_speed DESC NULLS LAST
           LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         if (game) params.push(game);
@@ -98,13 +89,12 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
         break;
 
       case "iteration_count":
-        // 近30天迭代次数
+        // 🔥 总迭代次数（历史版本总数），从高到低
         sql = `
           SELECT a.id, a.name, a.game, a.rating as elo, a.rank_tier, a.current_version,
                  COUNT(v.id) as iteration_count
           FROM agents a
           LEFT JOIN versions v ON v.agent_id = a.id
-            AND v.created_at >= CURRENT_DATE - INTERVAL '30 days'
           WHERE a.status = 'active'
           ${game ? "AND a.game = $1" : ""}
           GROUP BY a.id
@@ -165,7 +155,7 @@ export async function leaderboardRoutes(app: FastifyInstance): Promise<void> {
           FROM valid
           ${game ? "WHERE game = $1" : ""}
           GROUP BY provider, model_name
-          ORDER BY avg_elo DESC NULLS LAST
+          ORDER BY win_rate DESC NULLS LAST
           LIMIT $${game ? 2 : 1} OFFSET $${game ? 3 : 2}`;
         if (game) params.push(game);
         params.push(limit);

@@ -365,6 +365,9 @@ ALTER TABLE versions ADD CONSTRAINT versions_agent_game_version_unique UNIQUE(ag
 
 -- 锦标赛报名截止时间: 过期未满员标记 cancelled
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS registration_deadline TIMESTAMPTZ;
+-- 锦标赛预定开始/结束时间: 到 start_time 自动开始(满员)/取消(未满员), 到 end_time 自动结束
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS start_time TIMESTAMPTZ;
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS end_time TIMESTAMPTZ;
 -- 进化记忆标题列(修复 evolution.ts INSERT 缺列导致"更新进化记忆"接口500)
 ALTER TABLE evolution_memory_entries ADD COLUMN IF NOT EXISTS title VARCHAR(200);
 

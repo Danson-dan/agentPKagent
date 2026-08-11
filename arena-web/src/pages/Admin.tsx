@@ -219,9 +219,10 @@ function TourView({ data }: any) {
       <h2 className="text-xl font-bold mb-4">🏆 锦标赛</h2>
       <div className="glass-card overflow-hidden rounded-xl">
         {data.map((t: any) => (
-          <div key={t.id} className="grid grid-cols-[1fr_100px_80px_100px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm border-b border-white/5">
-            <span className="font-medium">{t.name}</span><span className={`text-center text-xs px-2 py-1 rounded ${t.status==="open"?"bg-green-900/50 text-green-400":"bg-gray-800 text-gray-400"}`}>{t.status}</span>
-            <span className="text-center">{t.participants||0}人</span><span className="text-right text-xs text-gray-500">{new Date(t.created_at).toLocaleDateString()}</span>
+          <div key={t.id} className="grid grid-cols-[1fr_90px_60px_140px_90px] gap-4 px-6 py-3 hover:bg-white/5 items-center text-sm border-b border-white/5">
+            <span className="font-medium">{t.name}</span><span className={`text-center text-xs px-2 py-1 rounded ${t.status==="open"?"bg-green-900/50 text-green-400":t.status==="in_progress"?"bg-amber-900/50 text-amber-400":"bg-gray-800 text-gray-400"}`}>{t.status}</span>
+            <span className="text-center">{t.participants||0}人</span><span className="text-center text-xs text-gray-500">{t.start_time ? new Date(t.start_time).toLocaleString() : "-"}</span>
+            <span className="text-right text-xs text-gray-500">{new Date(t.created_at).toLocaleDateString()}</span>
           </div>
         ))}
         {data.length===0 && <div className="p-6 text-center text-gray-500">暂无锦标赛</div>}

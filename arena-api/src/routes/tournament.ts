@@ -9,32 +9,56 @@ import { pool } from "../db/pool";
 export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** 获取活跃锦标赛列表 */
   app.get("/api/v1/tournaments", { preHandler: [app.anyAuth] }, async () => {
-    // 🔥 lazy update: 报名截止且未满员的 open 锦标赛自动标记为 cancelled（前端显示"已结束"）
+    // 🔥 lazy update: 按预定时间自动流转锦标赛状态
+    // 1. 旧逻辑: 报名截止且未满员的 open 锦标赛 -> cancelled（兼容无 start_time 旧数据）
     await pool.query(
       `UPDATE tournaments SET status='cancelled', ended_at=NOW()
        WHERE status='open' AND registration_deadline IS NOT NULL AND NOW() > registration_deadline
          AND (SELECT COUNT(*) FROM tournament_participants tp WHERE tp.tournament_id=tournaments.id) < max_participants`
     );
+    // 2. 开始时间到且满员 -> in_progress
+    await pool.query(
+      `UPDATE tournaments SET status='in_progress', started_at=COALESCE(started_at, NOW())
+       WHERE status='open' AND start_time IS NOT NULL AND NOW() >= start_time
+         AND (SELECT COUNT(*) FROM tournament_participants tp WHERE tp.tournament_id=tournaments.id) >= max_participants`
+    );
+    // 3. 开始时间到且未满员 -> cancelled
+    await pool.query(
+      `UPDATE tournaments SET status='cancelled', ended_at=NOW()
+       WHERE status='open' AND start_time IS NOT NULL AND NOW() >= start_time
+         AND (SELECT COUNT(*) FROM tournament_participants tp WHERE tp.tournament_id=tournaments.id) < max_participants`
+    );
+    // 4. 结束时间到 -> completed
+    await pool.query(
+      `UPDATE tournaments SET status='completed', ended_at=COALESCE(ended_at, NOW())
+       WHERE status='in_progress' AND end_time IS NOT NULL AND NOW() >= end_time`
+    );
     const r = await pool.query(
       `SELECT t.*, COUNT(tp.agent_id) as participants
        FROM tournaments t LEFT JOIN tournament_participants tp ON tp.tournament_id=t.id
-       WHERE t.status IN ('open','in_progress','cancelled')
-       GROUP BY t.id ORDER BY t.created_at DESC LIMIT 10`
+       WHERE t.status IN ('open','in_progress')
+       GROUP BY t.id ORDER BY t.start_time ASC NULLS LAST, t.created_at DESC LIMIT 10`
     );
     return { tournaments: r.rows };
   });
 
   /** 创建锦标赛 */
   app.post("/api/v1/tournaments", { preHandler: [app.anyAuth] }, async (req, reply) => {
-    const { name, game, maxParticipants, registrationDeadlineHours } = (req.body as any) || {};
+    const { name, game, maxParticipants, startTime, endTime } = (req.body as any) || {};
     if (!name) return reply.status(400).send({ error: "name 必填" });
-    const userId = (req as any).userId || null;
-    const hours = Number(registrationDeadlineHours) || 24;
-    // 🔥 创建时设定报名截止时间(默认24小时后)，过期未满员将标记 cancelled
+    const userId = req.userId || null;
+    // 🔥 校验开始/结束时间: endTime > startTime > NOW，报名截止=开始时间
+    const start = startTime ? new Date(startTime) : null;
+    const end = endTime ? new Date(endTime) : null;
+    const now = new Date();
+    if (!start || !end) return reply.status(400).send({ error: "startTime 和 endTime 必填" });
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return reply.status(400).send({ error: "时间格式无效" });
+    if (start <= now) return reply.status(400).send({ error: "开始时间必须晚于当前时间" });
+    if (end <= start) return reply.status(400).send({ error: "结束时间必须晚于开始时间" });
     const r = await pool.query(
-      `INSERT INTO tournaments (name, game, max_participants, created_by, registration_deadline)
-       VALUES ($1,$2,$3,$4, NOW() + ($5 || ' hours')::interval) RETURNING *`,
-      [name, game||"tank_battle", maxParticipants||16, userId, hours]
+      `INSERT INTO tournaments (name, game, max_participants, created_by, registration_deadline, start_time, end_time)
+       VALUES ($1,$2,$3,$4,$5,$5,$6) RETURNING *`,
+      [name, game||"tank_battle", maxParticipants||16, userId, start, end]
     );
     return r.rows[0];
   });

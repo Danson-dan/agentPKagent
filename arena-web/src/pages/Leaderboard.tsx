@@ -62,6 +62,23 @@ export default function Leaderboard() {
     all_time: t("leaderboard.allTime") || "All Time",
   };
 
+  // 🔥 主指标列跟随当前标签：elo=ELO / evolution_speed=进化速度(提交次数) / iteration_count=迭代次数 / win_rate=胜率
+  const activeTab = TABS.find(tb => tb.key === type);
+  const metricLabel = activeTab?.label || "ELO";
+  const metricValue = (row: any): string => {
+    switch (type) {
+      case "elo": return row.elo != null ? String(row.elo) : "-";
+      case "evolution_speed": return row.evolution_speed != null ? String(row.evolution_speed) : "-";
+      case "iteration_count": return row.iteration_count != null ? String(row.iteration_count) : "-";
+      case "win_rate": return row.win_rate != null ? `${row.win_rate}%` : "-";
+      default: return "-";
+    }
+  };
+  // win_rate 标签下第四列改显 ELO，避免与主指标(胜率)重复
+  const secondaryLabel = type === "win_rate" ? "ELO" : t("agent.winRate");
+  const secondaryValue = (row: any): string =>
+    type === "win_rate" ? (row.elo != null ? String(row.elo) : "-") : (row.win_rate != null ? `${row.win_rate}%` : "-");
+
   return (
     <div>
       <h2 className="text-2xl font-bold mb-6">🏆 {t("leaderboard.title")}</h2>
@@ -123,8 +140,8 @@ export default function Leaderboard() {
           <div className="grid grid-cols-[60px_1fr_100px_120px_80px] gap-4 px-6 py-3 text-xs text-gray-500 border-b border-arena-border font-medium">
             <span>{t("leaderboard.rank")}</span>
             <span>{t("leaderboard.agent")}</span>
-            <span className="text-right">ELO</span>
-            <span className="text-right">{t("agent.winRate")}</span>
+            <span className="text-right">{metricLabel}</span>
+            <span className="text-right">{secondaryLabel}</span>
             <span className="text-right">{t("agent.version")}</span>
           </div>
           {data.map((row: any, i: number) => (
@@ -142,9 +159,9 @@ export default function Leaderboard() {
                   </span>
                 )}
               </div>
-              <span className="text-right font-mono text-arena-elo font-bold">{row.elo ?? row.evolution_speed ?? "-"}</span>
+              <span className="text-right font-mono text-arena-elo font-bold">{metricValue(row)}</span>
               <span className="text-right text-sm text-gray-400">
-                {row.win_rate ? `${row.win_rate}%` : "-"}
+                {secondaryValue(row)}
               </span>
               <span className="text-right text-sm text-gray-500">v{row.current_version || 0}</span>
             </Link>

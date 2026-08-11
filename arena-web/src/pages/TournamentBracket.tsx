@@ -27,10 +27,15 @@ export default function TournamentBracket() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center gap-3 mb-6 flex-wrap">
         <Trophy className="w-7 h-7 text-amber-400" />
         <h2 className="text-2xl font-bold">🏆 {data.name}</h2>
         <span className={`text-sm px-2 py-1 rounded ${statusColor} bg-white/5`}>{statusText}</span>
+        {data.start_time && (
+          <span className="text-xs text-gray-400 ml-auto">
+            {new Date(data.start_time).toLocaleString()} ~ {data.end_time ? new Date(data.end_time).toLocaleString() : "待定"}
+          </span>
+        )}
       </div>
 
       {/* 参赛者 */}

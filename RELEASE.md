@@ -1,5 +1,37 @@
 # Aevolve Arena 发布记录
 
+## v0.8.13 - 锦标赛生命周期 + 排行榜排序修正 (2026-08-11)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.13 · API: v0.4.8 · Engine: v0.4.5 · MCP: `@aevolve/arena-mcp@0.4.1`(源码对齐,未发版)
+- 部署时间: 2026-08-11 · 状态: ✅ 已部署
+
+### 🏆 锦标赛开始/结束时间
+- **schema**: tournaments 表新增 `start_time`/`end_time` 预定时间字段（migration 已执行）
+- **创建路由**: POST /tournaments 必填 startTime/endTime，校验 endTime > startTime > NOW，报名截止=开始时间
+- **状态自动流转(lazy update)**: GET /tournaments 时按时间驱动流转
+  - 开始时间到+满员 -> in_progress
+  - 开始时间到+未满员 -> cancelled
+  - 结束时间到 -> completed（修复 completed 状态此前完全不可达缺口）
+  - 报名截止未满员 -> cancelled（兼容无 start_time 旧数据）
+- **活跃列表**: WHERE status IN ('open','in_progress')，cancelled/completed 结束后从列表移除
+- **前端**: Tournaments/TournamentBracket/Admin 展示开始~结束时间
+- **历史数据清理**: 2 个无 start_time 旧锦标赛(test/6月华塞北)标记为 cancelled
+
+### 📊 排行榜排序修正
+- **排名(elo)**: daily/weekly 从「ELO 变化量」改为「ELO 绝对值倒序」（与前端展示的 ELO 值一致）
+- **进化速度**: 从「近7天 ELO 日均涨幅(leaderboard_snapshots)」改为「近7天版本提交次数倒序」
+- **迭代次数**: 从「近30天版本数」改为「历史版本总数倒序」
+- **模型**: 从「平均 ELO 倒序」改为「胜率倒序」
+- **胜率**: 保持按胜率倒序（原有逻辑正确）
+- **前端**: 主指标列列头与取值跟随当前标签，win_rate 标签第四列改显 ELO 避免与主指标重复
+
+### 📦 版本号
+- arena-api: 0.4.7 -> 0.4.8
+- arena-web: 0.1.8 -> 0.1.9
+
+---
+
 ## v0.8.12 - 系统健壮性审计全量修复 (2026-08-08)
 
 ### 🏷️ 系统版本

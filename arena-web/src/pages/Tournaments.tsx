@@ -11,7 +11,8 @@ export default function Tournaments() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
-  const [deadlineHours, setDeadlineHours] = useState("24");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
 
   const fetchTournaments = () => {
     fetch("/api/v1/tournaments", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
@@ -21,12 +22,12 @@ export default function Tournaments() {
   useEffect(() => { fetchTournaments(); }, []);
 
   const create = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || !startTime || !endTime) return;
     await fetch("/api/v1/tournaments", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}` },
-      body: JSON.stringify({ name: name.trim(), game: "tank_battle", maxParticipants: 16, registrationDeadlineHours: Number(deadlineHours) || 24 })
+      body: JSON.stringify({ name: name.trim(), game: "tank_battle", maxParticipants: 16, startTime: new Date(startTime).toISOString(), endTime: new Date(endTime).toISOString() })
     });
-    setName(""); setDeadlineHours("24"); setShowCreate(false); fetchTournaments();
+    setName(""); setStartTime(""); setEndTime(""); setShowCreate(false); fetchTournaments();
   };
 
   if (loading) return <div className="text-center py-20"><div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"/></div>;
@@ -39,9 +40,10 @@ export default function Tournaments() {
       </div>
 
       {showCreate && (
-        <div className="glass-card p-4 mb-4 flex gap-3">
-          <input value={name} onChange={e => setName(e.target.value)} placeholder="杯赛名称" className="flex-1 bg-arena-bg border border-arena-border rounded px-4 py-2 text-white text-sm"/>
-          <input value={deadlineHours} onChange={e => setDeadlineHours(e.target.value)} type="number" min="1" placeholder="报名截止(小时)" className="w-32 bg-arena-bg border border-arena-border rounded px-3 py-2 text-white text-sm"/>
+        <div className="glass-card p-4 mb-4 flex flex-wrap gap-3">
+          <input value={name} onChange={e => setName(e.target.value)} placeholder="杯赛名称" className="flex-1 min-w-[160px] bg-arena-bg border border-arena-border rounded px-4 py-2 text-white text-sm"/>
+          <input value={startTime} onChange={e => setStartTime(e.target.value)} type="datetime-local" className="bg-arena-bg border border-arena-border rounded px-3 py-2 text-white text-sm"/>
+          <input value={endTime} onChange={e => setEndTime(e.target.value)} type="datetime-local" className="bg-arena-bg border border-arena-border rounded px-3 py-2 text-white text-sm"/>
           <button onClick={create} className="btn-primary text-sm">创建</button>
         </div>
       )}
@@ -62,6 +64,11 @@ export default function Tournaments() {
                   {((): string => { const m: Record<string,string>={open:"报名中",in_progress:"进行中",completed:"已结束",cancelled:"已结束"}; return m[t.status]||t.status; })()}
                 </span>
               </div>
+              {t.start_time && (
+                <div className="text-xs text-gray-400 mb-3">
+                  🕐 {new Date(t.start_time).toLocaleString()} ~ {t.end_time ? new Date(t.end_time).toLocaleString() : "待定"}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-3 text-center text-sm mb-4">
                 <div><div className="font-bold">{t.participants||0}</div><div className="text-xs text-gray-500"><Users className="w-3 h-3 inline"/> 参赛</div></div>
                 <div><div className="font-bold">{t.max_participants||16}</div><div className="text-xs text-gray-500">上限</div></div>
