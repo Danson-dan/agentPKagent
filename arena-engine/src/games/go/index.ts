@@ -181,6 +181,13 @@ async function runGoBattle(config: MatchConfig): Promise<MatchReplay> {
       if (prevBoard && boardsEqual(board, prevBoard)) {
         winner = color === 1 ? config.tankB.id : config.tankA.id;
         timeline.push({ frame: moveNum, event: "ko_violation", agentId });
+        // 🔥 劫争违规作为战术错误记录，供进化分析提取 mistake
+        decisionPoints.push({
+          frame: moveNum, agentId, type: "move",
+          context: `第${moveNum + 1}手落子 [${x},${y}] 触发劫争`,
+          decisionMade: `[${x},${y}]`, alternatives: [],
+          outcome: { description: "劫争违规", tacticalError: "劫争违规-重复局面，应选择他处" },
+        });
         break;
       }
 
@@ -191,7 +198,7 @@ async function runGoBattle(config: MatchConfig): Promise<MatchReplay> {
         frame: moveNum, agentId, type: "move",
         context: `第${moveNum + 1}手落子 [${x},${y}]${captured ? ` 提子${captured}` : ""}`,
         decisionMade: `[${x},${y}]`, alternatives: [],
-        outcome: { description: captured > 0 ? `提${captured}子` : "落子" },
+        outcome: { description: captured > 0 ? `提${captured}子` : "落子", damageDealt: captured > 0 },
       });
       if (color === 1) movesA++; else movesB++;
     } catch {

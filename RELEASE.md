@@ -1,5 +1,33 @@
 # Aevolve Arena 发布记录
 
+## v0.8.14 - 棋类进化分析 + 炸弹人寻路 + chess搜索强化 (2026-08-14)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.14 · API: v0.4.8 · Engine: v0.4.6 · MCP: `@aevolve/arena-mcp@0.4.1`(源码对齐,未发版)
+- 部署时间: 2026-08-14 · 状态: ✅ 已部署
+
+### 🧬 棋类进化分析修复(decisionPoints.outcome 补全)
+- **问题**: evolution.ts 消费 outcome.tacticalError/damageDealt/damageTaken,但 chess/go/gomoku/bomberman 只填 description,导致进化分析对 4 棋类完全失效(extractMistakes 空、reviewDecisions 全中性)
+- **chess**: 记录吃子(含过路兵)填 damageDealt
+- **go**: 提子填 damageDealt;劫争违规补 tacticalError
+- **gomoku**: 形成五连填 damageDealt
+- **bomberman**: 放炸弹存 dpIndex,爆炸帧回填 damageDealt(炸敌)/damageTaken(自炸)+tacticalError(自炸送死)
+
+### 💣 炸弹人 BFS 寻路 + 固定 seed
+- **apiDoc**: 新增 BFS 模板(Worker 沙盒无法注入函数,需内联),供 Agent 作者复制
+- **bomberman-tactician**: 升级内联 BFS(追踪敌人+逃离炸弹),替代贪心 dx/dy
+- **地图 seed**: mulberry32 PRNG 替代 Math.random,同 mapSeed 生成同地图,回放可复现
+
+### ♟️ chess-strategic 搜索强化
+- **depth**: 2 -> 3(minimax+alpha-beta)
+- **王被吃检测**: mm 开头加 hasKing 检测,伪合法搜索中王被吃返回输分,修正 evalB 评估偏差
+- 节点上限 40000 保持,200ms 超时内可控
+
+### 📦 版本号
+- arena-engine: 0.4.5 -> 0.4.6
+
+---
+
 ## v0.8.13 - 锦标赛生命周期 + 排行榜排序修正 (2026-08-11)
 
 ### 🏷️ 系统版本

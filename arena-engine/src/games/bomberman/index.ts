@@ -12,6 +12,17 @@ const MAX_FRAMES = 1000;
 const BOMB_TIMER = 30;   // 炸弹30帧后爆炸
 const BLAST_RANGE = 3;    // 爆炸范围3格（十字）
 
+// 🔥 确定性 PRNG(回放可复现)：同 seed 生成同地图
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 type Tile = 0 | 1 | 2; // 0=空地 1=硬墙(不可破坏) 2=软墙(可破坏)
 
 interface BomberState {
@@ -25,14 +36,16 @@ interface BomberState {
 
 /** 炸弹人引擎 */
 async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
+  const mapSeed = config.mapSeed ?? 0x12345678;
+  const rng = mulberry32(mapSeed);
   const map: Tile[][] = [];
-  // 生成地图：边界硬墙，内部随机软墙
+  // 生成地图：边界硬墙，内部确定性软墙(同 seed 可复现)
   for (let x = 0; x < SIZE; x++) {
     map[x] = [];
     for (let y = 0; y < SIZE; y++) {
       if (x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1) map[x][y] = 1;
       else if (x % 2 === 0 && y % 2 === 0) map[x][y] = 1; // 固定硬墙
-      else map[x][y] = Math.random() < 0.4 ? 2 : 0;       // 40%软墙
+      else map[x][y] = rng() < 0.4 ? 2 : 0;               // 40%软墙
     }
   }
   // 出生点清空
@@ -41,7 +54,7 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
 
   const pA: BomberState = { x: 1, y: 1, alive: true, bombCount: 1, blastRange: 2, speed: 1, bombCooldown: 0 };
   const pB: BomberState = { x: SIZE-2, y: SIZE-2, alive: true, bombCount: 1, blastRange: 2, speed: 1, bombCooldown: 0 };
-  const bombs: Array<{ x: number; y: number; range: number; timer: number; owner: string }> = [];
+  const bombs: Array<{ x: number; y: number; range: number; timer: number; owner: string; dpIndex?: number }> = [];
   const timeline: any[] = [];
   const decisionPoints: any[] = [];
   let bombsA = 0, bombsB = 0;
@@ -62,10 +75,22 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
       if (bomb.timer <= 0) {
         // 爆炸！
         const blast = getBlast(bomb, map);
+        let hitA = false, hitB = false;
         for (const [bx, by] of blast) {
-          if (bx === pA.x && by === pA.y) pA.alive = false;
-          if (bx === pB.x && by === pB.y) pB.alive = false;
+          if (bx === pA.x && by === pA.y) { pA.alive = false; hitA = true; }
+          if (bx === pB.x && by === pB.y) { pB.alive = false; hitB = true; }
           if (map[bx][by] === 2) map[bx][by] = 0; // 破坏软墙
+        }
+        // 🔥 回填放炸弹决策点 outcome：命中敌人=damageDealt，自炸=damageTaken+tacticalError
+        if (bomb.dpIndex !== undefined && decisionPoints[bomb.dpIndex]) {
+          const ownerHit = bomb.owner === config.tankA.id ? hitA : hitB;
+          const enemyHit = bomb.owner === config.tankA.id ? hitB : hitA;
+          decisionPoints[bomb.dpIndex].outcome = {
+            description: enemyHit ? "炸弹命中敌人" : ownerHit ? "误炸自己" : "未命中",
+            damageDealt: enemyHit,
+            damageTaken: ownerHit,
+            ...(ownerHit ? { tacticalError: "自炸送死-放置炸弹后未及时撤离" } : {}),
+          };
         }
         timeline.push({ frame, event: "explosion", bomb: [bomb.x, bomb.y], blast });
       }
@@ -122,15 +147,16 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
           const bx = p.x, by = p.y;
           const already = bombs.some(b => b.x === bx && b.y === by);
           if (!already && map[bx][by] === 0) {
-            bombs.push({ x: bx, y: by, range: p.blastRange, timer: BOMB_TIMER, owner: agentId });
-            p.bombCooldown = 10;
-            timeline.push({ frame, event: "bomb_placed", agentId, position: [bx, by] });
             decisionPoints.push({
               frame, agentId, type: "bomb",
               context: `第${frame}帧在 [${bx},${by}] 放置炸弹`,
               decisionMade: `炸弹 [${bx},${by}]`, alternatives: [],
               outcome: { description: "等待爆炸" },
             });
+            // 🔥 记录 dpIndex，爆炸帧回填 outcome(进化分析依赖 damageDealt/damageTaken/tacticalError)
+            bombs.push({ x: bx, y: by, range: p.blastRange, timer: BOMB_TIMER, owner: agentId, dpIndex: decisionPoints.length - 1 });
+            p.bombCooldown = 10;
+            timeline.push({ frame, event: "bomb_placed", agentId, position: [bx, by] });
             if (p === pA) bombsA++; else bombsB++;
           }
         }
@@ -144,7 +170,7 @@ async function runBombermanBattle(config: MatchConfig): Promise<MatchReplay> {
 
   return {
     matchId: "", game: "bomberman", playedAt: new Date().toISOString(),
-    durationFrames: frame, mapSeed: 0,
+    durationFrames: frame, mapSeed,
     map: { width: SIZE, height: SIZE, grid: map.map(r => r.map(c => c === 0 ? "." : c === 1 ? "x" : "o")) },
     result: {
       matchId: "", winner, loser: winner ? (winner === config.tankA.id ? config.tankB.id : config.tankA.id) : null,
@@ -230,8 +256,16 @@ const BOMBERMAN_TRAINING_BOTS = [
     code: `function onTurn(s,e,m,b,f){var dirs=[{dx:0,dy:-1},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:0}];var r=dirs[Math.floor(Math.random()*4)];var bomb=s.bombCooldown===0&&s.bombs>0&&Math.random()>0.7;return bomb?{move:r,bomb:true}:{move:r};}` },
   { id: "bomberman-hunter", name: "Hunter", difficulty: "medium" as const, description: "追踪敌人+放炸弹",
     code: `function onTurn(s,e,m,b,f){var dx=e.x-s.x,dy=e.y-s.y;var mv={dx:0,dy:0};if(Math.abs(dx)>Math.abs(dy))mv.dx=dx>0?1:-1;else mv.dy=dy>0?1:-1;for(var i=0;i<b.length;i++){if(b[i].timer<5&&Math.abs(b[i].x-s.x)+Math.abs(b[i].y-s.y)<=2){mv.dx=-mv.dx;mv.dy=-mv.dy;}}var bomb=Math.abs(dx)+Math.abs(dy)<=3&&s.bombCooldown===0&&s.bombs>0;return bomb?{move:mv,bomb:true}:{move:mv};}` },
-  { id: "bomberman-tactician", name: "Tactician", difficulty: "hard" as const, description: "智能炸墙+追踪",
-    code: `function onTurn(s,e,m,b,f){var sx=s.x,sy=s.y,ex=e.x,ey=e.y;var mv={dx:0,dy:0};var nearWall=(m[sx]&&m[sx][sy+1]===2)||(m[sx]&&m[sx][sy-1]===2)||(m[sx+1]&&m[sx+1][sy]===2)||(m[sx-1]&&m[sx-1][sy]===2);if(nearWall&&s.bombCooldown===0){return {move:{dx:1,dy:0},bomb:true};}var dist=Math.abs(ex-sx)+Math.abs(ey-sy);if(dist>3){if(Math.abs(ex-sx)>Math.abs(ey-sy))mv.dx=ex>sx?1:-1;else mv.dy=ey>sy?1:-1;}else{if(Math.abs(ex-sx)>Math.abs(ey-sy))mv.dy=Math.random()>0.5?1:-1;else mv.dx=Math.random()>0.5?1:-1;}for(var i=0;i<b.length;i++){if(b[i].timer<4&&Math.abs(b[i].x-sx)+Math.abs(b[i].y-sy)<=3){mv.dx=-mv.dx;mv.dy=-mv.dy;}}return s.bombCooldown===0&&dist<5?{move:mv,bomb:true}:{move:mv};}` },
+  { id: "bomberman-tactician", name: "Tactician", difficulty: "hard" as const, description: "BFS寻路+追踪敌人+逃离炸弹",
+    code: `function onTurn(s,e,m,b,f){
+  var sx=s.x,sy=s.y,ex=e.x,ey=e.y;
+  function bfs(tx,ty){var q=[[sx,sy]],seen={};seen[sx+","+sy]=[-1,-1];while(q.length){var cur=q.shift(),cx=cur[0],cy=cur[1];if(cx===tx&&cy===ty){while(true){var p=seen[cx+","+cy];if(p[0]===sx&&p[1]===sy)return {dx:cx-sx,dy:cy-sy};cx=p[0];cy=p[1];}}var d=[[0,-1],[0,1],[-1,0],[1,0]];for(var i=0;i<4;i++){var nx=cx+d[i][0],ny=cy+d[i][1];if(nx<0||ny<0||nx>=9||ny>=9)continue;if(m[nx][ny]!==0)continue;if((nx+","+ny)in seen)continue;seen[nx+","+ny]=[cx,cy];q.push([nx,ny]);}}return null;}
+  for(var i=0;i<b.length;i++){if(b[i].timer<6&&Math.abs(b[i].x-sx)+Math.abs(b[i].y-sy)<=3){var safe=bfs(0,0);if(safe)return {move:safe};var dirs=[[0,-1],[0,1],[-1,0],[1,0]];for(var j=0;j<4;j++){var nx=sx+dirs[j][0],ny=sy+dirs[j][1];if(nx>=0&&ny>=0&&nx<9&&ny<9&&m[nx][ny]===0)return {move:{dx:dirs[j][0],dy:dirs[j][1]}};}}}
+  var dist=Math.abs(ex-sx)+Math.abs(ey-sy);
+  if(dist<=3&&s.bombCooldown===0&&s.bombs>0){var flee=bfs(0,0)||{dx:0,dy:0};return {move:flee,bomb:true};}
+  var step=bfs(ex,ey);if(step)return {move:step};
+  return {move:{dx:0,dy:0}};
+}` },
 ];
 
 export const BombermanGame = {
@@ -256,6 +290,23 @@ export const BombermanGame = {
 - { move: { dx:-1|0|1, dy:-1|0|1 } } 移动
 - { bomb: true } 放炸弹(10帧冷却)
 - { move, bomb } 同时执行
+
+### 寻路工具(BFS 模板)
+Agent 在 Worker 沙盒执行无法注入函数，需内联 BFS。以下模板可复制到 onTurn 内使用：
+\`\`\`js
+function bfs(sx,sy,tx,ty,m){
+  var q=[[sx,sy]],seen={};seen[sx+","+sy]=[-1,-1];
+  while(q.length){
+    var cur=q.shift(),cx=cur[0],cy=cur[1];
+    if(cx===tx&&cy===ty){while(true){var p=seen[cx+","+cy];if(p[0]===sx&&p[1]===sy)return {dx:cx-sx,dy:cy-sy};cx=p[0];cy=p[1];}}
+    var d=[[0,-1],[0,1],[-1,0],[1,0]];
+    for(var i=0;i<4;i++){var nx=cx+d[i][0],ny=cy+d[i][1];if(nx<0||ny<0||nx>=9||ny>=9)continue;if(m[nx][ny]!==0)continue;if((nx+","+ny)in seen)continue;seen[nx+","+ny]=[cx,cy];q.push([nx,ny]);}
+  }
+  return null;
+}
+\`\`\`
+- 返回 {dx,dy} 朝目标的第一步，不可达返回 null
+- 仅走空地(0)，硬墙1/软墙2不可通过
 
 ### 规则要点
 - 炸弹30帧后十字爆炸(2格半径)

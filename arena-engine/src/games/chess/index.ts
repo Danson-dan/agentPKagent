@@ -304,6 +304,11 @@ async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
         castling = castling.replace(color === "w" ? "KQ" : "kq", "");
       }
 
+      // 🔥 记录吃子(含过路兵)，供进化分析 outcome.damageDealt
+      const targetPiece = board[to[0]][to[1]];
+      const isEpCapture = piece.type === "p" && from[0] !== to[0] && !targetPiece && ep !== "-";
+      const dealtDamage = !!(targetPiece && targetPiece.color === oppColor) || isEpCapture;
+
       // 移动棋子
       board[to[0]][to[1]] = promo ? { type: promo, color } : piece;
       board[from[0]][from[1]] = null;
@@ -324,7 +329,7 @@ async function runChessBattle(config: MatchConfig): Promise<MatchReplay> {
         frame: moveNum, agentId, type: "move",
         context: `第${moveNum + 1}回合 ${color === "w" ? "白" : "黑"}方走 ${moveStr}`,
         decisionMade: moveStr, alternatives: [],
-        outcome: { description: isInCheck(board, turn) ? "将军" : "走子" },
+        outcome: { description: isInCheck(board, turn) ? "将军" : "走子", damageDealt: dealtDamage },
       });
       if (color === "w") movesA++; else movesB++;
 
@@ -405,7 +410,7 @@ const CHESS_TRAINING_BOTS = [
   }
   return best;
 }` },
-  { id: "chess-strategic", name: "Strategic", difficulty: "hard" as const, description: "minimax+alpha-beta(depth2)+子力/位置评估+伪合法走法生成，节点上限防超时",
+  { id: "chess-strategic", name: "Strategic", difficulty: "hard" as const, description: "minimax+alpha-beta(depth3)+子力/位置评估+王被吃检测+节点上限防超时",
     code: `function onTurn(board, color, oppColor, fen, legalMoves) {
   var VAL={p:1,n:3,b:3.1,r:5,q:9,k:0},NC=0;
   function clone(b){var n=[];for(var i=0;i<8;i++)n.push(b[i].slice());return n;}
@@ -414,9 +419,10 @@ const CHESS_TRAINING_BOTS = [
   function makeMove(b,u){var nb=clone(b),fx=u.charCodeAt(0)-97,fy=8-parseInt(u[1]),tx=u.charCodeAt(2)-97,ty=8-parseInt(u[3]);var pc=nb[fx][fy];if(!pc)return nb;nb[tx][ty]=pc;nb[fx][fy]=null;if(u.length>4)nb[tx][ty]={type:u[4],color:pc.color};if(pc.type==="k"&&Math.abs(tx-fx)===2){if(tx>fx){var rk=nb[7][fy];nb[7][fy]=null;nb[5][fy]=rk;}else{var rq=nb[0][fy];nb[0][fy]=null;nb[3][fy]=rq;}}return nb;}
   function genMoves(b,c){var m=[],opp=c==="w"?"b":"w";for(var x=0;x<8;x++)for(var y=0;y<8;y++){var p=b[x][y];if(!p||p.color!==c)continue;if(p.type==="p"){var dir=c==="w"?-1:1,ny=y+dir;if(inb(x,ny)&&!b[x][ny]){if((c==="w"&&ny===0)||(c==="b"&&ny===7))m.push(uci(x,y,x,ny,"q"));else m.push(uci(x,y,x,ny));var sy=c==="w"?6:1;if(y===sy&&!b[x][ny+dir])m.push(uci(x,y,x,ny+dir));}for(var dx=-1;dx<=1;dx+=2){var nx=x+dx;if(!inb(nx,ny))continue;if(b[nx][ny]&&b[nx][ny].color===opp){if((c==="w"&&ny===0)||(c==="b"&&ny===7))m.push(uci(x,y,nx,ny,"q"));else m.push(uci(x,y,nx,ny));}}}else if(p.type==="n"){var kn=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];for(var i=0;i<8;i++){var nx=x+kn[i][0],ny2=y+kn[i][1];if(!inb(nx,ny2))continue;if(!b[nx][ny2]||b[nx][ny2].color===opp)m.push(uci(x,y,nx,ny2));}}else if(p.type==="k"){for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){if(dx===0&&dy===0)continue;var nx=x+dx,ny2=y+dy;if(!inb(nx,ny2))continue;if(!b[nx][ny2]||b[nx][ny2].color===opp)m.push(uci(x,y,nx,ny2));}}else{var dirs=[];if(p.type==="b"||p.type==="q")dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);if(p.type==="r"||p.type==="q")dirs.push([1,0],[-1,0],[0,1],[0,-1]);for(var i=0;i<dirs.length;i++){var nx=x+dirs[i][0],ny2=y+dirs[i][1];while(inb(nx,ny2)){if(!b[nx][ny2]){m.push(uci(x,y,nx,ny2));}else{if(b[nx][ny2].color===opp)m.push(uci(x,y,nx,ny2));break;}nx+=dirs[i][0];ny2+=dirs[i][1];}}}}return m;}
   function evalB(b){var s=0;for(var x=0;x<8;x++)for(var y=0;y<8;y++){var p=b[x][y];if(!p)continue;var v=VAL[p.type],sign=p.color===color?1:-1,pos=0,cd=Math.abs(3.5-x)+Math.abs(3.5-y);if(p.type==="n")pos+=(4-cd)*0.15;if(p.type==="p"){var adv=p.color==="w"?(6-y):(y-1);pos+=adv*0.08;if(x>=3&&x<=4)pos+=0.1;}if(p.type==="b")pos+=(4-cd)*0.06;if(p.type==="k"){var cor=Math.min(x,7-x)+Math.min(y,7-y);pos+=cor*0.04;}s+=sign*(v+pos);}return s;}
-  function mm(b,depth,alpha,beta,maxing,c){NC++;if(NC>40000||depth===0)return evalB(b);var moves=genMoves(b,c);if(moves.length===0)return maxing?-1000:1000;var opp=c==="w"?"b":"w";if(maxing){var best=-1e9;for(var i=0;i<moves.length;i++){var v=mm(makeMove(b,moves[i]),depth-1,alpha,beta,false,opp);if(v>best)best=v;if(v>alpha)alpha=v;if(beta<=alpha)break;}return best;}else{var best=1e9;for(var i=0;i<moves.length;i++){var v=mm(makeMove(b,moves[i]),depth-1,alpha,beta,true,opp);if(v<best)best=v;if(v<beta)beta=v;if(beta<=alpha)break;}return best;}}
+  function hasKing(b,c){for(var x=0;x<8;x++)for(var y=0;y<8;y++){var p=b[x][y];if(p&&p.type==="k"&&p.color===c)return true;}return false;}
+  function mm(b,depth,alpha,beta,maxing,c){NC++;if(NC>40000||depth===0)return evalB(b);if(!hasKing(b,c))return maxing?-100000:100000;var moves=genMoves(b,c);if(moves.length===0)return maxing?-1000:1000;var opp=c==="w"?"b":"w";if(maxing){var best=-1e9;for(var i=0;i<moves.length;i++){var v=mm(makeMove(b,moves[i]),depth-1,alpha,beta,false,opp);if(v>best)best=v;if(v>alpha)alpha=v;if(beta<=alpha)break;}return best;}else{var best=1e9;for(var i=0;i<moves.length;i++){var v=mm(makeMove(b,moves[i]),depth-1,alpha,beta,true,opp);if(v<best)best=v;if(v<beta)beta=v;if(beta<=alpha)break;}return best;}}
   var best=legalMoves[0],bs=-1e9;
-  for(var i=0;i<legalMoves.length;i++){NC=0;var s=mm(makeMove(board,legalMoves[i]),2,-1e9,1e9,false,oppColor)+Math.random()*0.05;if(s>bs){bs=s;best=legalMoves[i];}}
+  for(var i=0;i<legalMoves.length;i++){NC=0;var s=mm(makeMove(board,legalMoves[i]),3,-1e9,1e9,false,oppColor)+Math.random()*0.05;if(s>bs){bs=s;best=legalMoves[i];}}
   return best;
 }` },
 ];

@@ -86,17 +86,18 @@ async function runGomokuBattle(config: MatchConfig): Promise<MatchReplay> {
 
       board[x][y] = color;
       timeline.push({ frame: turn, event: "move", agentId, color, position: [x, y] });
-      // 🔥 记录决策点（供回放决策面板展示）+ 统计落子数
+      // 🔥 记录决策点（供回放决策面板展示）+ 统计落子数；damageDealt=形成五连(胜)
+      const won = checkWin(board, x, y, color);
       decisionPoints.push({
         frame: turn, agentId, type: "move",
         context: `第${turn + 1}回合落子 [${x},${y}]`,
         decisionMade: `[${x},${y}]`,
         alternatives: [],
-        outcome: { description: checkWin(board, x, y, color) ? "形成五连" : "落子" },
+        outcome: { description: won ? "形成五连" : "落子", damageDealt: won },
       });
       if (color === 1) movesA++; else movesB++;
 
-      if (checkWin(board, x, y, color)) {
+      if (won) {
         winner = agentId;
         timeline.push({ frame: turn, event: "win", agentId, position: [x, y] });
         break;
