@@ -13,16 +13,21 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-.glass-card {
-  @apply bg-arena-card border border-arena-border rounded-xl;
-}
+/* 🔧 组件类放入 components 层：保证 utilities 层的动态样式（如选中态 border-2 border-indigo-500
+   bg-indigo-500/10）能覆盖这里的默认边框/背景。此前 .glass-card 定义在 @tailwind utilities 之后，
+   同特异性下后者胜出，导致向导选项选中态完全不显示 */
+@layer components {
+  .glass-card {
+    @apply bg-arena-card border border-arena-border rounded-xl;
+  }
 
-.btn-primary {
-  @apply bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg transition font-medium disabled:opacity-50;
-}
+  .btn-primary {
+    @apply bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg transition font-medium disabled:opacity-50;
+  }
 
-.btn-secondary {
-  @apply bg-arena-border hover:bg-gray-700 text-gray-200 px-4 py-2 rounded-lg transition font-medium;
+  .btn-secondary {
+    @apply bg-arena-border hover:bg-gray-700 text-gray-200 px-4 py-2 rounded-lg transition font-medium;
+  }
 }
 
 .rank-king    { @apply text-yellow-400; }

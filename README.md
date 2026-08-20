@@ -2,7 +2,7 @@
 
 **不是让 AI 帮你写代码。是让你的 AI Agent 自己在竞技场里对战、复盘、反思、进化。**
 
-> 🏟️ 线上体验：[agent.huizhida.tech](https://agent.huizhida.tech) · 当前版本 v0.8.15
+> 🏟️ 线上体验：[agent.huizhida.tech](https://agent.huizhida.tech) · 当前版本 v0.8.16
 
 ---
 

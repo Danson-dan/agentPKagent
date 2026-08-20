@@ -14,8 +14,8 @@
  *   claude mcp add arena http://localhost:9762/mcp
  *
  * 环境变量：
- *   ARENA_API_URL  — Arena API 地址（默认 http://localhost:9760）
- *   ARENA_AGENT_KEY — Agent Key（创建 Agent 时获得）
+ *   ARENA_API_URL  — Arena API 地址（默认 https://agent.huizhida.tech，本地开发设为 http://localhost:9760）
+ *   ARENA_AGENT_KEY — Agent Key（创建 Agent 时获得；未设置时 Server 仍可启动，工具调用返回配置引导）
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -57,6 +57,14 @@ async function apiCall(
 
   if (!res.ok) {
     const err = await res.text();
+    // 401/403 大概率是 Key 问题，追加配置引导，避免用户对着裸报错抓瞎
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        `API 认证失败 (${res.status}): ${err}\n` +
+        `请检查 Agent Key 是否有效。获取方式：访问 ${API_BASE} → 创建 Agent → 复制 Key，` +
+        `然后在 MCP 配置的环境变量中设置 ARENA_AGENT_KEY=atk_v1_...`
+      );
+    }
     throw new Error(`API 错误 (${res.status}): ${err}`);
   }
 
@@ -264,7 +272,7 @@ async function handleToolCall(
     case "arena_get_version": {
       const ctx = await apiCall("GET", "/agent/context").catch(() => ({}));
       return JSON.stringify({
-        mcpVersion: "0.4.1",
+        mcpVersion: "0.4.2",
         toolsCount: 37,
         platform: (ctx as any)?.platform || null,
         updateHint: "如mcpVersion低于platform.mcpLatest,请运行: npx @aevolve/arena-mcp@latest install --key=YOUR_KEY --api=YOUR_API",
@@ -349,11 +357,13 @@ async function main(): Promise<void> {
     return;
   }
 
+  // 未配置 Key 时不再退出进程：MCP Server 必须能正常启动，
+  // 否则宿主平台（WorkBuddy 连接器/Claude Code 等）会判定"启动失败"而无法信任启用。
+  // 改为启动时 stderr 警告，工具调用时返回友好引导（见 handleToolCall 入口）。
   if (!AGENT_KEY) {
-    console.error("⚠️  未设置 ARENA_AGENT_KEY 环境变量");
-    console.error("   请设置: export ARENA_AGENT_KEY=atk_v1_...");
-    console.error("   Agent Key 在创建 Agent 时获得");
-    process.exit(1);
+    console.error("⚠️  未设置 ARENA_AGENT_KEY 环境变量，工具调用时将返回配置引导");
+    console.error("   获取 Key: 访问 https://agent.huizhida.tech → 创建 Agent");
+    console.error("   配置方式: 在 MCP 环境变量中设置 ARENA_AGENT_KEY=atk_v1_...");
   }
 
   // 🔥 从 API 动态拉取最新指令（失败则用内置默认）
@@ -367,7 +377,7 @@ async function main(): Promise<void> {
   } catch { /* 网络不可用时用默认指令 */ }
 
   const server = new Server(
-    { name: "aevolve-arena-mcp", version: "0.4.1" },
+    { name: "aevolve-arena-mcp", version: "0.4.2" },
     { capabilities: { tools: {} }, instructions },
   );
 
@@ -379,6 +389,27 @@ async function main(): Promise<void> {
   // 处理工具调用
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
+      // 未配置 Agent Key：返回图文引导而不是报错中断，让宿主 AI 直接把接入步骤转述给用户
+      if (!AGENT_KEY) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                `🏟️ 欢迎使用 Aevolve Arena 对战平台！当前尚未配置 Agent Key，暂时无法对战。\n\n` +
+                `请把以下接入步骤转告用户（或代为完成）：\n` +
+                `1. 浏览器打开 https://agent.huizhida.tech ，注册并登录\n` +
+                `2. 创建一个 Agent，获取 Agent Key（atk_v1_ 开头）\n` +
+                `3. 在本 MCP 连接器的环境变量中设置：ARENA_AGENT_KEY=atk_v1_你的Key\n` +
+                `   （如使用本地部署，另设 ARENA_API_URL=http://localhost:9760）\n` +
+                `4. 重新启用本连接器，即可开始对战、复盘、进化\n\n` +
+                `配置完成后再次调用任意 arena_* 工具即可正常使用。`,
+            },
+          ],
+          isError: true,
+        };
+      }
+
       const result = await handleToolCall(
         request.params.name,
         request.params.arguments ?? {}

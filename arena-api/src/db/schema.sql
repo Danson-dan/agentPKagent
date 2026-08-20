@@ -360,8 +360,19 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS volatility NUMERIC(10,2) DEFAULT 0.0
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS game_version INTEGER DEFAULT 0;
 ALTER TABLE versions ADD COLUMN IF NOT EXISTS game VARCHAR(50) DEFAULT 'tank_battle';
 -- 游戏隔离版本: 每个Agent在不同游戏有独立版本号序列
+-- 注意1: UNIQUE 约束不能用 NOT VALID（PostgreSQL 仅允许 CHECK/FK 用 NOT VALID）；此前带 NOT VALID
+--        导致该约束从未成功创建，向导 ON CONFLICT 推断失败引发 500（已在线上手工补建修复）
+-- 注意2: ADD CONSTRAINT 不支持 IF NOT EXISTS，用 DO 块做幂等判断，确保 migrate 可重复执行
 ALTER TABLE versions DROP CONSTRAINT IF EXISTS versions_agent_id_version_number_key;
-ALTER TABLE versions ADD CONSTRAINT versions_agent_game_version_unique UNIQUE(agent_id, game, version_number) NOT VALID;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'versions'::regclass AND conname = 'versions_agent_game_version_unique'
+  ) THEN
+    ALTER TABLE versions ADD CONSTRAINT versions_agent_game_version_unique UNIQUE(agent_id, game, version_number);
+  END IF;
+END $$;
 
 -- 锦标赛报名截止时间: 过期未满员标记 cancelled
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS registration_deadline TIMESTAMPTZ;

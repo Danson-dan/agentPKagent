@@ -1,5 +1,32 @@
 # Aevolve Arena 发布记录
 
+## v0.8.16 - 创建Agent事务闭环 + 向导选中态修复 + MCP 0.4.2 (2026-08-20)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.16 · API: v0.4.9 · Engine: v0.4.6 · Web: v0.1.10 · MCP: `@aevolve/arena-mcp@0.4.2`
+- 部署时间: 2026-08-20 · 状态: ✅ 已部署
+
+### 🐛 创建 Agent 500 修复(事务闭环)
+- **根因**: versions 表三列唯一约束此前带 NOT VALID(PostgreSQL 仅 CHECK/FK 支持 NOT VALID)，约束从未创建成功，导致向导三列 ON CONFLICT 推断失败 -> 500；且 agents 行已先提交，用户重试被套餐上限卡死
+- **agents.ts**: 创建流程(INSERT agents + v1 版本 + 进化记忆)包进事务，任一步失败全部回滚，不再产生半成品；去掉脆弱的三列 ON CONFLICT(全新 Agent 的 v1 不可能冲突)
+- **schema.sql**: 去掉非法 NOT VALID，改 DO 块幂等 ADD 三列唯一约束(确保 migrate 可重复执行)
+
+### 🎨 向导选中态修复(web)
+- **index.css**: .glass-card/.btn-primary/.btn-secondary 移入 @layer components，保证 utilities 层动态样式(选中态 border-2 border-indigo-500 bg-indigo-500/10)能覆盖默认边框/背景；此前组件类定义在 @tailwind utilities 之后导致选中态完全不显示
+
+### 📦 MCP 0.4.2(已 npm publish)
+- 默认 API 地址改生产 https://agent.huizhida.tech(config.ts)
+- 未配置 Agent Key 不再 exit(1)(避免宿主平台判定"启动失败")，改 stderr 警告 + 工具调用返回图文接入引导
+- 401/403 追加 Key 配置引导
+- 三处版本号同步 0.4.2(修复 mcpVersion 漏改 bug)
+
+### 📦 版本号
+- arena-api: 0.4.8 -> 0.4.9
+- arena-web: 0.1.9 -> 0.1.10
+- arena-mcp: 0.4.1 -> 0.4.2
+
+---
+
 ## v0.8.15 - README 全量重写 (2026-08-16)
 
 ### 🏷️ 系统版本

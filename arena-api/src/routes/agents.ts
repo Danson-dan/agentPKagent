@@ -176,35 +176,54 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const agentKey = generateAgentKey(agentId);
     const keyHash = hashAgentKey(agentKey);
 
-    const result = await pool.query(
-      `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, rating, rd, volatility, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-       RETURNING id, name, game, elo, rating, rank_tier, status, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name, created_at`,
-      [agentId, userId, body.data.name, body.data.game, keyHash, encryptKey(agentKey), getInitialElo(),
-       initialRating().rating, initialRating().rd, initialRating().volatility,
-       body.data.agentType, body.data.llmProvider, body.data.llmModel,
-       body.data.avatar_emoji || null, body.data.avatar_color || null, body.data.avatar_name || null]
-    );
+    // 🔥 整个创建流程包进事务：任一步失败全部回滚，避免"Agent已落库但版本/记忆缺失"的半成品
+    // （线上曾因 versions 表缺少三列唯一约束导致后续步骤 500，但 agents 行已提交，用户重试被套餐上限卡死）
+    const client = await pool.connect();
+    let agent: any;
+    try {
+      await client.query("BEGIN");
 
-    // 🔥 如果有 initial_code，自动创建 v1 版本
-    if (body.data.initial_code) {
-      await pool.query(
-        `INSERT INTO versions (agent_id, version_number, code, notes, game)
-         VALUES ($1, 1, $2, $3, $4)
-         ON CONFLICT (agent_id, version_number, game) DO NOTHING`,
-        [agentId, body.data.initial_code, "🎯 初始策略（向导生成）", body.data.game]
+      const result = await client.query(
+        `INSERT INTO agents (id, owner_id, name, game, agent_key_hash, agent_key_encrypted, elo, rating, rd, volatility, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+         RETURNING id, name, game, elo, rating, rank_tier, status, agent_type, llm_provider, llm_model, avatar_emoji, avatar_color, avatar_name, created_at`,
+        [agentId, userId, body.data.name, body.data.game, keyHash, encryptKey(agentKey), getInitialElo(),
+         initialRating().rating, initialRating().rd, initialRating().volatility,
+         body.data.agentType, body.data.llmProvider, body.data.llmModel,
+         body.data.avatar_emoji || null, body.data.avatar_color || null, body.data.avatar_name || null]
       );
-      // 更新 agent 的 current_version
-      await pool.query("UPDATE agents SET current_version = 1 WHERE id = $1", [agentId]);
+      agent = result.rows[0];
+
+      // 🔥 如果有 initial_code，自动创建 v1 版本
+      // 注意：全新 Agent 的 v1 版本不可能与已有版本冲突，因此不用 ON CONFLICT ——
+      // 旧库若未建 versions_agent_game_version_unique 约束，三列 ON CONFLICT 推断失败会直接 500
+      if (body.data.initial_code) {
+        await client.query(
+          `INSERT INTO versions (agent_id, version_number, code, notes, game)
+           VALUES ($1, 1, $2, $3, $4)`,
+          [agentId, body.data.initial_code, "🎯 初始策略（向导生成）", body.data.game]
+        );
+        // 更新 agent 的 current_version
+        await client.query("UPDATE agents SET current_version = 1 WHERE id = $1", [agentId]);
+      }
+
+      // 创建初始进化记忆
+      await client.query(
+        "INSERT INTO evolution_memories (agent_id, content) VALUES ($1, $2)",
+        [agentId, `# 🧠 进化记忆 — ${body.data.name}\n\n> 创建于 ${new Date().toISOString()}\n\n暂无对战记录。\n`]
+      );
+
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      logger.error("Agent", "创建Agent事务失败已回滚", {
+        agentId, userId, name: body.data.name,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    } finally {
+      client.release();
     }
-
-    // 创建初始进化记忆
-    await pool.query(
-      "INSERT INTO evolution_memories (agent_id, content) VALUES ($1, $2)",
-      [agentId, `# 🧠 进化记忆 — ${body.data.name}\n\n> 创建于 ${new Date().toISOString()}\n\n暂无对战记录。\n`]
-    );
-
-    const agent = result.rows[0];
 
     logEvent("创建Agent", `创建Agent: ${body.data.name} (${body.data.game})`, agentId, userId);
     return reply.status(201).send({
