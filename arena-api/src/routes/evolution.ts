@@ -159,7 +159,8 @@ export async function evolutionRoutes(app: FastifyInstance): Promise<void> {
       );
       const agentGame = agentResult.rows[0]?.game || "tank_battle";
       const newVersion = (agentResult.rows[0]?.current_version || 0) + 1;
-      const currentElo = agentResult.rows[0]?.rating || 1500;
+      // rating 是 NUMERIC 类型，pg 驱动返回字符串 "1500.00"，写入 INTEGER 列(elo_at_submit)会报 22P02
+      const currentElo = Number(agentResult.rows[0]?.rating) || 1500;
 
       // 插入新版本（按游戏隔离）
       await client.query(

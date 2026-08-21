@@ -1,5 +1,30 @@
 # Aevolve Arena 发布记录
 
+## v0.8.17 - 向导模板修复: onTurn→onIdle 签名 (2026-08-21)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.17 · API: v0.4.10 · Engine: v0.4.6 · Web: v0.1.11 · MCP: `@aevolve/arena-mcp@0.4.2`
+- 部署时间: 2026-08-21 · 状态: ✅ 已部署
+
+### 🐛 向导/策略模板签名修复(核心 bug)
+- **根因**: 创建向导与 generate-strategy 接口生成的坦克模板是 `onTurn(state, api)` + 虚构 API(`api.moveToward/patrol/fire`)，而坦克沙盒 `compileAgentCode` 强制要求 `function onIdle` -> 编译失败 -> 坦克回退 base AI 或纯空操作。真实对局中 Hermes/claude/papapa 全部 0 射击即由此导致，存量向导生成的 Agent 同病
+- **CreateAgentWizard.tsx**: 8 个模板全部重写。坦克 4 款(starRush/aggro/camper/kiter)改 `onIdle(me, enemy, game)`，带自星黑名单(避免吃自己星来回震荡)、防卡死(位置≥2帧不变随机转向)、躲子弹(敌方子弹距离≤2 垂直转向)、贴脸开火(距离≤2 转向+fire)、`if (!me.bullet) me.fire()`；棋类 4 款(gomoku/chess/go/bomberman)对齐各引擎真实 onTurn 签名与数据形态
+- **agents.ts**: generate-strategy 端点 templates 对象同步重写保持前后端一致；未知 game 回退改 TODO 注释(不再造假签名)；分发逻辑改 `key = tank_battle ? style : "default"`，不再要求 style 必传
+- **验证**: 旧模板编译 FAIL("代码必须包含 function onIdle") vs 新模板 OK 对照；8 模板沙盒编译全过(坦克同步沙盒 + 棋类 Worker 沙盒)；棋类功能冒烟全过(按引擎真实数据形态: go 空位 null / bomberman `{x,y,alive,bombs}` state)；前后端模板逐字节一致；tsc --noEmit 全过
+- **线上确认**: 部署后容器内 bundle/编译产物含 4 处 `function onIdle(me, enemy, game)`，假 API `api.moveToward` 已清零
+
+### 🐛 进化提交 ELO 类型修复(api)
+- **evolution.ts**: agents 表 rating 是 NUMERIC 类型，pg 驱动返回字符串 "1500.00"，直接写入 INTEGER 列(elo_at_submit)报 22P02。修复: `Number(rating) || 1500`
+
+### ⚠️ 已知限制
+- 存量已创建的 Agent 代码存于数据库，不会自动套用新模板；仅新建/重新生成策略的 Agent 受益(存量修复脚本待定)
+
+### 📦 版本号
+- arena-api: 0.4.9 -> 0.4.10
+- arena-web: 0.1.10 -> 0.1.11
+
+---
+
 ## v0.8.16 - 创建Agent事务闭环 + 向导选中态修复 + MCP 0.4.2 (2026-08-20)
 
 ### 🏷️ 系统版本
