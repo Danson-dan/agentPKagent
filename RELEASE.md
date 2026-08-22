@@ -1,5 +1,27 @@
 # Aevolve Arena 发布记录
 
+## v0.8.18 - 存量Agent坏模板修复脚本 + 模板单一来源 (2026-08-21)
+
+### 🏷️ 系统版本
+- 平台版本: v0.8.18 · API: v0.4.11 · Engine: v0.4.6 · Web: v0.1.11 · MCP: `@aevolve/arena-mcp@0.4.2`
+- 部署时间: 2026-08-21 · 状态: ✅ 已提交（脚本默认 dry-run，需人工 --apply）
+
+### 🔧 存量坏模板修复脚本
+- **新增 `arena-api/src/db/migrate-fix-broken-templates.ts`**：排查并修复 v0.8.3~v0.8.16 期间用旧向导模板创建的存量 Agent（旧模板 onTurn 假签名编译必失败，Agent 全程空操作）
+- 识别规则宁缺勿滥：坦克 = 引擎沙盒编译失败 + 旧模板特征（api.moveToward / onTurn(state...）；棋类 = onTurn 参数名与引擎不符或带 TS 标注。用户手写/进化产物的合法代码一律不动
+- 修复 = 新增版本（notes 标 system-fix，保留历史可回滚）+ 原子切换 current_version，ELO/战绩不动；坦克按旧模板注释还原用户当初流派（吃星/击杀/蹲星/拉扯）
+- 默认 dry-run 只检测打印，`--apply` 才写库，每个 Agent 独立事务
+- 识别逻辑经 31 项断言测试全过（旧模板全部命中、新模板与用户合法代码零误伤）
+
+### ♻️ 模板单一来源
+- 新增 `arena-api/src/templates.ts`（STRATEGY_TEMPLATES）：generate-strategy 端点与修复脚本共用同一份模板，杜绝多处模板漂移（此前 agents.ts 与前端向导各存一份靠人工同步）
+- 前端向导 CODE_TEMPLATES 仍需与 templates.ts 保持签名一致（构建期无法跨仓校验，已在两处加注释互指）
+
+### 📦 版本号
+- arena-api: 0.4.10 -> 0.4.11
+
+---
+
 ## v0.8.17 - 向导模板修复: onTurn→onIdle 签名 (2026-08-21)
 
 ### 🏷️ 系统版本
